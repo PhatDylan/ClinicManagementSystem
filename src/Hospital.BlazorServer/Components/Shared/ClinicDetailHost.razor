@@ -1,0 +1,46 @@
+@namespace Hospital.BlazorServer.Components.Shared
+@using Microsoft.AspNetCore.Components
+
+@if (UseModal)
+{
+    <ClinicDetailModal
+        Title="@Title"
+        OnClose="@OnClose"
+        CanClose="@CanClose"
+        ErrorMessage="@ErrorMessage"
+        ShowCloseButton="@ShowCloseButton">
+
+        <div class="clinic-modal-stack">
+            @ChildContent
+        </div>
+
+    </ClinicDetailModal>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+
+    [Parameter]
+    public bool UseModal { get; set; }
+
+    [Parameter]
+    public string Title { get; set; } = "ThÃ´ng tin chi tiáº¿t";
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public bool CanClose { get; set; } = true;
+
+    [Parameter]
+    public bool ShowCloseButton { get; set; }
+
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

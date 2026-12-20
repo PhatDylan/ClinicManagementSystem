@@ -1,0 +1,1296 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/patient/invoices"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Patient")]
+
+@using System.Globalization
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Hóa đơn của tôi – An Nhiên</PageTitle>
+
+<RealTimeRefresh
+    Events="InvoicesChanged,PaymentsChanged"
+    OnChanged="LoadAsync" />
+
+<SectionHeader
+    Title="Hóa đơn của tôi"
+    Subtitle="Theo dõi chi phí khám bệnh và trạng thái thanh toán" />
+
+<div class="admin-toolbar">
+
+    <button type="button"
+            class="button-outline"
+            disabled="@Loading"
+            @onclick="LoadAsync">
+        Làm mới
+    </button>
+
+</div>
+
+@* ==================== METRICS ==================== *@
+
+<div class="metric-grid">
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-blue">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Tổng hóa đơn
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
+        </span>
+    </span>
+
+<b>@Invoice.Count</b>
+
+<small class="clinic-stat-description">Toàn bộ hóa đơn trong danh sách</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-blue">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Tổng số tiền hóa đơn
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1M17 12h1"/></svg>
+        </span>
+    </span>
+
+<b style="font-size:21px">
+
+            @FormatMoney(
+                Invoice.Where(x => !IsCancelled(x.Status))
+                    .Sum(x => x.TotalAmount))
+
+        </b>
+
+<small class="clinic-stat-description">Tổng giá trị hóa đơn hợp lệ</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-green">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Đã thanh toán
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+        </span>
+    </span>
+
+<b style="font-size:21px">
+
+            @FormatMoney(
+                Invoice.Sum(x => x.PaidAmount))
+
+        </b>
+
+<small class="clinic-stat-description">Khoản thanh toán đã ghi nhận</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-orange">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Còn lại
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M21 10h-6a3 3 0 0 0 0 6h6M16 13h1"/></svg>
+        </span>
+    </span>
+
+<b style="font-size:21px">
+
+            @FormatMoney(
+                Invoice.Where(x => !IsCancelled(x.Status))
+                    .Sum(x => x.RemainingAmount))
+
+        </b>
+
+<small class="clinic-stat-description">Số tiền chưa thanh toán</small>
+</div>
+
+</div>
+
+@* ==================== DETAIL ==================== *@
+
+@if (ShowDetail)
+{
+<ClinicDetailModal
+    Title="Chi tiết hóa đơn"
+    OnClose="CloseDetail"
+    ErrorMessage="@Error">
+    <section class="panel"
+             style="margin-top:20px;margin-bottom:20px">
+
+        <div class="panel-head">
+
+            <div>
+
+                <h2>
+
+                    @(Detail is null
+                        ? "Chi tiết hóa đơn"
+                        : $"Chi tiết hóa đơn #{Detail.Id}")
+
+                </h2>
+
+                <p>
+                    Các khoản phí được ghi nhận trong hóa đơn
+                </p>
+
+            </div>
+
+            <button type="button"
+                    class="button-outline"
+                    @onclick="CloseDetail">
+                Đóng
+            </button>
+
+        </div>
+
+        @if (LoadingDetail)
+        {
+            <div class="skeleton-line">
+                Đang tải chi tiết hóa đơn...
+            </div>
+        }
+        else if (Detail is not null)
+        {
+            <div class="patient-detail-grid">
+
+                <div>
+
+                    <span>Mã hóa đơn</span>
+
+                    <strong>#@Detail.Id</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Mã lịch khám</span>
+
+                    <strong>#@Detail.AppointmentId</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Ngày lập hóa đơn</span>
+
+                    <strong>@FormatDate(Detail.CreatedAt)</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Trạng thái</span>
+
+                    <strong>
+
+                        <span class="@StatusCss(Detail.Status)">
+
+                            @InvoiceStatusLabel(Detail.Status)
+
+                        </span>
+
+                    </strong>
+
+                </div>
+
+            </div>
+
+            @if (Detail.IsFollowUp)
+            {
+                <div class="followup-warning">
+
+                    @(Detail.IsFreeFollowUp
+                        ? "Miễn phí khám lại. Thuốc và dịch vụ phát sinh vẫn được tính theo hóa đơn."
+                        : "Hóa đơn của lượt tái khám.")
+
+                </div>
+            }
+
+            @if (IsPaid(Detail.Status))
+            {
+                <div class="patient-payment-success">
+
+                    <div class="patient-payment-icon">
+                        ✓
+                    </div>
+
+                    <div>
+
+                        <strong>
+                            @(Detail.TotalAmount == 0m
+                                ? "Hóa đơn không phát sinh khoản thu"
+                                : "Hóa đơn đã thanh toán đầy đủ")
+                        </strong>
+
+                        <p>
+
+                            @(Detail.TotalAmount == 0m
+                                ? "Bạn không cần thực hiện thanh toán."
+                                : "Phòng khám đã ghi nhận khoản thanh toán.")
+                            Bạn có thể xem lại thông tin hóa đơn
+                            bất cứ lúc nào.
+
+                        </p>
+
+                    </div>
+
+                </div>
+            }
+            else if (IsCancelled(Detail.Status))
+            {
+                <div class="patient-payment-cancelled">
+                    Hóa đơn này đã bị hủy.
+                </div>
+            }
+
+            <h3 style="margin:24px 0 12px">
+                Các khoản chi phí
+            </h3>
+
+            @if (Detail.Details.Count == 0)
+            {
+                <div class="empty-table">
+                    Hóa đơn chưa có chi tiết.
+                </div>
+            }
+            else
+            {
+                <div class="table-scroll">
+
+                    <table class="data-table">
+
+                        <thead>
+
+                            <tr>
+                                <th>Nội dung</th>
+                                <th>Loại phí</th>
+                                <th>Số lượng</th>
+                                <th>Đơn giá</th>
+                                <th>Thành tiền</th>
+                            </tr>
+
+                        </thead>
+
+                        <tbody>
+
+                            @foreach (var item in Detail.Details)
+                            {
+                                <tr>
+
+                                    <td>
+                                        <strong>@item.Description</strong>
+                                    </td>
+
+                                    <td>
+                                        @InvoiceItemTypeLabel(item.ItemType)
+                                    </td>
+
+                                    <td>@item.Quantity</td>
+
+                                    <td>@FormatMoney(item.UnitPrice)</td>
+
+                                    <td>
+
+                                        <strong>
+
+                                            @FormatMoney(item.LineTotal)
+
+                                        </strong>
+
+                                    </td>
+
+                                </tr>
+                            }
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+            }
+
+            <div class="invoice-total-panel">
+
+                <div>
+
+                    <span>Tổng tiền</span>
+
+                    <strong>@FormatMoney(Detail.TotalAmount)</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Đã thanh toán</span>
+
+                    <strong class="patient-paid-money">
+
+                        @FormatMoney(Detail.PaidAmount)
+
+                    </strong>
+
+                </div>
+
+                <div class="invoice-remaining">
+
+                    <span>Còn phải thanh toán</span>
+
+                    <strong class="@(IsPaid(Detail.Status)
+                        ? "patient-paid-money"
+                        : "")">
+
+                        @FormatMoney(Detail.RemainingAmount)
+
+                    </strong>
+
+                </div>
+
+            </div>
+        }
+        else
+        {
+            <div class="empty-table">
+                Không tải được chi tiết hóa đơn.
+            </div>
+        }
+
+    </section>
+</ClinicDetailModal>
+}
+
+@* ==================== LIST ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    @if (!ShowDetail && !string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+
+    <div class="panel-head">
+
+        <div>
+
+            <h2>Danh sách hóa đơn</h2>
+
+            <p>@FilteredInvoices.Count hóa đơn</p>
+
+        </div>
+
+    </div>
+
+<section class="clinic-ui-filter clinic-ui-workflow clinic-final-filter">
+
+    <div class="clinic-ui-filter-header">
+
+        <div>
+            <strong>Bộ lọc hóa đơn</strong>
+            <small>Theo dõi các khoản phí và trạng thái thanh toán</small>
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                
+                @onclick='() => ChangeFilter("all")'>
+            Đặt lại bộ lọc
+        </button>
+
+    </div>
+
+<div class="clinic-ui-filter-label">
+    Trạng thái thanh toán
+</div>
+
+<div class="clinic-ui-filter-options">
+
+    @foreach (var tab in FilterTabs)
+    {
+        <button type="button"
+                class="clinic-ui-filter-option @(StatusFilter == tab.Key ? "active" : "")"
+                @onclick="() => ChangeFilter(tab.Key)">
+
+            @tab.Label
+
+            <span>@CountByStatus(tab.Key)</span>
+
+        </button>
+    }
+
+</div>
+
+</section>
+
+    @if (Loading && !Loaded)
+    {
+        <div class="skeleton-line">
+            Đang tải hóa đơn...
+        </div>
+    }
+    else if (!Loaded)
+    {
+        <div class="empty-table">
+            Chưa tải được danh sách hóa đơn.
+        </div>
+    }
+    else if (FilteredInvoices.Count == 0)
+    {
+        <div class="empty-table">
+            Không có hóa đơn phù hợp.
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+
+                    <tr>
+                        <th>Mã hóa đơn</th>
+                        <th>Ngày lập</th>
+                        <th>Tổng tiền</th>
+                        <th>Đã trả</th>
+                        <th>Còn lại</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var item in PagedInvoices)
+                    {
+                        <tr @key="item.Id"
+                            class="@(SelectedInvoiceId == item.Id
+                                ? "patient-selected-invoice"
+                                : "")">
+
+                            <td>
+
+                                <strong>#@item.Id</strong>
+
+                                @if (item.IsFollowUp)
+                                {
+                                    <div style="margin-top:6px">
+                                        <span class="followup-badge followup-blue">
+                                            Tái khám
+                                        </span>
+                                    </div>
+                                }
+
+                            </td>
+
+                            <td>@FormatDate(item.CreatedAt)</td>
+
+                            <td>
+
+                                <strong>
+
+                                    @FormatMoney(item.TotalAmount)
+
+                                </strong>
+
+                            </td>
+
+                            <td class="patient-paid-money">
+
+                                @FormatMoney(item.PaidAmount)
+
+                            </td>
+
+                            <td>
+
+                                <strong>
+
+                                    @FormatMoney(item.RemainingAmount)
+
+                                </strong>
+
+                            </td>
+
+                            <td>
+
+                                <span class="@StatusCss(item.Status)">
+
+                                    @InvoiceStatusLabel(item.Status)
+
+                                </span>
+
+                            </td>
+
+                            <td>
+
+                                <button type="button"
+                                        class="button-outline"
+                                        @onclick="() => OpenDetailAsync(item.Id)">
+                                    Xem chi tiết
+                                </button>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <div class="admin-pagination">
+
+            <span class="small-muted">
+                Trang @CurrentPage / @TotalPages
+            </span>
+
+            <div class="doctor-actions">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage <= 1)"
+                        @onclick="PreviousPage">
+                    Trước
+                </button>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage >= TotalPages)"
+                        @onclick="NextPage">
+                    Sau
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+</section>
+
+<style>
+
+    .patient-invoice-tabs {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 18px 0 22px;
+        padding-bottom: 17px;
+        border-bottom: 1px solid #dce8f5;
+    }
+
+    .patient-invoice-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 14px;
+        border: 1px solid #dce8f5;
+        border-radius: 9px;
+        background: #f3f7fc;
+        color: #526f8a;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .patient-invoice-tab span {
+        padding: 3px 6px;
+        border-radius: 5px;
+        background: #e0ebf6;
+        font-size: 11px;
+    }
+
+    .patient-invoice-tab.active {
+        background: #1769aa;
+        color: #fff;
+        border-color: #1769aa;
+    }
+
+    .patient-invoice-tab.active span {
+        background: rgba(255,255,255,.2);
+    }
+
+    .patient-selected-invoice {
+        background: #edf6ff !important;
+    }
+
+    .patient-invoice-status {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 11px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .patient-invoice-unpaid {
+        background: #fff2dc;
+        color: #a46b14;
+    }
+
+    .patient-invoice-partial {
+        background: #e3efff;
+        color: #1769aa;
+    }
+
+    .patient-invoice-paid {
+        background: #e5f5ec;
+        color: #25805f;
+    }
+
+    .patient-invoice-cancelled {
+        background: #fceaea;
+        color: #ad4444;
+    }
+
+    .patient-invoice-unknown {
+        background: #edf2f7;
+        color: #71869e;
+    }
+
+    .patient-payment-success {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        margin-top: 20px;
+        padding: 18px;
+        background: #eaf7f0;
+        border: 1px solid #cce9d8;
+        border-radius: 12px;
+        color: #25805f;
+    }
+
+    .patient-payment-success p {
+        margin: 6px 0 0;
+        color: #56806a;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    .patient-payment-icon {
+        display: grid;
+        place-items: center;
+        width: 43px;
+        height: 43px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: #d4eddf;
+        font-size: 23px;
+        font-weight: 700;
+    }
+
+    .patient-payment-cancelled {
+        margin-top: 20px;
+        padding: 17px;
+        background: #fff0f0;
+        color: #ad4444;
+        border-radius: 10px;
+    }
+
+    .invoice-total-panel {
+        margin-top: 20px;
+        margin-left: auto;
+        max-width: 430px;
+        padding: 22px;
+        border: 1px solid #dce8f5;
+        border-radius: 14px;
+        background: #f8fbff;
+    }
+
+    .invoice-total-panel > div {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 14px;
+        color: #607b96;
+    }
+
+    .invoice-total-panel strong {
+        color: #163b62;
+    }
+
+    .invoice-total-panel .invoice-remaining {
+        border-top: 1px solid #dce8f5;
+        padding-top: 16px;
+        margin-bottom: 0;
+    }
+
+    .invoice-total-panel .invoice-remaining strong {
+        color: #b45309;
+        font-size: 20px;
+    }
+
+    .patient-paid-money {
+        color: #25805f !important;
+    }
+
+</style>
+
+@code {
+
+    private List<InvoiceRow> Invoice = [];
+
+    private InvoiceRow? Detail;
+
+    private bool Loading = true;
+    private bool Loaded;
+    private bool LoadingDetail;
+    private bool ShowDetail;
+
+    private string? Error;
+
+    private int CurrentPage = 1;
+
+    private const int PageSize = 8;
+
+    private int? SelectedInvoiceId;
+
+    private int _detailVersion;
+
+    private readonly SemaphoreSlim _loadGate =
+        new(1, 1);
+
+    // ==================== FILTER ====================
+
+    private string StatusFilter = "all";
+
+    private readonly (string Key, string Label)[] FilterTabs =
+    [
+        ("all", "Tất cả"),
+        ("unpaid", "Chưa thanh toán"),
+        ("partial", "Thanh toán một phần"),
+        ("paid", "Đã thanh toán"),
+        ("cancelled", "Đã hủy")
+    ];
+
+    private List<InvoiceRow> FilteredInvoices =>
+        Invoice
+            .Where(x =>
+                StatusFilter == "all" ||
+                NormalizeStatus(x.Status) == StatusFilter)
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
+            .ToList();
+
+    private int TotalPages =>
+        Math.Max(
+            1,
+            (int)Math.Ceiling(
+                FilteredInvoices.Count / (double)PageSize));
+
+    private IEnumerable<InvoiceRow> PagedInvoices =>
+        FilteredInvoices
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1)
+                * PageSize)
+            .Take(PageSize);
+
+    private void ChangeFilter(string filter)
+    {
+        StatusFilter = filter;
+
+        CurrentPage = 1;
+    }
+
+    private int CountByStatus(string status)
+    {
+        return status == "all"
+
+            ? Invoice.Count
+
+            : Invoice.Count(x =>
+                NormalizeStatus(x.Status) == status);
+    }
+
+    private void PreviousPage()
+    {
+        CurrentPage = Math.Max(1, CurrentPage - 1);
+    }
+
+    private void NextPage()
+    {
+        CurrentPage = Math.Min(
+            TotalPages,
+            CurrentPage + 1);
+    }
+
+    // ==================== INIT ====================
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+
+            ?? throw new ApiException(
+                "Phiên đăng nhập hết hạn.", 401);
+    }
+
+    // ==================== LOAD + SIGNALR ====================
+
+    private async Task LoadAsync()
+    {
+        await _loadGate.WaitAsync();
+
+        Loading = true;
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                "api/invoices/patient/me",
+                token);
+
+            var array = FindArray(json);
+
+            if (array.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách hóa đơn hợp lệ.");
+            }
+
+            Invoice = array.EnumerateArray()
+                .Select(ParseInvoice)
+                .Where(x => x.Id > 0)
+                .ToList();
+
+            Loaded = true;
+
+            CurrentPage = Math.Clamp(
+                CurrentPage, 1, TotalPages);
+
+            // Cập nhật cả hóa đơn đang mở.
+            // Không cần đóng form hoặc F5.
+
+            if (ShowDetail &&
+                SelectedInvoiceId is int selectedId)
+            {
+                var latest = Invoice.FirstOrDefault(
+                    x => x.Id == selectedId);
+
+                if (latest is not null)
+                {
+                    _detailVersion++;
+
+                    Detail = latest;
+
+                    LoadingDetail = false;
+                }
+                else
+                {
+                    CloseDetail();
+                }
+            }
+        }
+        catch (ApiException ex)
+        {
+            Error = $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không tải được hóa đơn: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+
+            _loadGate.Release();
+        }
+    }
+
+    // ==================== DETAIL ====================
+
+    private async Task OpenDetailAsync(int id)
+    {
+        if (id <= 0)
+            return;
+
+        var version = ++_detailVersion;
+
+        SelectedInvoiceId = id;
+        ShowDetail = true;
+        Detail = null;
+        LoadingDetail = true;
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/invoices/{id}",
+                token);
+
+            if (version != _detailVersion ||
+                SelectedInvoiceId != id ||
+                !ShowDetail)
+            {
+                return;
+            }
+
+            var result = ParseInvoice(json);
+
+            if (result.Id != id)
+            {
+                throw new InvalidOperationException(
+                    "Hóa đơn trả về không hợp lệ.");
+            }
+
+            Detail = result;
+        }
+        catch (Exception ex)
+        {
+            if (version == _detailVersion)
+            {
+                Error =
+                    "Không tải được chi tiết hóa đơn: " +
+                    ex.Message;
+            }
+        }
+        finally
+        {
+            if (version == _detailVersion)
+            {
+                LoadingDetail = false;
+            }
+        }
+    }
+
+    private void CloseDetail()
+    {
+        _detailVersion++;
+
+        SelectedInvoiceId = null;
+
+        Detail = null;
+
+        ShowDetail = false;
+
+        LoadingDetail = false;
+    }
+
+    // ==================== STATUS ====================
+
+    private static string NormalizeStatus(string? status)
+    {
+        return (status ?? "").Trim().ToLowerInvariant() switch
+        {
+            "0" or "unpaid" => "unpaid",
+
+            "1" or "partiallypaid" => "partial",
+
+            "2" or "paid" => "paid",
+
+            "3" or "cancelled" or "canceled" => "cancelled",
+
+            _ => "unknown"
+        };
+    }
+
+    private static bool IsPaid(string status)
+    {
+        return NormalizeStatus(status) == "paid";
+    }
+
+    private static bool IsCancelled(string status)
+    {
+        return NormalizeStatus(status) == "cancelled";
+    }
+
+    private static string InvoiceStatusLabel(string status) =>
+        NormalizeStatus(status) switch
+        {
+            "unpaid" => "Chưa thanh toán",
+
+            "partial" => "Thanh toán một phần",
+
+            "paid" => "Đã thanh toán",
+
+            "cancelled" => "Đã hủy",
+
+            _ => "Chưa xác định"
+        };
+
+    private static string StatusCss(string status) =>
+        NormalizeStatus(status) switch
+        {
+            "unpaid" =>
+                "patient-invoice-status patient-invoice-unpaid",
+
+            "partial" =>
+                "patient-invoice-status patient-invoice-partial",
+
+            "paid" =>
+                "patient-invoice-status patient-invoice-paid",
+
+            "cancelled" =>
+                "patient-invoice-status patient-invoice-cancelled",
+
+            _ => "patient-invoice-status patient-invoice-unknown"
+        };
+
+    private static string InvoiceItemTypeLabel(string type) =>
+        type.Trim().ToLowerInvariant() switch
+        {
+            "0" or "consultation" => "Phí khám",
+
+            "1" or "service" => "Dịch vụ",
+
+            "2" or "medication" => "Thuốc",
+
+            _ => type
+        };
+
+    // ==================== JSON ====================
+
+    private static JsonElement GetProperty(
+        JsonElement json,
+        string key)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var property in json.EnumerateObject())
+        {
+            if (property.Name.Equals(
+                key,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Value;
+            }
+        }
+
+        return default;
+    }
+
+    private static JsonElement FindArray(JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Array)
+            return json;
+
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var key in new[]
+        {
+            "data", "items", "results", "invoices"
+        })
+        {
+            var found = FindArray(GetProperty(json, key));
+
+            if (found.ValueKind == JsonValueKind.Array)
+                return found;
+        }
+
+        return default;
+    }
+
+    private static string ReadString(
+        JsonElement json,
+        string key)
+    {
+        var value = GetProperty(json, key);
+
+        return value.ValueKind is
+            JsonValueKind.Null or JsonValueKind.Undefined
+
+                ? ""
+
+                : value.ToString();
+    }
+
+    private static int ReadInt(
+        JsonElement json,
+        string key)
+    {
+        return int.TryParse(
+            ReadString(json, key), out var value)
+
+            ? value
+
+            : 0;
+    }
+
+    private static decimal ReadDecimal(
+        JsonElement json,
+        string key)
+    {
+        return decimal.TryParse(
+            ReadString(json, key),
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out var value)
+
+            ? value
+
+            : 0m;
+    }
+
+    private static DateTimeOffset ReadDate(
+        JsonElement json,
+        string key)
+    {
+        return DateTimeOffset.TryParse(
+            ReadString(json, key),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal,
+            out var date)
+
+            ? date
+
+            : default;
+    }
+
+    private static InvoiceRow ParseInvoice(JsonElement json)
+    {
+        var data = GetProperty(json, "data");
+
+        if (data.ValueKind == JsonValueKind.Object)
+        {
+            json = data;
+        }
+
+        var result = new InvoiceRow
+        {
+            Id = ReadInt(json, "id"),
+
+            AppointmentId =
+                ReadInt(json, "appointmentId"),
+
+            IsFollowUp =
+                Hospital.BlazorServer.Services.ClinicRecordUi
+                    .Bool(json, "isFollowUp"),
+
+            IsFreeFollowUp =
+                Hospital.BlazorServer.Services.ClinicRecordUi
+                    .Bool(json, "isFreeFollowUp"),
+
+            TotalAmount =
+                ReadDecimal(json, "totalAmount"),
+
+            PaidAmount =
+                ReadDecimal(json, "paidAmount"),
+
+            RemainingAmount =
+                ReadDecimal(json, "remainingAmount"),
+
+            Status =
+                ReadString(json, "status"),
+
+            CreatedAt =
+                ReadDate(json, "createdAt")
+        };
+
+        var details = GetProperty(json, "details");
+
+        if (details.ValueKind == JsonValueKind.Array)
+        {
+            result.Details = details.EnumerateArray()
+                .Select(x => new InvoiceDetailRow
+                {
+                    Id = ReadInt(x, "id"),
+
+                    ItemType =
+                        ReadString(x, "itemType"),
+
+                    Description =
+                        ReadString(x, "description"),
+
+                    Quantity =
+                        ReadInt(x, "quantity"),
+
+                    UnitPrice =
+                        ReadDecimal(x, "unitPrice"),
+
+                    LineTotal =
+                        ReadDecimal(x, "lineTotal")
+                })
+                .ToList();
+        }
+
+        return result;
+    }
+
+    // ==================== FORMAT ====================
+
+    private static string FormatDate(DateTimeOffset date)
+    {
+        return date == default
+
+            ? "—"
+
+            : date.ToOffset(TimeSpan.FromHours(7))
+                .ToString("dd/MM/yyyy - HH:mm");
+    }
+
+    private static string FormatMoney(decimal amount)
+    {
+        return amount.ToString(
+            "N0",
+            CultureInfo.GetCultureInfo("vi-VN")) + " ₫";
+    }
+
+    // ==================== MODELS ====================
+
+    private sealed class InvoiceRow
+    {
+        public bool IsFollowUp { get; set; }
+
+        public bool IsFreeFollowUp { get; set; }
+        public int Id { get; set; }
+
+        public int AppointmentId { get; set; }
+
+        public decimal TotalAmount { get; set; }
+
+        public decimal PaidAmount { get; set; }
+
+        public decimal RemainingAmount { get; set; }
+
+        public string Status { get; set; } = "";
+
+        public DateTimeOffset CreatedAt { get; set; }
+
+        public List<InvoiceDetailRow> Details { get; set; } = [];
+    }
+
+    private sealed class InvoiceDetailRow
+    {
+        public int Id { get; set; }
+
+        public string ItemType { get; set; } = "";
+
+        public string Description { get; set; } = "";
+
+        public int Quantity { get; set; }
+
+        public decimal UnitPrice { get; set; }
+
+        public decimal LineTotal { get; set; }
+    }
+}

@@ -1,0 +1,1794 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/technician/lab-results"
+@attribute [Authorize(Roles = "Technician")]
+
+@using System.Text
+@using System.Text.Json
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Phiếu kết quả xét nghiệm – An Nhiên</PageTitle>
+
+
+<RealtimeRefresh Events="LabRequestsChanged,LabResultsChanged" OnChanged="LoadPendingOrdersAsync" />
+
+
+<SectionHeader Title="Phiếu kết quả xét nghiệm"
+               Subtitle="Tiếp nhận chỉ định của bác sĩ, nhập kết quả và xác nhận phiếu xét nghiệm" />
+
+@* ==================== THỐNG KÊ ==================== *@
+
+<div class="metric-grid">
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-orange">
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Chỉ định chờ xử lý
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v5l4 2" />
+                </svg>
+            </span>
+        </span>
+
+        <b>@PendingOrders.Count</b>
+
+        <small class="clinic-stat-description">Chỉ định chưa hoàn tất</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Mã chỉ định đang chọn
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                    <path d="M14 3v6h6M8 13h8M8 17h6" />
+                </svg>
+            </span>
+        </span>
+
+        <b>@(SelectedOrder is null ? "—" : $"#{SelectedOrder.Id}")</b>
+
+        <small class="clinic-stat-description">Chỉ định đang được xử lý</small>
+    </div>
+
+    <div
+        class="metric-card clinic-ui-metric clinic-ui-workflow-metric @(CurrentResult is not null && NormalizeStatus(CurrentResult.Status) == "Confirmed" ? "clinic-ui-tone-green" : "clinic-ui-tone-orange")">
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Trạng thái kết quả
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 11v6M12 7h.01" />
+                </svg>
+            </span>
+        </span>
+
+        <b style="font-size:18px">
+            @(CurrentResult is null
+                ? "Chưa có kết quả"
+                : StatusLabel(CurrentResult.Status))
+        </b>
+
+        <small class="clinic-stat-description">Tiến độ xử lý kết quả</small>
+    </div>
+</div>
+
+@* ==================== CHỌN CHỈ ĐỊNH ==================== *@
+
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>Tiếp nhận chỉ định xét nghiệm</h2>
+            <p>
+                Chọn một chỉ định do bác sĩ tạo trong hệ thống.
+                Không nhập hoặc thay đổi mã chỉ định thủ công.
+            </p>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(LoadError))
+        {
+            <div class="error-banner">@LoadError</div>
+        }
+
+        <a href="/technician/service-orders" class="button-outline">
+            Danh sách chỉ định
+        </a>
+    </div>
+
+    @if (LoadingOrders)
+    {
+        <div class="skeleton-line">
+            Đang tải danh sách chỉ định xét nghiệm...
+        </div>
+    }
+    else
+    {
+        <div class="admin-form-grid">
+
+            <label class="admin-form-full">
+                Chọn chỉ định xét nghiệm
+
+                <select class="admin-input" value="@SelectedOrderId" @onchange="OnOrderChanged" disabled="@Busy">
+
+                    <option value="0">
+                        -- Chọn chỉ định đang chờ --
+                    </option>
+
+                    @foreach (var item in PendingOrders)
+                    {
+                        <option value="@item.Id">
+                            #@item.Id –
+                            @item.ServiceName –
+                            Hồ sơ #@item.MedicalRecordId
+                        </option>
+                    }
+
+                </select>
+            </label>
+        </div>
+
+        @if (PendingOrders.Count == 0)
+        {
+            <p class="small-muted" style="margin-top:12px">
+                Chưa có chỉ định yêu cầu xét nghiệm đang chờ xử lý.
+            </p>
+        }
+    }
+
+    @if (SelectedOrder is null && !string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+
+</section>
+
+@* ==================== THÔNG TIN BÁC SĨ CHỈ ĐỊNH ==================== *@
+
+@if (SelectedOrder is not null)
+{
+    <ClinicDetailHost Title="Chi tiết kết quả xét nghiệm" OnClose="CloseConfirmedResult" CanClose="@(!Busy)"
+                      ErrorMessage="@Error" ShowCloseButton="true"
+                      UseModal="@(CurrentResult is not null && IsConfirmed(CurrentResult.Status))">
+        @if (SelectedOrder is not null)
+        {
+            <section class="panel" style="margin-top:20px">
+
+                <div class="panel-head">
+                    <div>
+                        <h2>Thông tin chỉ định của bác sĩ</h2>
+                        <p>Dữ liệu được lấy từ hệ thống, chỉ được xem</p>
+                    </div>
+
+                    <StatusPill Text="@OrderStatusLabel(SelectedOrder.Status)" />
+                </div>
+
+                <div class="lab-order-detail-grid">
+
+                    <div class="lab-order-detail-item">
+                        <span>Mã chỉ định</span>
+                        <strong>#@SelectedOrder.Id</strong>
+                    </div>
+
+                    <div class="lab-order-detail-item">
+                        <span>Mã hồ sơ khám</span>
+                        <strong>#@SelectedOrder.MedicalRecordId</strong>
+                    </div>
+
+                    <div class="lab-order-detail-item">
+                        <span>Dịch vụ xét nghiệm</span>
+                        <strong>@SelectedOrder.ServiceName</strong>
+                    </div>
+
+                    <div class="lab-order-detail-item">
+                        <span>Ngày chỉ định</span>
+                        <strong>@FormatDate(SelectedOrder.OrderedAt)</strong>
+                    </div>
+
+                    <div class="lab-order-detail-item">
+                        <span>Đơn giá dịch vụ</span>
+                        <strong>@Money(SelectedOrder.UnitPrice)</strong>
+                    </div>
+
+                    <div class="lab-order-detail-item">
+                        <span>Yêu cầu kết quả xét nghiệm</span>
+                        <strong>
+                            @(SelectedOrder.RequiresLabResult ? "Có" : "Không")
+                        </strong>
+                    </div>
+
+                </div>
+
+                <div class="lab-doctor-notes">
+                    <h3>Ghi chú / Yêu cầu của bác sĩ</h3>
+
+                    <p>
+                        @DisplayText(SelectedOrder.Notes)
+                    </p>
+                </div>
+
+                <div class="lab-readonly-message">
+                    <span>🔒</span>
+                    Thông tin chỉ định được quản lý bởi hệ thống.
+                    Kỹ thuật viên không thể thay đổi mã chỉ định,
+                    dịch vụ hoặc ghi chú của bác sĩ trên trang này.
+                </div>
+
+            </section>
+        }
+
+        @* ==================== PHIẾU NHẬP XÉT NGHIỆM ==================== *@
+
+        @if (SelectedOrder is not null && !LoadingResult)
+        {
+            <section class="panel" style="margin-top:20px">
+
+                <div class="panel-head">
+                    <div>
+                        <h2>Phiếu xét nghiệm</h2>
+
+                        <p>
+                            @SelectedOrder.ServiceName
+                            – Chỉ định #@SelectedOrder.Id
+                        </p>
+                    </div>
+
+                    <span class="admin-tag">
+                        @(CurrentResult is null
+                            ? "Phiếu mới"
+                            : StatusLabel(CurrentResult.Status))
+                    </span>
+                </div>
+
+                @if (CurrentResult is null)
+                {
+                    @* ==================== THÔNG TIN PHIẾU ==================== *@
+
+                    <div class="lab-form-heading">
+                        <h3>Thông tin xét nghiệm</h3>
+
+                        <p>
+                            Ghi nhận dữ liệu từ phiếu hoặc thiết bị xét nghiệm.
+                            Không sử dụng kết quả giả hay tự ước lượng thông số.
+                        </p>
+                    </div>
+
+                    <div class="lab-form-grid">
+
+                        <label>
+                            Mã chỉ định
+
+                            <input class="admin-input" value="@SelectedOrder.Id" readonly />
+                        </label>
+
+                        <label>
+                            Tên xét nghiệm
+
+                            <input class="admin-input" value="@SelectedOrder.ServiceName" readonly />
+                        </label>
+
+                        <label class="lab-form-full">
+                            Thông tin mẫu xét nghiệm
+
+                            <input class="admin-input" maxlength="200" placeholder="Thông tin mẫu theo phiếu tiếp nhận"
+                                   @bind="SampleInformation" disabled="@Busy" />
+                        </label>
+
+                    </div>
+
+                    @* ==================== BẢNG CHỈ TIÊU ==================== *@
+
+                    <div class="lab-form-heading">
+                        <h3>Chỉ tiêu và kết quả xét nghiệm</h3>
+
+                        <p>
+                            Nhập các chỉ tiêu phù hợp với dịch vụ
+                            được bác sĩ chỉ định.
+                        </p>
+                    </div>
+
+                    <div class="table-scroll">
+                        <table class="data-table lab-result-table">
+                            <thead>
+                                <tr>
+                                    <th>STT</th>
+                                    <th>Chỉ tiêu xét nghiệm</th>
+                                    <th>Kết quả</th>
+                                    <th>Đơn vị</th>
+                                    <th>Khoảng tham chiếu</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @foreach (var item in TestItems)
+                                {
+                                    <tr @key="item.Key">
+                                        <td>
+                                            @(TestItems.IndexOf(item) + 1)
+                                        </td>
+
+                                        <td>
+                                            <input class="admin-input" maxlength="150" placeholder="Tên chỉ tiêu" @bind="item.TestName"
+                                                   disabled="@Busy" />
+                                        </td>
+
+                                        <td>
+                                            <input class="admin-input" maxlength="100" placeholder="Kết quả đo" @bind="item.Value"
+                                                   disabled="@Busy" />
+                                        </td>
+
+                                        <td>
+                                            <input class="admin-input" maxlength="50" placeholder="Đơn vị" @bind="item.Unit"
+                                                   disabled="@Busy" />
+                                        </td>
+
+                                        <td>
+                                            <input class="admin-input" maxlength="100" placeholder="Theo phòng xét nghiệm"
+                                                   @bind="item.ReferenceRange" disabled="@Busy" />
+                                        </td>
+
+                                        <td>
+                                            <button type="button" class="button-outline" disabled="@(Busy || TestItems.Count <= 1)"
+                                                    @onclick="() => RemoveTest(item)">
+                                                Xóa
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="doctor-actions" style="margin-top:14px">
+                        <button type="button" class="button-outline" disabled="@Busy" @onclick="AddTest">
+                            + Thêm chỉ tiêu xét nghiệm
+                        </button>
+                    </div>
+
+                    @* ==================== GHI CHÚ KỸ THUẬT VIÊN ==================== *@
+
+                    <div class="lab-form-heading">
+                        <h3>Ghi chú kết quả</h3>
+                    </div>
+
+                    <textarea class="admin-input lab-notes-input" rows="4" maxlength="1000"
+                              placeholder="Thông tin bổ sung từ quá trình thực hiện xét nghiệm..." @bind="TechnicianNotes"
+                              disabled="@Busy"></textarea>
+
+                    @* ==================== PREVIEW ==================== *@
+
+                    <div class="lab-form-heading">
+                        <h3>Nội dung kết quả trước khi lưu</h3>
+
+                        <p>
+                            Nội dung này sẽ được lưu vào
+                            phiếu kết quả xét nghiệm của bác sĩ.
+                        </p>
+                    </div>
+
+                    <LabResultSheet ResultText="@BuildResultText()" />
+
+                    <div class="technician-count">
+                        @BuildResultText().Length / 4000 ký tự
+                    </div>
+
+                    <div class="doctor-actions" style="margin-top:20px">
+
+                        <button type="button" class="button-primary" disabled="@Busy" @onclick="CreateAsync">
+                            @(Busy ? "Đang lưu..." : "Lưu phiếu xét nghiệm")
+                        </button>
+
+                        <button type="button" class="button-outline" disabled="@Busy" @onclick="ClearTestForm">
+                            Nhập lại phiếu
+                        </button>
+
+                    </div>
+                }
+                else
+                {
+                    @* ==================== KẾT QUẢ ĐÃ LƯU ==================== *@
+
+                    <div class="lab-order-detail-grid">
+
+                        <div class="lab-order-detail-item">
+                            <span>Mã kết quả</span>
+                            <strong>#@CurrentResult.Id</strong>
+                        </div>
+
+                        <div class="lab-order-detail-item">
+                            <span>Trạng thái</span>
+                            <StatusPill Text="@StatusLabel(CurrentResult.Status)" />
+
+                        </div>
+
+                        <div class="lab-order-detail-item">
+                            <span>Ngày tạo kết quả</span>
+                            <strong>@FormatDate(CurrentResult.CreatedAt)</strong>
+                        </div>
+
+                        <div class="lab-order-detail-item">
+                            <span>Ngày xác nhận</span>
+                            <strong>@FormatDate(CurrentResult.ConfirmedAt)</strong>
+                        </div>
+
+                    </div>
+
+                    @if (IsDraft(CurrentResult.Status))
+                    {
+                        <div class="lab-form-heading">
+                            <h3>Cập nhật nội dung phiếu</h3>
+
+                            <p>
+                                Có thể chỉnh sửa nội dung đã lưu
+                                trước khi xác nhận chính thức.
+                            </p>
+                        </div>
+
+                        <textarea class="admin-input lab-notes-input" rows="14" maxlength="4000" @bind="EditResultText"
+                                  disabled="@Busy"></textarea>
+
+                        <div class="technician-count">
+                            @EditResultText.Length / 4000 ký tự
+                        </div>
+
+                        <div class="doctor-actions" style="margin-top:18px">
+
+                            <button type="button" class="button-primary" disabled="@Busy" @onclick="UpdateAsync">
+                                Cập nhật phiếu
+                            </button>
+
+                            <button type="button" class="button-outline" disabled="@Busy" @onclick="PrepareConfirm">
+                                Xác nhận kết quả
+                            </button>
+
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="lab-form-heading">
+                            <h3>Kết quả xét nghiệm đã xác nhận</h3>
+                        </div>
+
+                        <LabResultSheet ResultText="@CurrentResult.ResultText" />
+
+
+                        <div class="success-banner" style="margin-top:16px">
+                            Kết quả đã được xác nhận và không thể
+                            chỉnh sửa phiếu xét nghiệm.
+                        </div>
+                    }
+                }
+
+                @if (!ShowConfirm && !string.IsNullOrWhiteSpace(Error))
+                {
+                    <div class="error-banner">@Error</div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Success))
+                {
+                    <div class="success-banner">@Success</div>
+                }
+
+            </section>
+        }
+    </ClinicDetailHost>
+}
+
+@* ==================== XÁC NHẬN PHIẾU ==================== *@
+
+@if (ShowConfirm && CurrentResult is not null)
+{
+    <ClinicDetailModal Title="Xác nhận kết quả xét nghiệm" OnClose="() => ShowConfirm = false" CanClose="@(!Busy)"
+                       ErrorMessage="@Error">
+        <section class="panel" style="margin-top:20px">
+
+            <div class="panel-head">
+                <div>
+                    <h2>Xác nhận kết quả xét nghiệm</h2>
+                    <p>
+                        Phiếu #@CurrentResult.Id –
+                        @CurrentResult.ServiceName
+                    </p>
+                </div>
+            </div>
+
+            <LabResultSheet ResultText="@CurrentResult.ResultText" />
+
+
+            @if (HasUnsavedChanges)
+            {
+                <div class="error-banner" style="margin-top:14px">
+                    Nội dung có thay đổi chưa lưu.
+                    Hãy cập nhật phiếu trước khi xác nhận.
+                </div>
+            }
+
+            <div class="doctor-actions" style="margin-top:18px">
+
+                <button type="button" class="button-primary" disabled="@(Busy || HasUnsavedChanges)"
+                        @onclick="ConfirmAsync">
+                    @(Busy ? "Đang xác nhận..." : "Xác nhận kết quả")
+                </button>
+
+                <button type="button" class="button-outline" disabled="@Busy" @onclick="() => ShowConfirm = false">
+                    Quay lại
+                </button>
+
+            </div>
+
+        </section>
+    </ClinicDetailModal>
+}
+
+@* ==================== SESSION CONFIRMED HISTORY ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    <div class="panel-head">
+        <div>
+            <h2>Tra cứu & Phiếu xét nghiệm đã xác nhận</h2>
+            <p>@FilteredSessionResults.Count / @SessionConfirmedResults.Count phiếu trong danh sách</p>
+        </div>
+    </div>
+
+    <section class="clinic-ui-filter clinic-ui-workflow" style="margin-bottom: 18px;">
+        <div class="clinic-ui-filter-header">
+            <div>
+                <strong>Bộ lọc & Tra cứu phiếu xét nghiệm</strong>
+                <small>Nhập từ khóa/mã chỉ định hoặc chọn ngày xét nghiệm để tìm kiếm</small>
+            </div>
+
+            <button type="button"
+                    class="button-outline"
+                    disabled="@(Busy || !HasActiveSessionFilter)"
+                    @onclick="ResetSessionHistoryFilter">
+                Đặt lại bộ lọc
+            </button>
+        </div>
+
+        <div class="lab-lookup-row">
+            <label class="lab-lookup-field">
+                Mã / Tên phiếu:
+                <input class="admin-input"
+                       placeholder="Nhập mã chỉ định, mã kết quả, tên xét nghiệm..."
+                       @bind="SessionHistorySearch"
+                       @bind:event="oninput"
+                       @onkeydown="OnLookupKeyDown"
+                       disabled="@Busy" />
+            </label>
+
+            <label class="lab-lookup-field">
+                Ngày xét nghiệm:
+                <input type="date"
+                       class="admin-input"
+                       @bind="SessionHistoryDateInput"
+                       disabled="@Busy" />
+            </label>
+
+            <div class="lab-lookup-action">
+                <button type="button"
+                        class="button-primary lab-lookup-btn"
+                        disabled="@(Busy || !CanSearchHistory)"
+                        @onclick="SearchHistoryAsync">
+                    <svg xmlns="http://w3.org" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.3-4.3" />
+                    </svg>
+                    <span>@(Busy ? "Đang tìm..." : "Tìm kiếm")</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(HistoryLookupError))
+    {
+        <div class="error-banner" style="margin-bottom: 14px;">@HistoryLookupError</div>
+    }
+
+    @if (SessionConfirmedResults.Count == 0)
+    {
+        <div class="empty-table">
+            Chưa có phiếu xét nghiệm nào trong danh sách. Nhập <strong>Mã chỉ định</strong> hoặc chọn <strong>Ngày xét nghiệm</strong> rồi bấm <strong>Tìm kiếm</strong> để tra cứu.
+        </div>
+    }
+    else if (FilteredSessionResults.Count == 0)
+    {
+        <div class="empty-table">
+            Không tìm thấy phiếu phù hợp trong danh sách với bộ lọc hiện tại.
+            @if (LookupServiceOrderId > 0)
+            {
+                <span> Bạn có thể bấm nút <strong>Tìm kiếm</strong> ở trên để tra cứu chỉ định <strong>#@LookupServiceOrderId</strong> từ hệ thống.</span>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mã kết quả</th>
+                        <th>Mã chỉ định</th>
+                        <th>Hồ sơ khám</th>
+                        <th>Dịch vụ xét nghiệm</th>
+                        <th>Thời gian xác nhận</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in FilteredSessionResults)
+                    {
+                        <tr @key="item.Id">
+                            <td><strong>#@item.Id</strong></td>
+                            <td>#@item.ServiceOrderId</td>
+                            <td>#@item.MedicalRecordId</td>
+                            <td><strong>@item.ServiceName</strong></td>
+                            <td>@FormatDate(item.ConfirmedAt)</td>
+                            <td>
+                                <StatusPill Text="@StatusLabel(item.Status)" />
+                            </td>
+                            <td>
+                                <button type="button"
+                                        class="button-outline"
+                                        disabled="@Busy"
+                                        @onclick="() => HistoryPreviewResult = item">
+                                    Xem lại phiếu
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+</section>
+
+
+
+
+@* ==================== HISTORY PREVIEW MODAL ==================== *@
+
+@if (HistoryPreviewResult is not null)
+{
+    <ClinicDetailModal Title="@($"Phiếu kết quả xét nghiệm #{HistoryPreviewResult.Id}")"
+                       OnClose="() => HistoryPreviewResult = null" ShowCloseButton="true">
+
+        <section class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>@HistoryPreviewResult.ServiceName</h2>
+                    <p>
+                        Chỉ định #@HistoryPreviewResult.ServiceOrderId
+                        · Hồ sơ #@HistoryPreviewResult.MedicalRecordId
+                        · Xác nhận lúc @FormatDate(HistoryPreviewResult.ConfirmedAt)
+                    </p>
+                </div>
+
+                <StatusPill Text="Đã xác nhận" />
+            </div>
+
+            <LabResultSheet ResultText="@HistoryPreviewResult.ResultText" />
+
+            <div class="doctor-actions" style="justify-content:flex-end; margin-top:18px">
+                <button type="button" class="button-outline" @onclick="() => HistoryPreviewResult = null">
+                    Đóng
+                </button>
+            </div>
+        </section>
+
+    </ClinicDetailModal>
+}
+
+
+<style>
+        .lab-lookup-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
+        gap: 14px;
+        align-items: end;
+    }
+
+    .lab-lookup-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        color: #1e3a5f;
+    }
+
+    .lab-lookup-field .admin-input {
+        height: 42px;
+        box-sizing: border-box;
+    }
+
+    .lab-lookup-action {
+        display: flex;
+        align-items: flex-end;
+    }
+
+    .lab-lookup-btn {
+        height: 42px;
+        padding: 0 22px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+    }
+
+    @@media (max-width: 900px) {
+        .lab-lookup-row {
+            grid-template-columns: 1fr;
+        }
+
+        .lab-lookup-btn {
+            width: 100%;
+        }
+    }
+
+    .lab-order-detail-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 20px;
+    }
+
+    .lab-order-detail-item {
+        padding: 16px;
+        border: 1px solid #dfe9f4;
+        border-radius: 12px;
+        background: #f8fbff;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .lab-order-detail-item span {
+        color: #7187a0;
+        font-size: 12px;
+    }
+
+    .lab-order-detail-item strong {
+        color: #153c63;
+        font-size: 15px;
+        overflow-wrap: anywhere;
+    }
+
+    .lab-doctor-notes {
+        margin-top: 22px;
+        padding: 20px;
+        border: 1px solid #dce8f5;
+        border-radius: 12px;
+    }
+
+    .lab-doctor-notes h3 {
+        margin: 0 0 12px;
+        font-size: 16px;
+        color: #14395f;
+    }
+
+    .lab-doctor-notes p {
+        margin: 0;
+        color: #526e88;
+        line-height: 1.8;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .lab-readonly-message {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 20px;
+        padding: 15px;
+        background: #edf5ff;
+        border: 1px solid #d8e7f8;
+        border-radius: 12px;
+        color: #456580;
+        line-height: 1.6;
+        font-size: 13px;
+    }
+
+    .lab-form-heading {
+        margin: 25px 0 15px;
+    }
+
+    .lab-form-heading h3 {
+        margin: 0 0 7px;
+        color: #183e65;
+        font-size: 18px;
+    }
+
+    .lab-form-heading p {
+        margin: 0;
+        color: #7488a0;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    .lab-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    .lab-form-grid label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        color: #385575;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .lab-form-full {
+        grid-column: 1 / -1;
+    }
+
+    .lab-form-grid input[readonly] {
+        background: #f2f5f9;
+        color: #50677f;
+        cursor: not-allowed;
+    }
+
+    .lab-result-table {
+        min-width: 850px;
+    }
+
+    .lab-result-table input {
+        min-width: 100px;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .lab-notes-input {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .lab-result-preview {
+        margin-top: 14px;
+        padding: 20px;
+        background: #f7fbff;
+        border: 1px solid #dce9f6;
+        border-radius: 12px;
+        color: #385a77;
+        line-height: 1.8;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-family: inherit;
+        font-size: 14px;
+    }
+
+    .technician-count {
+        margin-top: 8px;
+        text-align: right;
+        font-size: 12px;
+        color: #798da3;
+    }
+
+    @@media (max-width: 900px) {
+
+        .lab-order-detail-grid,
+        .lab-form-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .lab-form-full {
+            grid-column: auto;
+        }
+    }
+</style>
+
+@code {
+
+    private static string OrderStatusLabel(string s)
+    => s.ToLowerInvariant() switch
+    {
+        "pending" or "ordered" => "Chờ thực hiện",
+        "inprogress" => "Đang thực hiện",
+        "completed" => "Hoàn thành",
+        _ => s
+    };
+
+    private LabResultRow? HistoryPreviewResult;
+    private List<LabResultRow> SessionConfirmedResults = [];
+
+    private string SessionHistorySearch = "";
+    private DateTime? SessionHistoryDateInput = null;
+    private DateTime? AppliedHistoryDate = null;
+
+    private bool HasActiveSessionFilter =>
+        !string.IsNullOrWhiteSpace(SessionHistorySearch) ||
+        SessionHistoryDateInput.HasValue ||
+        AppliedHistoryDate.HasValue;
+
+    private bool CanSearchHistory =>
+        !string.IsNullOrWhiteSpace(SessionHistorySearch) ||
+        SessionHistoryDateInput.HasValue;
+
+    private List<LabResultRow> FilteredSessionResults
+    {
+        get
+        {
+            IEnumerable<LabResultRow> query = SessionConfirmedResults;
+
+            // Chỉ lọc theo ngày sau khi đã bấm Tìm kiếm
+            if (AppliedHistoryDate.HasValue)
+            {
+                var targetDate = AppliedHistoryDate.Value.Date;
+                query = query.Where(x =>
+                    (x.ConfirmedAt.HasValue && x.ConfirmedAt.Value.Date == targetDate) ||
+                    (!x.ConfirmedAt.HasValue && x.CreatedAt.Date == targetDate));
+            }
+
+            var keyword = SessionHistorySearch.Trim().TrimStart('#');
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                query = query.Where(x =>
+                    x.Id.ToString().Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                    x.ServiceOrderId.ToString().Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                    x.MedicalRecordId.ToString().Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                    x.ServiceName.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+            }
+
+            return query.ToList();
+        }
+    }
+
+    private string? HistoryLookupError;
+
+    private int LookupServiceOrderId =>
+        int.TryParse(SessionHistorySearch.Trim().TrimStart('#'), out var id) && id > 0
+            ? id
+            : 0;
+
+    private void ResetSessionHistoryFilter()
+    {
+        SessionHistorySearch = "";
+        SessionHistoryDateInput = null;
+        AppliedHistoryDate = null;
+        HistoryLookupError = null;
+    }
+
+    private async Task OnLookupKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && CanSearchHistory && !Busy)
+        {
+            await SearchHistoryAsync();
+        }
+    }
+
+    private async Task SearchHistoryAsync()
+    {
+        if (Busy || !CanSearchHistory)
+            return;
+
+        HistoryLookupError = null;
+
+        // Cập nhật ngày đang chọn vào bộ lọc chính thức khi bấm Tìm kiếm
+        AppliedHistoryDate = SessionHistoryDateInput;
+
+        // Trường hợp 1: Nhập số (Mã chỉ định) -> gọi API tra cứu từ hệ thống
+        if (LookupServiceOrderId > 0)
+        {
+            await LookupConfirmedResultByOrderAsync();
+            return;
+        }
+
+        // Trường hợp 2: Chỉ chọn Ngày hoặc nhập tên xét nghiệm -> lọc danh sách hiện có
+        if (FilteredSessionResults.Count == 0)
+        {
+            HistoryLookupError = AppliedHistoryDate.HasValue && string.IsNullOrWhiteSpace(SessionHistorySearch)
+                ? $"Không có phiếu xét nghiệm nào trong danh sách vào ngày {AppliedHistoryDate.Value:dd/MM/yyyy}. Nếu tìm phiếu cũ trên hệ thống, vui lòng nhập thêm Mã chỉ định."
+                : "Không tìm thấy phiếu phù hợp trong danh sách hiện tại.";
+        }
+    }
+
+    private async Task LookupConfirmedResultByOrderAsync()
+    {
+        var orderId = LookupServiceOrderId;
+        if (Busy || orderId <= 0)
+            return;
+
+        Busy = true;
+        HistoryLookupError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/lab-results/service-order/{orderId}",
+                token);
+
+            var result = ParseResult(json);
+            if (result.Id <= 0)
+            {
+                HistoryLookupError = $"Không tìm thấy kết quả xét nghiệm cho chỉ định #{orderId}.";
+                return;
+            }
+
+            // Nếu đang áp dụng lọc ngày khác với ngày của phiếu vừa tìm được thì gỡ lọc ngày để phiếu hiện ra bảng
+            if (AppliedHistoryDate.HasValue)
+            {
+                var resultDate = (result.ConfirmedAt ?? result.CreatedAt).Date;
+                if (resultDate != AppliedHistoryDate.Value.Date)
+                {
+                    AppliedHistoryDate = null;
+                    SessionHistoryDateInput = null;
+                }
+            }
+
+            SessionConfirmedResults.RemoveAll(x => x.Id == result.Id);
+            SessionConfirmedResults.Insert(0, result);
+            HistoryPreviewResult = result;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            HistoryLookupError = $"Chỉ định #{orderId} chưa có phiếu kết quả xét nghiệm nào trong hệ thống.";
+        }
+        catch (Exception ex)
+        {
+            HistoryLookupError = "Không tra cứu được phiếu xét nghiệm: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+
+
+    private void CloseConfirmedResult()
+    {
+        if (Busy)
+            return;
+
+        SelectedOrderId = 0;
+        SelectedOrder = null;
+        CurrentResult = null;
+
+        ShowConfirm = false;
+
+        ClearTestForm();
+
+        Error = null;
+    }
+    // ==================== QUERY STRING ====================
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "serviceOrderId")]
+    public int? ServiceOrderIdFromQuery { get; set; }
+
+    // ==================== DATA ====================
+
+    private List<ServiceOrderRow> PendingOrders = [];
+
+    private ServiceOrderRow? SelectedOrder;
+
+    private LabResultRow? CurrentResult;
+
+    private int SelectedOrderId;
+
+    // ==================== FORM ====================
+
+    private string SampleInformation = "";
+
+    private string TechnicianNotes = "";
+
+    private string EditResultText = "";
+
+    private List<TestItem> TestItems = [new()];
+
+    // ==================== STATE ====================
+
+    private bool LoadingOrders = true;
+    private bool LoadingResult;
+    private bool Busy;
+    private bool ShowConfirm;
+    private bool Initialized;
+
+    private string? Error;
+    private string? LoadError;
+    private string? Success;
+
+    private int? LastQueryId;
+
+    private bool HasUnsavedChanges =>
+        CurrentResult is not null &&
+        EditResultText.Trim() != CurrentResult.ResultText.Trim();
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadPendingOrdersAsync();
+
+        Initialized = true;
+
+        if (ServiceOrderIdFromQuery is > 0)
+        {
+            await SelectOrderAsync(ServiceOrderIdFromQuery.Value);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Initialized || ServiceOrderIdFromQuery is not > 0)
+            return;
+
+        if (LastQueryId == ServiceOrderIdFromQuery)
+            return;
+
+        await SelectOrderAsync(ServiceOrderIdFromQuery.Value);
+    }
+
+    // ==================== AUTH ====================
+
+    private async Task<string> TokenAsync()
+    {
+        var state = await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    // ==================== LOAD PENDING ORDERS ====================
+
+    private async Task LoadPendingOrdersAsync()
+    {
+        LoadingOrders = true;
+        LoadError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                "api/ServiceOrders/technician/pending",
+                token);
+
+            PendingOrders = ArrayOf(json)
+                .Select(ParseOrder)
+                .Where(x =>
+                    x.Id > 0 &&
+                    x.RequiresLabResult)
+                .OrderBy(x => x.OrderedAt)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            LoadError = "Không tải được danh sách chỉ định: "
+                + ex.Message;
+        }
+        finally
+        {
+            LoadingOrders = false;
+        }
+    }
+
+    // ==================== SELECT ORDER ====================
+
+    private async Task OnOrderChanged(ChangeEventArgs args)
+    {
+        var id = int.TryParse(
+            args.Value?.ToString(), out var parsed)
+            ? parsed
+            : 0;
+
+        await SelectOrderAsync(id);
+    }
+
+    private async Task SelectOrderAsync(int id)
+    {
+        if (Busy)
+            return;
+
+        SelectedOrderId = id;
+        SelectedOrder = null;
+        CurrentResult = null;
+        ShowConfirm = false;
+
+        ClearTestForm();
+
+        Error = null;
+        Success = null;
+
+        if (id <= 0)
+            return;
+
+        var order = PendingOrders.FirstOrDefault(x => x.Id == id);
+
+        if (order is null)
+        {
+            Error =
+                "Chỉ định không có trong danh sách chờ xử lý. "
+                + "Hãy quay lại trang Chỉ định và làm mới danh sách.";
+            return;
+        }
+
+        SelectedOrder = order;
+        LastQueryId = id;
+
+        await LoadResultAsync(id);
+    }
+
+    // ==================== LOAD RESULT ====================
+
+    private async Task LoadResultAsync(int serviceOrderId)
+    {
+        LoadingResult = true;
+        Busy = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/lab-results/service-order/{serviceOrderId}",
+                token);
+
+            var result = ParseResult(json);
+
+            if (result.Id <= 0 ||
+                result.ServiceOrderId != serviceOrderId)
+            {
+                throw new InvalidOperationException(
+                    "Thông tin kết quả không khớp chỉ định.");
+            }
+
+            CurrentResult = result;
+            EditResultText = result.ResultText;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            // Chỉ định hợp lệ trong danh sách pending,
+            // nhưng chưa được tạo kết quả.
+            CurrentResult = null;
+        }
+        catch (Exception ex)
+        {
+            LoadError = "Không tải được kết quả: " + ex.Message;
+
+            // Không cho phép tạo mới khi không xác định
+            // được kết quả đã tồn tại hay chưa.
+            SelectedOrder = null;
+        }
+        finally
+        {
+            LoadingResult = false;
+            Busy = false;
+        }
+    }
+
+    // ==================== TEST ITEMS ====================
+
+    private void AddTest()
+    {
+        if (Busy)
+            return;
+
+        TestItems.Add(new TestItem());
+    }
+
+    private void RemoveTest(TestItem item)
+    {
+        if (Busy || TestItems.Count <= 1)
+            return;
+
+        TestItems.Remove(item);
+    }
+
+    private void ClearTestForm()
+    {
+        SampleInformation = "";
+        TechnicianNotes = "";
+        EditResultText = "";
+        TestItems = [new TestItem()];
+    }
+
+    // ==================== BUILD RESULT TEXT ====================
+
+    private string BuildResultText()
+    {
+        var sb = new StringBuilder();
+
+        if (SelectedOrder is null)
+            return "";
+
+        sb.AppendLine("PHIẾU KẾT QUẢ XÉT NGHIỆM");
+        sb.AppendLine($"Mã chỉ định: {SelectedOrder.Id}");
+        sb.AppendLine($"Dịch vụ: {SelectedOrder.ServiceName}");
+        sb.AppendLine($"Mã hồ sơ khám: {SelectedOrder.MedicalRecordId}");
+
+        if (!string.IsNullOrWhiteSpace(SampleInformation))
+        {
+            sb.AppendLine(
+                $"Thông tin mẫu: {SampleInformation.Trim()}");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("CÁC CHỈ TIÊU XÉT NGHIỆM");
+
+        foreach (var item in TestItems)
+        {
+            sb.AppendLine($"- {item.TestName.Trim()}");
+            sb.AppendLine($"  Kết quả: {item.Value.Trim()}");
+
+            if (!string.IsNullOrWhiteSpace(item.Unit))
+                sb.AppendLine($"  Đơn vị: {item.Unit.Trim()}");
+
+            if (!string.IsNullOrWhiteSpace(item.ReferenceRange))
+            {
+                sb.AppendLine(
+                    $"  Khoảng tham chiếu: {item.ReferenceRange.Trim()}");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(TechnicianNotes))
+        {
+            sb.AppendLine();
+            sb.AppendLine("GHI CHÚ KỸ THUẬT VIÊN");
+            sb.AppendLine(TechnicianNotes.Trim());
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    // ==================== CREATE ====================
+
+    private async Task CreateAsync()
+    {
+        if (Busy || SelectedOrder is null || CurrentResult is not null)
+            return;
+
+        Error = null;
+        Success = null;
+
+        if (TestItems.Count == 0)
+        {
+            Error = "Vui lòng thêm chỉ tiêu xét nghiệm.";
+            return;
+        }
+
+        foreach (var item in TestItems)
+        {
+            if (string.IsNullOrWhiteSpace(item.TestName))
+            {
+                Error = "Vui lòng nhập tên của từng chỉ tiêu xét nghiệm.";
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(item.Value))
+            {
+                Error = "Vui lòng nhập kết quả của từng chỉ tiêu.";
+                return;
+            }
+        }
+
+        var resultText = BuildResultText();
+
+        if (resultText.Length is < 1 or > 4000)
+        {
+            Error = "Nội dung kết quả phải từ 1 đến 4000 ký tự.";
+            return;
+        }
+
+        Busy = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.PostAsync<JsonElement>(
+                "api/lab-results/technician/create",
+                new
+                {
+                    ServiceOrderId = SelectedOrder.Id,
+                    ResultText = resultText
+                },
+                token);
+
+            var result = ParseResult(json);
+
+            if (result.Id <= 0 ||
+                result.ServiceOrderId != SelectedOrder.Id)
+            {
+                throw new InvalidOperationException(
+                    "API không trả kết quả hợp lệ. "
+                    + "Hãy tra cứu lại để tránh tạo trùng.");
+            }
+
+            CurrentResult = result;
+            EditResultText = result.ResultText;
+
+            Success = $"Đã lưu phiếu xét nghiệm #{result.Id}.";
+        }
+        catch (Exception ex)
+        {
+            Error = "Không lưu được kết quả: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // ==================== UPDATE ====================
+
+    private async Task UpdateAsync()
+    {
+        if (Busy ||
+            CurrentResult is null ||
+            !IsDraft(CurrentResult.Status))
+            return;
+
+        var text = EditResultText.Trim();
+
+        if (text.Length is < 1 or > 4000)
+        {
+            Error = "Nội dung kết quả phải từ 1 đến 4000 ký tự.";
+            return;
+        }
+
+        Busy = true;
+        Error = null;
+        Success = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.PutAsync<JsonElement>(
+                $"api/lab-results/technician/{CurrentResult.Id}",
+                new { ResultText = text },
+                token);
+
+            var result = ParseResult(json);
+
+            if (result.Id != CurrentResult.Id)
+                throw new InvalidOperationException(
+                    "API trả kết quả không hợp lệ.");
+
+            CurrentResult = result;
+            EditResultText = result.ResultText;
+            ShowConfirm = false;
+
+            Success = "Cập nhật phiếu Draft thành công.";
+        }
+        catch (Exception ex)
+        {
+            Error = "Không cập nhật được kết quả: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // ==================== CONFIRM ====================
+
+    private void PrepareConfirm()
+    {
+        Error = null;
+
+        if (CurrentResult is null ||
+            !IsDraft(CurrentResult.Status))
+            return;
+
+        if (HasUnsavedChanges)
+        {
+            Error = "Vui lòng lưu thay đổi trước khi xác nhận.";
+            return;
+        }
+
+        ShowConfirm = true;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (Busy ||
+            CurrentResult is null ||
+            !IsDraft(CurrentResult.Status) ||
+            HasUnsavedChanges)
+            return;
+
+        Busy = true;
+        Error = null;
+        Success = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.PatchAsync<JsonElement>(
+                $"api/lab-results/technician/{CurrentResult.Id}/confirm",
+                null,
+                token);
+
+            var result = ParseResult(json);
+
+            if (result.Id != CurrentResult.Id ||
+                !IsConfirmed(result.Status))
+            {
+                throw new InvalidOperationException(
+                    "Chưa xác minh được trạng thái xác nhận. "
+                    + "Hãy tải lại trước khi tiếp tục.");
+            }
+
+            CurrentResult = result;
+            EditResultText = result.ResultText;
+            ShowConfirm = false;
+            CurrentResult = result;
+            EditResultText = result.ResultText;
+            ShowConfirm = false;
+
+            SessionConfirmedResults.RemoveAll(x => x.Id == result.Id);
+            SessionConfirmedResults.Insert(0, result);
+
+            Success = "Đã xác nhận kết quả xét nghiệm.";
+        }
+        catch (Exception ex)
+        {
+            Error = "Không xác nhận được kết quả: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // ==================== JSON HELPERS ====================
+
+    private static JsonElement Prop(JsonElement x, string key)
+    {
+        if (x.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var p in x.EnumerateObject())
+        {
+            if (p.Name.Equals(
+                key,
+                StringComparison.OrdinalIgnoreCase))
+                return p.Value;
+        }
+
+        return default;
+    }
+
+    private static IEnumerable<JsonElement> ArrayOf(JsonElement x)
+    {
+        if (x.ValueKind == JsonValueKind.Array)
+            return x.EnumerateArray().ToArray();
+
+        foreach (var key in new[]
+        {
+            "data", "items", "results", "orders"
+        })
+        {
+            var value = Prop(x, key);
+
+            if (value.ValueKind is
+                JsonValueKind.Array or JsonValueKind.Object)
+            {
+                return ArrayOf(value);
+            }
+        }
+
+        return [];
+    }
+
+    private static string Str(JsonElement x, string key)
+    {
+        var p = Prop(x, key);
+
+        return p.ValueKind is
+            JsonValueKind.Null or JsonValueKind.Undefined
+            ? ""
+            : p.ToString();
+    }
+
+    private static int Int(JsonElement x, string key)
+    {
+        return int.TryParse(
+            Str(x, key), out var value)
+            ? value
+            : 0;
+    }
+
+    private static decimal Decimal(JsonElement x, string key)
+    {
+        return decimal.TryParse(
+            Str(x, key),
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out var value)
+            ? value
+            : 0;
+    }
+
+    private static bool Bool(JsonElement x, string key)
+    {
+        return bool.TryParse(
+            Str(x, key), out var value)
+            && value;
+    }
+
+    private static DateTime Date(JsonElement x, string key)
+    {
+        return DateTime.TryParse(
+            Str(x, key),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var value)
+            ? value
+            : default;
+    }
+
+    private static DateTime? NullableDate(JsonElement x, string key)
+    {
+        return DateTime.TryParse(
+            Str(x, key),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var value)
+            ? value
+            : null;
+    }
+
+    private static ServiceOrderRow ParseOrder(JsonElement x)
+    {
+        return new ServiceOrderRow
+        {
+            Id = Int(x, "id"),
+            MedicalRecordId = Int(x, "medicalRecordId"),
+            ServiceName = Str(x, "serviceName"),
+            RequiresLabResult = Bool(x, "requiresLabResult"),
+            Status = Str(x, "status"),
+            Notes = Str(x, "notes"),
+            UnitPrice = Decimal(x, "unitPrice"),
+            OrderedAt = Date(x, "orderedAt")
+        };
+    }
+
+    private static LabResultRow ParseResult(JsonElement x)
+    {
+        return new LabResultRow
+        {
+            Id = Int(x, "id"),
+            ServiceOrderId = Int(x, "serviceOrderId"),
+            MedicalRecordId = Int(x, "medicalRecordId"),
+            ServiceName = Str(x, "serviceName"),
+            ResultText = Str(x, "resultText"),
+            Status = NormalizeStatus(Str(x, "status")),
+            CreatedAt = Date(x, "createdAt"),
+            ConfirmedAt = NullableDate(x, "confirmedAt")
+        };
+    }
+
+    // ==================== DISPLAY ====================
+
+    private static string NormalizeStatus(string value)
+    {
+        return value.Trim().ToLowerInvariant() switch
+        {
+            "0" or "draft" => "Draft",
+            "1" or "confirmed" => "Confirmed",
+            _ => value
+        };
+    }
+
+    private static bool IsDraft(string value)
+    {
+        return NormalizeStatus(value) == "Draft";
+    }
+
+    private static bool IsConfirmed(string value)
+    {
+        return NormalizeStatus(value) == "Confirmed";
+    }
+
+    private static string StatusLabel(string value)
+    {
+        return NormalizeStatus(value) switch
+        {
+            "Draft" => "Bản nháp",
+            "Confirmed" => "Đã xác nhận",
+            _ => value
+        };
+    }
+
+    private static string FormatDate(DateTime value)
+    {
+        return value == default
+            ? "—"
+            : value.ToString("dd/MM/yyyy HH:mm");
+    }
+
+    private static string FormatDate(DateTime? value)
+    {
+        return value.HasValue
+            ? FormatDate(value.Value)
+            : "—";
+    }
+
+    private static string Money(decimal value)
+    {
+        return value.ToString(
+            "N0",
+            CultureInfo.GetCultureInfo("vi-VN")) + " ₫";
+    }
+
+    private static string DisplayText(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? "Không có ghi chú"
+            : value;
+    }
+
+    // ==================== MODELS ====================
+
+    private sealed class ServiceOrderRow
+    {
+        public int Id { get; set; }
+        public int MedicalRecordId { get; set; }
+        public string ServiceName { get; set; } = "";
+        public bool RequiresLabResult { get; set; }
+        public decimal UnitPrice { get; set; }
+        public string Status { get; set; } = "";
+        public DateTime OrderedAt { get; set; }
+        public string? Notes { get; set; }
+    }
+
+    private sealed class TestItem
+    {
+        public Guid Key { get; set; } = Guid.NewGuid();
+        public string TestName { get; set; } = "";
+        public string Value { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public string ReferenceRange { get; set; } = "";
+    }
+
+    private sealed class LabResultRow
+    {
+        public int Id { get; set; }
+        public int ServiceOrderId { get; set; }
+        public int MedicalRecordId { get; set; }
+        public string ServiceName { get; set; } = "";
+        public string ResultText { get; set; } = "";
+        public string Status { get; set; } = "";
+        public DateTime CreatedAt { get; set; }
+        public DateTime? ConfirmedAt { get; set; }
+    }
+}

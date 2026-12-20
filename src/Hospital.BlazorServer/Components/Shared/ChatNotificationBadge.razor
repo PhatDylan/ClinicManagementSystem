@@ -1,0 +1,48 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<ChatRefresh OnRefresh="LoadAsync" />
+
+@if (UnreadConversations > 0)
+{
+    <span class="cc-menu-badge"
+          title="@($"{UnreadConversations} cuộc trò chuyện chưa đọc")">
+
+        @ClinicChatUi.Badge(UnreadConversations)
+
+    </span>
+}
+
+@code {
+
+    private int UnreadConversations;
+
+    private ClinicChatClient Chat =>
+        new(Api, Authentication);
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var result = await Chat.GetUnreadAsync(true);
+
+            UnreadConversations =
+                result.ConversationCount;
+        }
+        catch (ApiException ex)
+            when (ex.StatusCode is 401 or 403)
+        {
+            UnreadConversations = 0;
+        }
+        catch
+        {
+            // Giữ số liệu gần nhất khi kết nối tạm thời lỗi.
+        }
+    }
+}

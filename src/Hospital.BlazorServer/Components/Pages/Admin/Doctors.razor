@@ -1,0 +1,2165 @@
+@page "/admin/doctors"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Text
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Quản lý bác sĩ – An Nhiên</PageTitle>
+
+<RealTimeRefresh
+    Events="UsersChanged,AppointmentsChanged,DoctorsChanged"
+    OnChanged="LoadAsync" />
+
+<SectionHeader
+    Title="Quản lý bác sĩ"
+    Subtitle="Quản lý thông tin chuyên khoa, tài khoản và phòng khám theo ca làm việc" />
+
+@* ==================== TOOLBAR ==================== *@
+
+<div class="admin-toolbar">
+
+    <input class="admin-input"
+           placeholder="Tìm mã, tên, chuyên khoa, phòng khám..."
+           @bind="Search"
+           @bind:event="oninput"
+           @bind:after="ResetPage" />
+
+    <div class="doctor-actions">
+
+        <button type="button"
+                class="button-outline"
+                disabled="@(Loading || Saving)"
+                @onclick="LoadAsync">
+
+            Làm mới
+
+        </button>
+
+        <a href="/admin/clinic-rooms"
+           class="button-outline">
+
+            Quản lý phòng khám
+
+        </a>
+
+        <a href="/admin/doctor-schedules"
+           class="button-primary">
+
+            Điều phối lịch
+
+        </a>
+
+        <button type="button"
+                class="button-primary"
+                disabled="@(Saving || Loading)"
+                @onclick="OpenCreate">
+
+            + Thêm bác sĩ
+
+        </button>
+
+    </div>
+
+</div>
+
+@* ==================== METRICS ==================== *@
+
+<div class="metric-grid">
+
+    @foreach (var metric in Metrics)
+    {
+        <button type="button"
+                class="metric-card clinic-ui-metric @metric.Tone dr-metric @(StatusFilter == metric.Key ? "active" : "")"
+                @onclick="() => ChangeStatusFilter(metric.Key)">
+
+            <span class="clinic-stat-heading">
+
+                <span class="clinic-stat-label">
+
+                    @metric.Label
+
+                </span>
+
+                <span class="clinic-stat-icon"
+                      aria-hidden="true">
+
+                    <svg width="20" height="20"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.8"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        @if (metric.Key == "active")
+                        {
+                            <circle cx="12" cy="12" r="9" />
+
+                            <path d="m8 12 3 3 5-6" />
+                        }
+                        else if (metric.Key == "inactive")
+                        {
+                            <circle cx="12" cy="12" r="9" />
+
+                            <path d="m9 9 6 6M15 9l-6 6" />
+                        }
+                        else
+                        {
+                            <rect x="3" y="5"
+                                  width="18" height="16" rx="3" />
+
+                            <path d="M9 5V3h6v2M12 10v7M8.5 13.5h7" />
+                        }
+
+                    </svg>
+
+                </span>
+
+            </span>
+
+            <b>@metric.Count</b>
+
+            <small>@metric.Description</small>
+
+        </button>
+    }
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-purple">
+
+        <span class="clinic-stat-label">
+
+            Chuyên khoa
+
+        </span>
+
+        <b>@Specialties.Count</b>
+
+        <small>Tổng số chuyên khoa</small>
+
+    </div>
+
+</div>
+
+@* =====================================================
+   CREATE / UPDATE DOCTOR
+   ===================================================== *@
+
+@if (ShowForm)
+{
+    <ClinicDetailModal
+        Title="@(EditingId.HasValue ? "Cập nhật bác sĩ" : "Thêm bác sĩ")"
+        ShowCloseButton="true"
+        OnClose="CloseForm"
+        CanClose="@(!Saving)"
+        ErrorMessage="@Error"
+        SuccessMessage="@Success">
+
+        <section class="panel">
+
+            @if (!string.IsNullOrWhiteSpace(ListError))
+            {
+                <div class="error-banner">@ListError</div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(ScheduleError))
+            {
+                <div class="error-banner">@ScheduleError</div>
+            }
+
+            <div class="panel-head">
+
+                <div>
+
+                    <h2>
+
+                        @(EditingId.HasValue
+
+                            ? "Chỉnh sửa bác sĩ"
+
+                            : "Thêm bác sĩ mới")
+
+                    </h2>
+
+                    <p>
+                        Nhập thông tin hành chính và chuyên khoa.
+                    </p>
+
+                </div>
+
+            </div>
+
+            <EditForm @key="Form"
+                      Model="Form"
+                      OnValidSubmit="SaveAsync"
+                      FormName="DoctorForm">
+
+                <DataAnnotationsValidator />
+
+                <ValidationSummary />
+
+                <fieldset disabled="@Saving"
+                          style="border:0;padding:0;min-width:0">
+
+                    <div class="admin-form-grid">
+
+                        <label>
+
+                            Họ và tên *
+
+                            <InputText class="admin-input"
+                                       maxlength="100"
+                                       @bind-Value="Form.FullName" />
+
+                        </label>
+
+                        <label>
+
+                            Chuyên khoa *
+
+                            <InputText class="admin-input"
+                                       maxlength="100"
+                                       list="doctor-specialties"
+                                       placeholder="Chọn hoặc nhập chuyên khoa..."
+                                       @bind-Value="Form.Specialty" />
+
+                            <datalist id="doctor-specialties">
+
+                                @foreach (var specialty in Specialties)
+                                {
+                                    <option value="@specialty"></option>
+                                }
+
+                            </datalist>
+
+                            <small class="small-muted">
+
+                                Có thể nhập chuyên khoa mới.
+
+                            </small>
+
+                        </label>
+
+                        <label>
+
+                            Số điện thoại
+
+                            <InputText class="admin-input"
+                                       type="tel"
+                                       maxlength="20"
+                                       @bind-Value="Form.Phone" />
+
+                        </label>
+
+                        <label>
+
+                            Email
+
+                            <InputText class="admin-input"
+                                       type="email"
+                                       maxlength="100"
+                                       @bind-Value="Form.Email" />
+
+                        </label>
+
+                    </div>
+
+                    @* ==================== ROOM ASSIGNMENT ==================== *@
+
+                    <div class="dr-room-note">
+
+                        <div class="dr-note-icon">
+
+                            <svg width="23" height="23"
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="1.7"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round">
+
+                                <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+
+                                <circle cx="12" cy="10" r="2.5" />
+
+                            </svg>
+
+                        </div>
+
+                        <div>
+
+                            <strong>Phân phòng theo ca làm việc</strong>
+
+                            <p>
+                                Mỗi bác sĩ có thể sử dụng nhiều phòng
+                                ở các ca khác nhau trong tuần.
+                            </p>
+
+                            <p>
+                                Sau khi lưu thông tin bác sĩ,
+                                hãy vào Điều phối lịch để phân phòng.
+                                Hệ thống sẽ kiểm tra trùng phòng
+                                và trùng giờ tự động.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <div class="doctor-actions dr-form-actions">
+
+                        <button type="button"
+                                class="button-outline"
+                                @onclick="CloseForm">
+
+                            Hủy
+
+                        </button>
+
+                        <button type="submit"
+                                class="button-primary"
+                                disabled="@(Saving || Success is not null)">
+
+                            @(Saving
+
+                                ? "Đang lưu..."
+
+                                : EditingId.HasValue
+
+                                    ? "Lưu thay đổi"
+
+                                    : "Thêm bác sĩ")
+
+                        </button>
+
+                    </div>
+
+                </fieldset>
+
+            </EditForm>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* ==================== DEACTIVATE DOCTOR ==================== *@
+
+@if (DoctorToDeactivate is { } target)
+{
+    <ClinicDetailModal
+        Title="Xác nhận ngừng hoạt động"
+        ShowCloseButton="true"
+        OnClose="CloseDeactivate"
+        CanClose="@(!Saving)"
+        ErrorMessage="@Error"
+        SuccessMessage="@Success">
+
+        <section class="panel doctor-confirm">
+
+            <h2>Ngừng hoạt động bác sĩ</h2>
+
+            <p>
+
+                Bạn có chắc chắn muốn ngừng hoạt động bác sĩ
+
+                <strong>@target.FullName</strong>?
+
+            </p>
+
+            <p class="small-muted">
+
+                Bác sĩ sẽ không được nhận lịch khám mới.
+                Lịch sử khám bệnh vẫn được giữ lại.
+
+            </p>
+
+            <div class="dr-room-note">
+
+                <div>
+
+                    <strong>Lưu ý về ca làm việc</strong>
+
+                    <p>
+                        Nếu bác sĩ còn ca đang hoạt động,
+                        Admin cần xử lý tại trang Điều phối lịch
+                        để giải phóng phòng khám.
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="doctor-actions dr-form-actions">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@Saving"
+                        @onclick="CloseDeactivate">
+
+                    Quay lại
+
+                </button>
+
+                <button type="button"
+                        class="doctor-danger-button"
+                        disabled="@(Saving || Success is not null)"
+                        @onclick="ConfirmDeactivateAsync">
+
+                    @(Saving
+
+                        ? "Đang xử lý..."
+
+                        : "Xác nhận ngừng hoạt động")
+
+                </button>
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* =====================================================
+   DOCTOR SCHEDULE DETAIL
+   ===================================================== *@
+
+@if (ScheduleDetailDoctor is { } detail)
+{
+    <ClinicDetailModal
+        Title="@($"Lịch phân phòng - {detail.FullName}")"
+        ShowCloseButton="true"
+        OnClose="CloseScheduleDetail"
+        ErrorMessage="@ScheduleError">
+
+        <section class="panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <h2>Lịch phân phòng hằng tuần</h2>
+
+                    <p>
+
+                        BS. @detail.FullName – @detail.Specialty
+
+                    </p>
+
+                </div>
+
+            </div>
+
+            @if (Loading)
+            {
+                <div class="skeleton-line">
+
+                    Đang tải ca làm việc...
+
+                </div>
+            }
+            else if (!SchedulesLoaded)
+            {
+                <p class="small-muted">
+
+                    Chưa tải được dữ liệu phân phòng.
+
+                </p>
+            }
+            else
+            {
+                var schedules = GetDoctorSchedules(detail.Id);
+
+                @if (schedules.Count == 0)
+                {
+                    <div class="empty-table">
+
+                        Bác sĩ chưa có ca làm việc đang hoạt động.
+
+                    </div>
+                }
+                else
+                {
+                    <div class="table-scroll">
+
+                        <table class="data-table">
+
+                            <thead>
+
+                                <tr>
+                                    <th>Thứ</th>
+                                    <th>Ca làm việc</th>
+                                    <th>Phòng khám</th>
+                                    <th>Trạng thái</th>
+                                </tr>
+
+                            </thead>
+
+                            <tbody>
+
+                                @foreach (var schedule in schedules)
+                                {
+                                    <tr @key="schedule.Id">
+
+                                        <td>
+
+                                            @ClinicRoomUi.DayLabel(
+                                                schedule.DayOfWeek)
+
+                                        </td>
+
+                                        <td>
+
+                                            @FormatShift(schedule)
+
+                                        </td>
+
+                                        <td>
+
+                                            <strong class="dr-room-name">
+
+                                                @ClinicRoomUi.DisplayScheduleRoom(
+                                                    schedule.ClinicRoom)
+
+                                            </strong>
+
+                                        </td>
+
+                                        <td>
+
+                                            <span class="admin-tag @(HasRoom(schedule) ? "success" : "muted")">
+
+                                                @(HasRoom(schedule)
+
+                                                    ? "Đã phân phòng"
+
+                                                    : "Chưa phân phòng")
+
+                                            </span>
+
+                                        </td>
+
+                                    </tr>
+                                }
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+                }
+            }
+
+            <div class="doctor-actions dr-form-actions">
+
+                <button type="button"
+                        class="button-outline"
+                        @onclick="CloseScheduleDetail">
+
+                    Đóng
+
+                </button>
+
+                <a href="/admin/doctor-schedules"
+                   class="button-primary">
+
+                    Điều phối ca làm việc
+
+                </a>
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* ==================== DOCTOR LIST ==================== *@
+
+<section class="panel">
+
+    <div class="panel-head">
+
+        <div>
+
+            <h2>Danh sách bác sĩ</h2>
+
+            <p>
+
+                @FilteredDoctors.Count / @Doctor.Count bác sĩ phù hợp
+
+            </p>
+
+        </div>
+
+    </div>
+
+    <div class="clinic-ui-filter dr-filter-box">
+
+        <div class="clinic-ui-filter-header">
+
+            <div>
+
+                <strong>Bộ lọc bác sĩ</strong>
+
+                <small>
+
+                    Lọc theo chuyên khoa, tài khoản và phân phòng.
+
+                </small>
+
+            </div>
+
+            <button type="button"
+                    class="button-outline"
+                    @onclick="ClearFilters">
+
+                Đặt lại bộ lọc
+
+            </button>
+
+        </div>
+
+        <div class="dr-filter-grid">
+
+            <label>
+
+                Chuyên khoa
+
+                <select class="admin-input"
+                        @bind="SpecialtyFilter"
+                        @bind:after="ResetPage">
+
+                    <option value="">Tất cả chuyên khoa</option>
+
+                    @foreach (var specialty in Specialties)
+                    {
+                        <option value="@specialty">
+
+                            @specialty
+
+                        </option>
+                    }
+
+                </select>
+
+            </label>
+
+            <label>
+
+                Trạng thái
+
+                <select class="admin-input"
+                        @bind="StatusFilter"
+                        @bind:after="ResetPage">
+
+                    <option value="all">Tất cả trạng thái</option>
+
+                    <option value="active">Đang hoạt động</option>
+
+                    <option value="inactive">Ngừng hoạt động</option>
+
+                </select>
+
+            </label>
+
+            <label>
+
+                Liên kết tài khoản
+
+                <select class="admin-input"
+                        @bind="AccountFilter"
+                        @bind:after="ResetPage">
+
+                    <option value="all">Tất cả tài khoản</option>
+
+                    <option value="linked">Đã liên kết</option>
+
+                    <option value="unlinked">Chưa liên kết</option>
+
+                </select>
+
+            </label>
+
+            <label>
+
+                Phân phòng theo ca
+
+                <select class="admin-input"
+                        disabled="@(!SchedulesLoaded)"
+                        @bind="RoomFilter"
+                        @bind:after="ResetPage">
+
+                    <option value="all">Tất cả</option>
+
+                    <option value="assigned">
+
+                        Đã phân đủ (@FullyAssignedCount)
+
+                    </option>
+
+                    <option value="partial">
+
+                        Phân chưa đủ (@PartiallyAssignedCount)
+
+                    </option>
+
+                    <option value="unassigned">
+
+                        Chưa phân phòng (@UnassignedCount)
+
+                    </option>
+
+                    <option value="noschedule">
+
+                        Chưa có ca làm việc (@NoScheduleCount)
+
+                    </option>
+
+                </select>
+
+            </label>
+
+            <label>
+
+                Sắp xếp
+
+                <select class="admin-input"
+                        @bind="SortBy"
+                        @bind:after="ResetPage">
+
+                    <option value="newest">ID giảm dần</option>
+
+                    <option value="name">Tên A-Z</option>
+
+                    <option value="specialty">Theo chuyên khoa</option>
+
+                    <option value="room">Theo phòng khám</option>
+
+                </select>
+
+            </label>
+
+            <label>
+
+                Số dòng / trang
+
+                <select class="admin-input"
+                        @bind="PageSize"
+                        @bind:after="ResetPage">
+
+                    <option value="10">10 dòng</option>
+
+                    <option value="20">20 dòng</option>
+
+                    <option value="50">50 dòng</option>
+
+                </select>
+
+            </label>
+
+        </div>
+
+    </div>
+
+    @* ==================== ROOM SUMMARY ==================== *@
+
+    @if (SchedulesLoaded)
+    {
+        <div class="dr-room-summary">
+
+            <span>
+
+                Ca đang hoạt động:
+
+                <strong>@Schedules.Count(x => x.IsActive)</strong>
+
+            </span>
+
+            <span>
+
+                Ca đã phân phòng:
+
+                <strong class="dr-text-green">
+
+                    @Schedules.Count(x => x.IsActive && HasRoom(x))
+
+                </strong>
+
+            </span>
+
+            <span>
+
+                Ca chưa phân phòng:
+
+                <strong class="dr-text-orange">
+
+                    @Schedules.Count(x => x.IsActive && !HasRoom(x))
+
+                </strong>
+
+            </span>
+
+        </div>
+    }
+
+    @if (Loading && Doctor.Count == 0)
+    {
+        <div class="skeleton-line">
+
+            Đang tải danh sách bác sĩ...
+
+        </div>
+    }
+    else if (FilteredDoctors.Count == 0)
+    {
+        <div class="empty-table">
+
+            Không tìm thấy bác sĩ phù hợp.
+
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>ID</th>
+
+                        <th>Bác sĩ</th>
+
+                        <th>Chuyên khoa</th>
+
+                        <th>Phòng khám theo ca</th>
+
+                        <th>Liên hệ</th>
+
+                        <th>Tài khoản</th>
+
+                        <th>Trạng thái</th>
+
+                        <th>Thao tác</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var doctor in PagedDoctors)
+                    {
+                        var schedules = GetDoctorSchedules(doctor.Id);
+
+                        var assigned = schedules.Count(HasRoom);
+
+                        <tr @key="doctor.Id">
+
+                            <td>#@doctor.Id</td>
+
+                            <td>
+
+                                <strong>@doctor.FullName</strong>
+
+                            </td>
+
+                            <td>
+
+                                <span class="dr-specialty">
+
+                                    @doctor.Specialty
+
+                                </span>
+
+                            </td>
+
+                            @* ==================== ROOM PER SHIFT ==================== *@
+
+                            <td>
+
+                                @if (!SchedulesLoaded)
+                                {
+                                    <span class="small-muted">
+
+                                        Chưa tải được ca làm việc
+
+                                    </span>
+                                }
+                                else if (schedules.Count == 0)
+                                {
+                                    <span class="dr-room-status muted">
+
+                                        Chưa có ca làm việc
+
+                                    </span>
+                                }
+                                else
+                                {
+                                    <div class="dr-schedule-list">
+
+                                        <span class="dr-room-status @(assigned == schedules.Count ? "assigned" : "pending")">
+
+                                            @assigned/@schedules.Count ca đã phân phòng
+
+                                        </span>
+
+                                        @foreach (var schedule in schedules.Take(2))
+                                        {
+                                            <div class="dr-schedule-item">
+
+                                                <strong class="dr-room-name">
+
+                                                    @ClinicRoomUi.DisplayScheduleRoom(
+                                                        schedule.ClinicRoom)
+
+                                                </strong>
+
+                                                <small>
+
+                                                    @ClinicRoomUi.DayLabel(
+                                                        schedule.DayOfWeek)
+
+                                                    · @FormatShift(schedule)
+
+                                                </small>
+
+                                            </div>
+                                        }
+
+                                        <button type="button"
+                                                class="dr-detail-link"
+                                                @onclick="() => OpenScheduleDetail(doctor.Id)">
+
+                                            @(schedules.Count > 2
+
+                                                ? $"Xem tất cả {schedules.Count} ca →"
+
+                                                : "Xem lịch phân phòng →")
+
+                                        </button>
+
+                                    </div>
+                                }
+
+                            </td>
+
+                            <td>
+
+                                <div>@Display(doctor.Phone)</div>
+
+                                <small class="small-muted">
+
+                                    @Display(doctor.Email)
+
+                                </small>
+
+                            </td>
+
+                            <td>
+
+                                <span class="admin-tag @(doctor.UserId.HasValue ? "success" : "muted")">
+
+                                    @(doctor.UserId.HasValue
+
+                                        ? "Đã liên kết"
+
+                                        : "Chưa liên kết")
+
+                                </span>
+
+                            </td>
+
+                            <td>
+
+                                <span class="admin-tag @(doctor.IsActive ? "success" : "muted")">
+
+                                    @(doctor.IsActive
+
+                                        ? "Hoạt động"
+
+                                        : "Ngừng hoạt động")
+
+                                </span>
+
+                            </td>
+
+                            <td>
+
+                                <div class="doctor-actions dr-row-actions">
+
+                                    @if (doctor.IsActive)
+                                    {
+                                        <button type="button"
+                                                class="button-outline clinic-action-edit"
+                                                disabled="@(Saving || Loading)"
+                                                @onclick="() => OpenEdit(doctor)">
+
+                                            Sửa
+
+                                        </button>
+
+                                        <a class="button-outline"
+                                           href="/admin/doctor-schedules">
+
+                                            Phân ca / phòng
+
+                                        </a>
+
+                                        <button type="button"
+                                                class="doctor-danger-outline clinic-action-danger"
+                                                disabled="@(Saving || Loading)"
+                                                @onclick="() => AskDeactivate(doctor)">
+
+                                            Ngừng hoạt động
+
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="small-muted">
+
+                                            Đã ngừng
+
+                                        </span>
+                                    }
+
+                                </div>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <div class="admin-pagination">
+
+            <span>
+
+                Trang @CurrentPage / @TotalPages
+
+            </span>
+
+            <div class="doctor-actions">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage <= 1)"
+                        @onclick="PreviousPage">
+
+                    Trước
+
+                </button>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage >= TotalPages)"
+                        @onclick="NextPage">
+
+                    Sau
+
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+</section>
+
+<style>
+
+    .dr-metric {
+        cursor: pointer;
+        text-align: left;
+    }
+
+    .dr-metric.active {
+        background: #edf6ff;
+        outline: 1px solid #1769aa;
+    }
+
+    .dr-filter-box {
+        margin: 18px 0;
+        padding: 18px;
+        background: #f5f9fd;
+        border: 1px solid #dce8f5;
+        border-radius: 12px;
+    }
+
+    .dr-filter-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 18px;
+    }
+
+    .dr-filter-grid label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        color: #526f8a;
+        font-weight: 600;
+        font-size: 13px;
+    }
+
+    .dr-specialty {
+        display: inline-flex;
+        padding: 6px 9px;
+        background: #e6f1fc;
+        border-radius: 7px;
+        color: #1769aa;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .dr-room-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 25px;
+        padding: 13px 16px;
+        margin-bottom: 16px;
+        background: #f8fafc;
+        border: 1px solid #e1e8ef;
+        border-radius: 9px;
+        color: #60778e;
+        font-size: 12px;
+    }
+
+    .dr-text-green {
+        color: #25805f;
+    }
+
+    .dr-text-orange {
+        color: #a46b14;
+    }
+
+    .dr-room-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 13px;
+        margin-top: 18px;
+        padding: 16px;
+        background: #f0f7fd;
+        border: 1px solid #d7e7f5;
+        border-radius: 11px;
+        color: #365d7d;
+    }
+
+    .dr-note-icon {
+        width: 43px;
+        height: 43px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        border-radius: 10px;
+        background: #dcecfb;
+        color: #1769aa;
+    }
+
+    .dr-room-note p {
+        margin: 7px 0 0;
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .dr-form-actions {
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 9px;
+        margin-top: 20px;
+    }
+
+    .dr-schedule-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 190px;
+    }
+
+    .dr-schedule-item {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 9px 10px;
+        background: #f4f8fc;
+        border: 1px solid #e2eaf3;
+        border-radius: 8px;
+    }
+
+    .dr-room-name {
+        color: #1769aa;
+        font-size: 12px;
+        font-weight: 650;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+    }
+
+    .dr-schedule-item small {
+        color: #71869b;
+        font-size: 11px;
+    }
+
+    .dr-room-status {
+        display: inline-flex;
+        width: fit-content;
+        padding: 5px 9px;
+        border-radius: 15px;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .dr-room-status.assigned {
+        background: #e5f4ed;
+        color: #25805f;
+    }
+
+    .dr-room-status.pending {
+        background: #fff3df;
+        color: #a46b14;
+    }
+
+    .dr-room-status.muted {
+        background: #edf0f3;
+        color: #71869b;
+    }
+
+    .dr-detail-link {
+        padding: 3px 0;
+        border: 0;
+        background: transparent;
+        color: #1769aa;
+        font-size: 12px;
+        font-weight: 600;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .dr-detail-link:hover {
+        text-decoration: underline;
+    }
+
+    .dr-row-actions {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    @@media(max-width:900px) {
+
+        .dr-filter-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media(max-width:550px) {
+
+        .dr-filter-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+</style>
+
+@code {
+
+    // ==================== API ====================
+
+    private const string DoctorsUrl =
+        "api/doctors";
+
+    private const string SchedulesUrl =
+        "api/doctorschedules/all";
+
+    // ==================== DATA ====================
+
+    private List<DoctorRow> Doctor = [];
+
+    private List<ClinicScheduleRow> Schedules = [];
+
+    private Dictionary<int, List<ClinicScheduleRow>>
+        SchedulesByDoctor = new();
+
+    private DoctorForm Form = new();
+
+    private DoctorRow? DoctorToDeactivate;
+
+    private int? EditingId;
+
+    private int? ScheduleDetailId;
+
+    private DoctorRow? ScheduleDetailDoctor =>
+        Doctor.FirstOrDefault(x =>
+            x.Id == ScheduleDetailId);
+
+    // ==================== STATE ====================
+
+    private bool Loading = true;
+
+    private bool Saving;
+
+    private bool ShowForm;
+
+    private bool SchedulesLoaded;
+
+    private string? Error;
+
+    private string? ListError;
+
+    private string? ScheduleError;
+
+    private string? Success;
+
+    private readonly SemaphoreSlim LoadGate = new(1, 1);
+
+    // Giữ dữ liệu ClinicRoom cũ để tương thích API PUT.
+    // Không dùng giá trị này để phân phòng hoặc hiển thị.
+
+    private string? LegacyClinicRoom;
+
+    // ==================== FILTER ====================
+
+    private string Search = "";
+
+    private string SpecialtyFilter = "";
+
+    private string StatusFilter = "all";
+
+    private string AccountFilter = "all";
+
+    private string RoomFilter = "all";
+
+    private string SortBy = "newest";
+
+    private int CurrentPage = 1;
+
+    private int PageSize = 10;
+
+    // ==================== METRICS ====================
+
+    private (string Key, string Label, int Count,
+        string Description, string Tone)[] Metrics =>
+    [
+        (
+            "all",
+            "Tổng bác sĩ",
+            Doctor.Count,
+            "Toàn bộ danh sách",
+            "clinic-ui-tone-blue"
+        ),
+
+        (
+            "active",
+            "Đang hoạt động",
+            Doctor.Count(x => x.IsActive),
+            "Bác sĩ đang làm việc",
+            "clinic-ui-tone-green"
+        ),
+
+        (
+            "inactive",
+            "Ngừng hoạt động",
+            Doctor.Count(x => !x.IsActive),
+            "Không nhận lịch mới",
+            "clinic-ui-tone-gray"
+        )
+    ];
+
+    private List<string> Specialties =>
+        Doctor
+
+            .Select(x => x.Specialty.Trim())
+
+            .Where(x => x.Length > 0)
+
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+
+            .OrderBy(x => x)
+
+            .ToList();
+
+    // ==================== SCHEDULE HELPERS ====================
+
+    private static int DaySort(DayOfWeek day)
+    {
+        return day == DayOfWeek.Sunday
+
+            ? 7
+
+            : (int)day;
+    }
+
+    private void RebuildScheduleIndex()
+    {
+        SchedulesByDoctor = Schedules
+
+            .Where(x => x.IsActive)
+
+            .GroupBy(x => x.DoctorId)
+
+            .ToDictionary(
+
+                group => group.Key,
+
+                group => group
+
+                    .OrderBy(x => DaySort(x.DayOfWeek))
+
+                    .ThenBy(x => x.StartTime)
+
+                    .ToList());
+    }
+
+    private List<ClinicScheduleRow> GetDoctorSchedules(
+        int doctorId)
+    {
+        return SchedulesByDoctor.TryGetValue(
+            doctorId,
+            out var schedules)
+
+            ? schedules
+
+            : [];
+    }
+
+    private static bool HasRoom(
+        ClinicScheduleRow schedule)
+    {
+        return schedule.ConsultationRoomId is > 0 &&
+
+               !string.IsNullOrWhiteSpace(
+                   schedule.ClinicRoom);
+    }
+
+    private static string FormatShift(
+        ClinicScheduleRow schedule)
+    {
+        return $"{schedule.StartTime:HH:mm} - " +
+               $"{schedule.EndTime:HH:mm}";
+    }
+
+    private string RoomAssignmentState(int doctorId)
+    {
+        var schedules = GetDoctorSchedules(doctorId);
+
+        if (schedules.Count == 0)
+            return "noschedule";
+
+        var assigned = schedules.Count(HasRoom);
+
+        if (assigned == 0)
+            return "unassigned";
+
+        if (assigned == schedules.Count)
+            return "assigned";
+
+        return "partial";
+    }
+
+    private int FullyAssignedCount =>
+        Doctor.Count(x =>
+            RoomAssignmentState(x.Id) == "assigned");
+
+    private int PartiallyAssignedCount =>
+        Doctor.Count(x =>
+            RoomAssignmentState(x.Id) == "partial");
+
+    private int UnassignedCount =>
+        Doctor.Count(x =>
+            RoomAssignmentState(x.Id) == "unassigned");
+
+    private int NoScheduleCount =>
+        Doctor.Count(x =>
+            RoomAssignmentState(x.Id) == "noschedule");
+
+    // ==================== FILTER DOCTORS ====================
+
+    private List<DoctorRow> FilteredDoctors
+    {
+        get
+        {
+            var keyword = Normalize(
+                Search.Trim().TrimStart('#'));
+
+            var query = Doctor
+
+                .Where(d =>
+
+                    keyword.Length == 0 ||
+
+                    d.Id.ToString().Contains(keyword) ||
+
+                    Normalize(d.FullName).Contains(keyword) ||
+
+                    Normalize(d.Specialty).Contains(keyword) ||
+
+                    Normalize(d.Phone).Contains(keyword) ||
+
+                    Normalize(d.Email).Contains(keyword) ||
+
+                    (
+                        SchedulesLoaded &&
+
+                        GetDoctorSchedules(d.Id).Any(s =>
+                            Normalize(s.ClinicRoom)
+                                .Contains(keyword))
+                    ))
+
+                .Where(d =>
+
+                    string.IsNullOrWhiteSpace(
+                        SpecialtyFilter) ||
+
+                    string.Equals(
+                        d.Specialty.Trim(),
+                        SpecialtyFilter,
+                        StringComparison.OrdinalIgnoreCase))
+
+                .Where(d =>
+
+                    StatusFilter == "all" ||
+
+                    (StatusFilter == "active" &&
+                     d.IsActive) ||
+
+                    (StatusFilter == "inactive" &&
+                     !d.IsActive))
+
+                .Where(d =>
+
+                    AccountFilter == "all" ||
+
+                    (AccountFilter == "linked" &&
+                     d.UserId.HasValue) ||
+
+                    (AccountFilter == "unlinked" &&
+                     !d.UserId.HasValue))
+
+                .Where(d =>
+
+                    !SchedulesLoaded ||
+
+                    RoomFilter == "all" ||
+
+                    RoomAssignmentState(d.Id)
+                        == RoomFilter);
+
+            return SortBy switch
+            {
+                "name" => query
+
+                    .OrderBy(x => x.FullName)
+
+                    .ThenBy(x => x.Id)
+
+                    .ToList(),
+
+                "specialty" => query
+
+                    .OrderBy(x => x.Specialty)
+
+                    .ThenBy(x => x.FullName)
+
+                    .ToList(),
+
+                "room" => query
+
+                    .OrderBy(x =>
+                        !GetDoctorSchedules(x.Id).Any(HasRoom))
+
+                    .ThenBy(x => GetDoctorSchedules(x.Id)
+
+                        .Where(HasRoom)
+
+                        .Select(s => s.ClinicRoom)
+
+                        .OrderBy(s => s)
+
+                        .FirstOrDefault())
+
+                    .ThenBy(x => x.FullName)
+
+                    .ToList(),
+
+                _ => query
+
+                    .OrderByDescending(x => x.Id)
+
+                    .ToList()
+            };
+        }
+    }
+
+    // ==================== PAGINATION ====================
+
+    private int TotalPages =>
+        Math.Max(
+            1,
+            (int)Math.Ceiling(
+                FilteredDoctors.Count / (double)PageSize));
+
+    private IEnumerable<DoctorRow> PagedDoctors =>
+        FilteredDoctors
+
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1)
+                * PageSize)
+
+            .Take(PageSize);
+
+    private void ResetPage()
+    {
+        CurrentPage = 1;
+    }
+
+    private void PreviousPage()
+    {
+        CurrentPage = Math.Max(
+            1,
+            CurrentPage - 1);
+    }
+
+    private void NextPage()
+    {
+        CurrentPage = Math.Min(
+            TotalPages,
+            CurrentPage + 1);
+    }
+
+    private void ChangeStatusFilter(string status)
+    {
+        StatusFilter = status;
+
+        ResetPage();
+    }
+
+    private void ClearFilters()
+    {
+        Search = "";
+
+        SpecialtyFilter = "";
+
+        StatusFilter = "all";
+
+        AccountFilter = "all";
+
+        RoomFilter = "all";
+
+        SortBy = "newest";
+
+        PageSize = 10;
+
+        ResetPage();
+    }
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ==================== AUTHENTICATION ====================
+
+    private async Task<string> GetTokenAsync()
+    {
+        var state = await Authentication
+            .GetAuthenticationStateAsync();
+
+        if (!state.User.IsInRole("Admin"))
+        {
+            throw new InvalidOperationException(
+                "Bạn không có quyền quản lý bác sĩ.");
+        }
+
+        return state.User.FindFirst("access_token")?.Value
+
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập đã hết hạn.");
+    }
+
+    // ==================== LOAD DATA ====================
+
+    private async Task LoadAsync()
+    {
+        await LoadGate.WaitAsync();
+
+        Loading = true;
+
+        ListError = null;
+
+        ScheduleError = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            // ==================== DOCTORS ====================
+
+            var doctors =
+                await Api.GetAsync<List<DoctorRow>>(
+                    DoctorsUrl,
+                    token);
+
+            if (doctors is null)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách bác sĩ.");
+            }
+
+            Doctor = doctors;
+
+            // ==================== SCHEDULES ====================
+
+            try
+            {
+                var schedules =
+                    await Api.GetAsync<List<ClinicScheduleRow>>(
+                        SchedulesUrl,
+                        token);
+
+                if (schedules is null)
+                {
+                    throw new InvalidOperationException(
+                        "API không trả danh sách ca làm việc.");
+                }
+
+                Schedules = schedules;
+
+                RebuildScheduleIndex();
+
+                SchedulesLoaded = true;
+            }
+            catch (Exception ex)
+            {
+                SchedulesLoaded = false;
+
+                Schedules = [];
+
+                SchedulesByDoctor.Clear();
+
+                RoomFilter = "all";
+
+                ScheduleError =
+                    "Không tải được lịch phân phòng: "
+                    + ex.Message;
+            }
+
+            if (!string.IsNullOrWhiteSpace(SpecialtyFilter) &&
+
+                !Specialties.Contains(
+                    SpecialtyFilter,
+                    StringComparer.OrdinalIgnoreCase))
+            {
+                SpecialtyFilter = "";
+            }
+
+            CurrentPage = Math.Clamp(
+                CurrentPage,
+                1,
+                TotalPages);
+
+            if (ScheduleDetailId.HasValue &&
+
+                !Doctor.Any(x =>
+                    x.Id == ScheduleDetailId.Value))
+            {
+                ScheduleDetailId = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            ListError =
+                "Không tải được danh sách bác sĩ: "
+                + ex.Message;
+
+            SchedulesLoaded = false;
+
+            RoomFilter = "all";
+        }
+        finally
+        {
+            Loading = false;
+
+            LoadGate.Release();
+        }
+    }
+
+    // ==================== OPEN CREATE ====================
+
+    private void OpenCreate()
+    {
+        if (Saving || Loading)
+            return;
+
+        Error = null;
+
+        Success = null;
+
+        EditingId = null;
+
+        LegacyClinicRoom = null;
+
+        DoctorToDeactivate = null;
+
+        ScheduleDetailId = null;
+
+        Form = new DoctorForm();
+
+        ShowForm = true;
+    }
+
+    // ==================== OPEN EDIT ====================
+
+    private void OpenEdit(DoctorRow doctor)
+    {
+        if (Saving ||
+            Loading ||
+            !doctor.IsActive)
+        {
+            return;
+        }
+
+        Error = null;
+
+        Success = null;
+
+        DoctorToDeactivate = null;
+
+        ScheduleDetailId = null;
+
+        EditingId = doctor.Id;
+
+        LegacyClinicRoom = doctor.ClinicRoom;
+
+        Form = new DoctorForm
+        {
+            FullName = doctor.FullName,
+
+            Specialty = doctor.Specialty,
+
+            Phone = doctor.Phone,
+
+            Email = doctor.Email
+        };
+
+        ShowForm = true;
+    }
+
+    private void CloseForm()
+    {
+        if (Saving)
+            return;
+
+        Error = null;
+
+        ResetForm();
+    }
+
+    private void ResetForm()
+    {
+        ShowForm = false;
+
+        EditingId = null;
+
+        LegacyClinicRoom = null;
+
+        Form = new DoctorForm();
+    }
+
+    // ==================== SAVE DOCTOR ====================
+
+    private async Task SaveAsync()
+    {
+        if (Saving)
+            return;
+
+        Error = null;
+
+        Success = null;
+
+        if (string.IsNullOrWhiteSpace(Form.FullName) ||
+
+            string.IsNullOrWhiteSpace(Form.Specialty))
+        {
+            Error =
+                "Họ tên và chuyên khoa không được để trống.";
+
+            return;
+        }
+
+        Saving = true;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            var specialty = Form.Specialty.Trim();
+
+            specialty = Specialties.FirstOrDefault(x =>
+                x.Equals(
+                    specialty,
+                    StringComparison.OrdinalIgnoreCase))
+
+                ?? specialty;
+
+            DoctorRow? saved;
+
+            if (EditingId.HasValue)
+            {
+                saved = await Api.PutAsync<DoctorRow>(
+
+                    $"{DoctorsUrl}/{EditingId.Value}",
+
+                    new
+                    {
+                        fullName = Form.FullName.Trim(),
+
+                        specialty,
+
+                        phone = ClinicRoomUi.Clean(Form.Phone),
+
+                        email = ClinicRoomUi.Clean(Form.Email),
+
+                        // Không xóa trường cũ khi cập nhật PUT.
+                        // Phân phòng thực tế qua DoctorSchedules.
+
+                        clinicRoom = LegacyClinicRoom
+                    },
+
+                    token);
+            }
+            else
+            {
+                saved = await Api.PostAsync<DoctorRow>(
+
+                    DoctorsUrl,
+
+                    new
+                    {
+                        fullName = Form.FullName.Trim(),
+
+                        specialty,
+
+                        phone = ClinicRoomUi.Clean(Form.Phone),
+
+                        email = ClinicRoomUi.Clean(Form.Email)
+                    },
+
+                    token);
+            }
+
+            if (saved is null)
+            {
+                throw new InvalidOperationException(
+                    "API chưa xác nhận kết quả lưu.");
+            }
+
+            var wasEditing = EditingId.HasValue;
+
+            ClearFilters();
+
+            Success = wasEditing
+
+                ? "Cập nhật bác sĩ thành công."
+
+                : "Thêm bác sĩ thành công. " +
+                  "Vào Điều phối lịch để phân ca và phòng khám.";
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== DEACTIVATE ====================
+
+    private void AskDeactivate(DoctorRow doctor)
+    {
+        if (Saving ||
+            Loading ||
+            !doctor.IsActive)
+        {
+            return;
+        }
+
+        Error = null;
+
+        Success = null;
+
+        ResetForm();
+
+        ScheduleDetailId = null;
+
+        DoctorToDeactivate = doctor;
+    }
+
+    private void CloseDeactivate()
+    {
+        if (Saving)
+            return;
+
+        DoctorToDeactivate = null;
+
+        Error = null;
+    }
+
+    private async Task ConfirmDeactivateAsync()
+    {
+        if (Saving || DoctorToDeactivate is null)
+            return;
+
+        Saving = true;
+
+        Error = null;
+
+        Success = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            await Api.PatchAsync<DoctorRow>(
+
+                $"{DoctorsUrl}/{DoctorToDeactivate.Id}/deactivate",
+
+                new { },
+
+                token);
+
+            Success =
+                "Đã ngừng hoạt động bác sĩ.";
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== SCHEDULE DETAIL ====================
+
+    private void OpenScheduleDetail(int doctorId)
+    {
+        if (Saving || doctorId <= 0)
+            return;
+
+        ResetForm();
+
+        DoctorToDeactivate = null;
+
+        ScheduleDetailId = doctorId;
+    }
+
+    private void CloseScheduleDetail()
+    {
+        ScheduleDetailId = null;
+    }
+
+    // ==================== HELPERS ====================
+
+    private static string Display(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+
+            ? "—"
+
+            : value;
+    }
+
+    private static string Normalize(string? value)
+    {
+        var text = (value ?? "")
+
+            .ToLowerInvariant()
+
+            .Replace('đ', 'd')
+
+            .Normalize(NormalizationForm.FormD);
+
+        return string.Concat(text.Where(c =>
+
+            CharUnicodeInfo.GetUnicodeCategory(c) !=
+
+                UnicodeCategory.NonSpacingMark))
+
+            .Normalize(NormalizationForm.FormC);
+    }
+
+    // ==================== RESPONSE MODEL ====================
+
+    public sealed class DoctorRow
+    {
+        public int Id { get; set; }
+
+        public int? UserId { get; set; }
+
+        public string FullName { get; set; } = "";
+
+        public string Specialty { get; set; } = "";
+
+        public string? Phone { get; set; }
+
+        public string? Email { get; set; }
+
+        public bool IsActive { get; set; }
+
+        // Legacy - chỉ giữ để tương thích PUT.
+
+        public string? ClinicRoom { get; set; }
+    }
+
+    // ==================== FORM MODEL ====================
+
+    public sealed class DoctorForm
+    {
+        [Required(ErrorMessage = "Vui lòng nhập họ tên.")]
+        [StringLength(100)]
+        public string FullName { get; set; } = "";
+
+        [Required(ErrorMessage = "Vui lòng nhập chuyên khoa.")]
+        [StringLength(100)]
+        public string Specialty { get; set; } = "";
+
+        [StringLength(20)]
+        public string? Phone { get; set; }
+
+        [EmailAddress(ErrorMessage = "Email không hợp lệ.")]
+        [StringLength(100)]
+        public string? Email { get; set; }
+    }
+}

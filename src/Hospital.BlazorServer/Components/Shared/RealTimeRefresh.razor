@@ -1,0 +1,622 @@
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject ClinicRealtimeClient Realtime
+@inject AuthenticationStateProvider Authentication
+@inject ILoggerFactory LoggerFactory
+
+@implements IAsyncDisposable
+
+<div class="clinic-realtime-status">
+
+    @if (TokenExpired)
+    {
+        <span class="clinic-realtime-dot offline"></span>
+
+        <span>Phiên đăng nhập đã hết hạn</span>
+    }
+    else if (Realtime.IsConnected)
+    {
+        <span class="clinic-realtime-dot online"></span>
+
+        <span>Realtime đã kết nối</span>
+    }
+    else if (Connecting || Realtime.IsReconnecting)
+    {
+        <span class="clinic-realtime-dot connecting"></span>
+
+        <span>Đang kết nối realtime...</span>
+    }
+    else
+    {
+        <span class="clinic-realtime-dot offline"></span>
+
+        <span>Realtime chưa kết nối</span>
+    }
+
+</div>
+
+@if (ConnectionError || TokenExpired)
+{
+    <div class="realtime-warning">
+
+        <div class="realtime-warning-content">
+
+            <strong>
+                @(TokenExpired
+                    ? "Phiên đăng nhập đã hết hạn"
+                    : "Chưa thể tự động cập nhật dữ liệu")
+            </strong>
+
+            <span>
+
+                @(TokenExpired
+                    ? "Vui lòng đăng nhập lại để tiếp tục sử dụng hệ thống."
+                    : "Hệ thống đang tự động thử kết nối lại. Dữ liệu có thể chưa được cập nhật.")
+
+            </span>
+
+        </div>
+
+        @if (!TokenExpired)
+        {
+            <button type="button"
+                    class="button-outline"
+                    disabled="@(Connecting ||
+                        Realtime.IsReconnecting)"
+                    @onclick="ConnectRealtimeAsync">
+
+                @(Connecting || Realtime.IsReconnecting
+
+                    ? "Đang kết nối..."
+
+                    : "Kết nối lại")
+
+            </button>
+        }
+
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(RefreshError))
+{
+    <div class="realtime-warning">
+
+        <div class="realtime-warning-content">
+
+            <strong>Chưa cập nhật được dữ liệu mới</strong>
+
+            <span>@RefreshError</span>
+
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                @onclick="RetryRefreshAsync">
+
+            Tải lại dữ liệu
+
+        </button>
+
+    </div>
+}
+
+<style>
+
+    .clinic-realtime-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        margin: 5px 0 14px;
+        background: #f2f6fb;
+        border: 1px solid #e0e9f3;
+        border-radius: 20px;
+        color: #59738c;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .clinic-realtime-dot {
+        width: 8px;
+        height: 8px;
+        flex-shrink: 0;
+        border-radius: 50%;
+    }
+
+    .clinic-realtime-dot.online {
+        background: #29a36a;
+        box-shadow: 0 0 0 3px #d8f1e3;
+    }
+
+    .clinic-realtime-dot.connecting {
+        background: #d99b35;
+        box-shadow: 0 0 0 3px #fff0d2;
+    }
+
+    .clinic-realtime-dot.offline {
+        background: #d45b5b;
+        box-shadow: 0 0 0 3px #fbe4e4;
+    }
+
+    .realtime-warning {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 14px;
+        padding: 14px 18px;
+        margin: 10px 0 16px;
+        border: 1px solid #f0d9ad;
+        border-left: 4px solid #d99b35;
+        border-radius: 10px;
+        background: #fff8e9;
+        color: #956321;
+    }
+
+    .realtime-warning-content {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        flex: 1;
+    }
+
+    .realtime-warning-content strong {
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .realtime-warning-content span {
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .realtime-warning button {
+        flex-shrink: 0;
+        background: white;
+    }
+
+</style>
+
+@code {
+
+    // =====================================================
+    // PARAMETERS
+    // =====================================================
+
+    [Parameter]
+    public string Events { get; set; } = "";
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    // =====================================================
+    // STATE
+    // =====================================================
+
+    private bool Connecting;
+
+    private bool ConnectionError;
+
+    private bool TokenExpired;
+
+    private bool _disposed;
+
+    private bool _subscribed;
+
+    private bool _refreshRunning;
+
+    private bool _refreshPending;
+
+    private string? RefreshError;
+
+    private Task? _retryTask;
+
+    private readonly CancellationTokenSource _lifetime =
+        new();
+
+    private HashSet<string> _events =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private ILogger Logger =>
+        LoggerFactory.CreateLogger("ClinicRealtimeRefresh");
+
+    // =====================================================
+    // PARAMETERS CHANGED
+    // =====================================================
+
+    protected override void OnParametersSet()
+    {
+        _events = Events.Split(
+
+            ',',
+
+            StringSplitOptions.RemoveEmptyEntries |
+
+            StringSplitOptions.TrimEntries)
+
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    // =====================================================
+    // INITIALIZATION
+    // =====================================================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender || _disposed)
+            return;
+
+        SubscribeEvents();
+
+        await ConnectRealtimeAsync();
+
+        if (!_disposed)
+        {
+            _retryTask = RetryConnectionLoopAsync();
+        }
+    }
+
+    // =====================================================
+    // SUBSCRIBE
+    // =====================================================
+
+    private void SubscribeEvents()
+    {
+        if (_subscribed || _disposed)
+            return;
+
+        Realtime.DataChanged += HandleDataChangedAsync;
+
+        Realtime.ConnectionStateChanged +=
+            HandleConnectionChangedAsync;
+
+        _subscribed = true;
+    }
+
+    // =====================================================
+    // CONNECT SIGNALR
+    // =====================================================
+
+    private async Task ConnectRealtimeAsync()
+    {
+        if (_disposed ||
+
+            Connecting ||
+
+            Realtime.IsConnected ||
+
+            Realtime.IsReconnecting)
+        {
+            return;
+        }
+
+        Connecting = true;
+
+        var ct = _lifetime.Token;
+
+        try
+        {
+            var state = await Authentication
+                .GetAuthenticationStateAsync();
+
+            var token = state.User
+
+                .FindFirst("access_token")?.Value;
+
+            var expiresValue = state.User
+
+                .FindFirst("jwt_expires_at")?.Value;
+
+            TokenExpired =
+                DateTimeOffset.TryParse(
+                    expiresValue,
+                    out var expiresAt)
+
+                && expiresAt <= DateTimeOffset.UtcNow;
+
+            if (TokenExpired)
+            {
+                ConnectionError = true;
+
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                ConnectionError = true;
+
+                return;
+            }
+
+            await Realtime.ConnectAsync(token, ct);
+
+            if (_disposed)
+                return;
+
+            ConnectionError =
+                !Realtime.IsConnected;
+
+            if (Realtime.IsConnected)
+            {
+                ConnectionError = false;
+
+                // Refresh sau khi kết nối thành công.
+                // Tránh bỏ sót thay đổi xảy ra
+                // trước lúc Hub kết nối.
+
+                await HandleDataChangedAsync("*");
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            // Component đang đóng.
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                ConnectionError = true;
+
+                Logger.LogWarning(
+                    ex,
+                    "Không kết nối được Clinic SignalR.");
+            }
+        }
+        finally
+        {
+            Connecting = false;
+
+            if (!_disposed)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    // =====================================================
+    // AUTOMATIC RETRY
+    // =====================================================
+
+    private async Task RetryConnectionLoopAsync()
+    {
+        var ct = _lifetime.Token;
+
+        using var timer = new PeriodicTimer(
+            TimeSpan.FromSeconds(10));
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (_disposed)
+                    break;
+
+                if (TokenExpired)
+                    break;
+
+                if (Realtime.IsConnected ||
+
+                    Realtime.IsReconnecting ||
+
+                    Connecting)
+                {
+                    continue;
+                }
+
+                // AutomaticReconnect đã hết lượt
+                // hoặc kết nối lần đầu thất bại.
+
+                await InvokeAsync(
+                    ConnectRealtimeAsync);
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            // Dừng vòng lặp khi rời trang.
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Logger.LogWarning(
+                    ex,
+                    "Lỗi vòng lặp kết nối realtime.");
+            }
+        }
+    }
+
+    // =====================================================
+    // CONNECTION STATE CHANGED
+    // =====================================================
+
+    private async Task HandleConnectionChangedAsync()
+    {
+        if (_disposed)
+            return;
+
+        try
+        {
+            await InvokeAsync(() =>
+            {
+                if (_disposed)
+                    return;
+
+                ConnectionError =
+                    !Realtime.IsConnected;
+
+                StateHasChanged();
+            });
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Logger.LogWarning(
+                    ex,
+                    "Không cập nhật được trạng thái realtime.");
+            }
+        }
+    }
+
+    // =====================================================
+    // RECEIVE DATA CHANGE
+    // =====================================================
+
+    private Task HandleDataChangedAsync(
+        string eventName)
+    {
+        if (_disposed)
+            return Task.CompletedTask;
+
+        if (eventName != "*" &&
+            !_events.Contains(eventName))
+        {
+            return Task.CompletedTask;
+        }
+
+        // Đưa việc refresh vào Blazor renderer.
+        // Không giữ luồng xử lý message của SignalR.
+
+        _ = RefreshOnRendererAsync();
+
+        return Task.CompletedTask;
+    }
+
+    // =====================================================
+    // REFRESH / COALESCE EVENTS
+    // =====================================================
+
+    private async Task RefreshOnRendererAsync()
+    {
+        if (_disposed)
+            return;
+
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed)
+                    return;
+
+                _refreshPending = true;
+
+                if (_refreshRunning)
+                    return;
+
+                _refreshRunning = true;
+
+                try
+                {
+                    var ct = _lifetime.Token;
+
+                    while (_refreshPending && !_disposed)
+                    {
+                        // Chờ ngắn để gộp các event
+                        // phát ra từ cùng một request.
+
+                        await Task.Delay(180, ct);
+
+                        if (_disposed)
+                            break;
+
+                        _refreshPending = false;
+
+                        RefreshError = null;
+
+                        if (OnChanged.HasDelegate)
+                        {
+                            await OnChanged.InvokeAsync();
+                        }
+
+                        if (!_disposed)
+                        {
+                            StateHasChanged();
+                        }
+                    }
+                }
+                catch (OperationCanceledException)
+                    when (_disposed)
+                {
+                    // Component đã đóng.
+                }
+                catch (Exception ex)
+                {
+                    if (!_disposed)
+                    {
+                        RefreshError = ex.Message;
+
+                        Logger.LogWarning(
+                            ex,
+                            "Lỗi cập nhật dữ liệu từ SignalR.");
+
+                        StateHasChanged();
+                    }
+                }
+                finally
+                {
+                    _refreshRunning = false;
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Logger.LogWarning(
+                    ex,
+                    "Không thực hiện được realtime refresh.");
+            }
+        }
+    }
+
+    private Task RetryRefreshAsync()
+    {
+        return RefreshOnRendererAsync();
+    }
+
+    // =====================================================
+    // DISPOSE
+    // =====================================================
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+
+        _lifetime.Cancel();
+
+        if (_subscribed)
+        {
+            Realtime.DataChanged -=
+                HandleDataChangedAsync;
+
+            Realtime.ConnectionStateChanged -=
+                HandleConnectionChangedAsync;
+
+            _subscribed = false;
+        }
+
+        if (_retryTask is not null)
+        {
+            try
+            {
+                await _retryTask;
+            }
+            catch (OperationCanceledException)
+            {
+                // Retry loop đã dừng.
+            }
+        }
+
+        await Realtime.DisposeAsync();
+
+        _lifetime.Dispose();
+    }
+}

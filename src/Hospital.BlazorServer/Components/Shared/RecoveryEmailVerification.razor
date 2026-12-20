@@ -1,0 +1,1211 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<div class="recovery-email-card">
+
+    <div class="recovery-email-heading">
+
+        <div class="recovery-email-icon">
+
+            <svg width="22" height="22"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.7"
+                 stroke-linecap="round"
+                 stroke-linejoin="round">
+
+                <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+                <path d="m9 12 2 2 4-4" />
+
+            </svg>
+
+        </div>
+
+        <div class="recovery-email-info">
+
+            <strong>Email khôi phục mật khẩu</strong>
+
+            @if (Loading)
+            {
+                <small>Đang kiểm tra trạng thái...</small>
+            }
+            else if (Status is null)
+            {
+                <small>Chưa tải được trạng thái Email.</small>
+            }
+            else if (Status.IsVerified)
+            {
+                <span class="recovery-status verified">
+                    ✓ Đã xác minh
+                </span>
+            }
+            else
+            {
+                <span class="recovery-status unverified">
+
+                    @(CanEnterEmail
+                        ? "Chưa thiết lập Email"
+                        : Status.HasContactEmail
+                            ? "Chưa xác minh"
+                            : "Chưa cập nhật Email")
+
+                </span>
+            }
+
+        </div>
+
+        @if (!Loading && CanEnroll)
+        {
+            <button type="button"
+                    class="button-primary"
+                    disabled="@Busy"
+                    @onclick="OpenModal">
+
+                @(CanEnterEmail
+                    ? "Thiết lập Email"
+                    : "Xác minh Email")
+
+            </button>
+        }
+        else if (!Loading && Status is null)
+        {
+            <button type="button"
+                    class="button-outline"
+                    disabled="@Busy"
+                    @onclick="LoadStatusAsync">
+
+                Thử lại
+
+            </button>
+        }
+
+    </div>
+
+    @if (Status?.IsVerified == true)
+    {
+        <div class="recovery-email-description">
+
+            Email khôi phục:
+
+            <strong>@Status.MaskedRecoveryEmail</strong>
+
+            <p>
+                Bạn có thể nhận OTP qua Email này
+                để đặt lại mật khẩu.
+            </p>
+
+        </div>
+    }
+    else if (CanEnterEmail)
+    {
+        <p class="recovery-email-description">
+
+            Thiết lập và xác minh Email để có thể
+            khôi phục tài khoản khi cần.
+
+        </p>
+    }
+    else if (Status?.HasContactEmail == true)
+    {
+        <p class="recovery-email-description">
+
+            Xác minh Email liên hệ để có thể
+            khôi phục mật khẩu khi cần.
+
+        </p>
+    }
+    else if (Status is not null)
+    {
+        <p class="recovery-email-description">
+
+            @(IsPatient
+                ? "Vui lòng liên hệ lễ tân để cập nhật Email trước khi xác minh."
+                : "Vui lòng kiểm tra thông tin Email liên hệ hoặc liên hệ quản trị viên để được hỗ trợ.")
+
+        </p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(StatusError))
+    {
+        <div class="recovery-error" role="alert">
+            @StatusError
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Success))
+    {
+        <div class="recovery-success" role="status">
+            @Success
+        </div>
+    }
+
+</div>
+
+@* ==================== VERIFY EMAIL MODAL ==================== *@
+
+@if (ShowModal)
+{
+    <ClinicDetailModal
+        Title="@(CanEnterEmail ? "Thiết lập Email khôi phục" : "Xác minh Email")"
+        ShowCloseButton="true"
+        CanClose="@(!Busy)"
+        OnClose="CloseModal"
+        ErrorMessage="@ModalError">
+
+        <div class="recovery-email-modal">
+
+            <div class="recovery-modal-intro">
+
+                <div class="recovery-email-icon">
+
+                    <svg width="25" height="25"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.7"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        <rect x="2" y="4"
+                              width="20" height="16" rx="2" />
+
+                        <path d="m2 6 10 7L22 6" />
+
+                    </svg>
+
+                </div>
+
+                <div>
+
+                    <strong>Bảo mật tài khoản</strong>
+
+                    <p>
+                        Xác minh quyền sở hữu Email
+                        khôi phục của bạn.
+                    </p>
+
+                </div>
+
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Notice))
+            {
+                <div class="recovery-notice" role="status">
+                    @Notice
+                </div>
+            }
+
+            @* ==================== REQUEST OTP ==================== *@
+
+            @if (ChallengeId == Guid.Empty || ShowResendForm)
+            {
+                @* ADMIN RECOVERY EMAIL *@
+
+                @if (CanEnterEmail)
+                {
+                    <div class="recovery-modal-field">
+
+                        <label for="recovery-email-input">
+
+                            Email khôi phục
+                            <span class="recovery-required">*</span>
+
+                        </label>
+
+                        <input id="recovery-email-input"
+                               class="admin-input"
+                               type="email"
+                               maxlength="100"
+                               autocomplete="email"
+                               placeholder="Nhập Email khôi phục"
+                               disabled="@Busy"
+                               @bind="RecoveryEmail"
+                               @bind:event="oninput" />
+
+                        <small>
+                            Sử dụng Email mà bạn có quyền truy cập.
+                        </small>
+
+                    </div>
+                }
+
+                <div class="recovery-modal-field">
+
+                    <label for="recovery-current-password">
+
+                        Mật khẩu hiện tại
+                        <span class="recovery-required">*</span>
+
+                    </label>
+
+                    <div class="recovery-password-wrapper">
+
+                        <input id="recovery-current-password"
+                               class="admin-input"
+                               type="@(ShowPassword ? "text" : "password")"
+                               maxlength="1024"
+                               autocomplete="current-password"
+                               placeholder="Nhập mật khẩu hiện tại"
+                               disabled="@Busy"
+                               @bind="CurrentPassword"
+                               @bind:event="oninput" />
+
+                        <button type="button"
+                                class="recovery-password-toggle"
+                                disabled="@Busy"
+                                aria-label="@(ShowPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu")"
+                                @onclick="() => ShowPassword = !ShowPassword">
+
+                            @EyeIcon(ShowPassword)
+
+                        </button>
+
+                    </div>
+
+                    <small>
+                        Xác nhận mật khẩu hiện tại
+                        trước khi gửi mã OTP.
+                    </small>
+
+                </div>
+
+                <div class="recovery-modal-actions">
+
+                    <button type="button"
+                            class="recovery-cancel-button"
+                            disabled="@Busy"
+                            @onclick="CancelRequest">
+
+                        Hủy
+
+                    </button>
+
+                    <button type="button"
+                            class="button-primary"
+                            disabled="@(!CanRequest)"
+                            @onclick="RequestOtpAsync">
+
+                        @(Busy
+                            ? "Đang xử lý..."
+                            : "Gửi mã xác minh")
+
+                    </button>
+
+                </div>
+            }
+
+            @* ==================== VERIFY OTP ==================== *@
+
+            else
+            {
+                <div class="recovery-modal-field">
+
+                    <label for="recovery-otp">
+
+                        Mã xác minh OTP
+                        <span class="recovery-required">*</span>
+
+                    </label>
+
+                    <input id="recovery-otp"
+                           class="admin-input recovery-otp-input"
+                           type="text"
+                           maxlength="6"
+                           inputmode="numeric"
+                           autocomplete="one-time-code"
+                           placeholder="000000"
+                           disabled="@Busy"
+                           @bind="OtpCode"
+                           @bind:event="oninput" />
+
+                    <small>
+                        Mã xác minh có hiệu lực tối đa
+                        @ExpirySeconds giây kể từ khi được cấp.
+                    </small>
+
+                </div>
+
+                <div class="recovery-resend">
+
+                    <small>Không nhận được mã?</small>
+
+                    <button type="button"
+                            class="recovery-link-button"
+                            disabled="@Busy"
+                            @onclick="OpenResendForm">
+
+                        Gửi lại OTP
+
+                    </button>
+
+                </div>
+
+                <div class="recovery-modal-actions">
+
+                    <button type="button"
+                            class="recovery-cancel-button"
+                            disabled="@Busy"
+                            @onclick="CloseModal">
+
+                        Hủy
+
+                    </button>
+
+                    <button type="button"
+                            class="button-primary"
+                            disabled="@(Busy || !IsValidOtp)"
+                            @onclick="VerifyOtpAsync">
+
+                        @(Busy
+                            ? "Đang xác minh..."
+                            : "Xác minh Email")
+
+                    </button>
+
+                </div>
+            }
+
+        </div>
+
+    </ClinicDetailModal>
+}
+
+<style>
+
+    .recovery-email-card {
+        width: 100%;
+        min-width: 0;
+        padding: 15px 17px;
+        border: 1px solid #dce6f0;
+        border-radius: 11px;
+        background: #f8fafd;
+        box-sizing: border-box;
+    }
+
+    .recovery-email-heading {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .recovery-email-icon {
+        display: grid;
+        place-items: center;
+        width: 43px;
+        height: 43px;
+        flex-shrink: 0;
+        border-radius: 11px;
+        background: #e6f1fc;
+        color: #1769aa;
+    }
+
+    .recovery-email-info {
+        flex: 1;
+        min-width: 160px;
+    }
+
+    .recovery-email-info strong {
+        display: block;
+        margin-bottom: 6px;
+        color: #173e65;
+        font-size: 14px;
+    }
+
+    .recovery-email-info small {
+        color: #8193a6;
+        font-size: 12px;
+    }
+
+    .recovery-status {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 650;
+    }
+
+    .recovery-status.verified {
+        background: #e5f4ed;
+        color: #25805f;
+    }
+
+    .recovery-status.unverified {
+        background: #fff4dc;
+        color: #a77a21;
+    }
+
+    .recovery-email-description {
+        margin: 12px 0 0;
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+    }
+
+    .recovery-email-description p {
+        margin: 4px 0 0;
+    }
+
+    .recovery-email-description strong {
+        color: #365d7d;
+    }
+
+    /* ==================== MODAL ==================== */
+
+    dialog.clinic-detail-modal:has(.recovery-email-modal) {
+        width: 520px !important;
+        max-width: calc(100vw - 32px) !important;
+        max-height: calc(100dvh - 32px);
+        padding: 0 !important;
+        overflow-y: auto;
+        box-sizing: border-box;
+        border-radius: 16px;
+    }
+
+    .recovery-email-modal {
+        width: 100%;
+        min-width: 0;
+        padding: 25px;
+        box-sizing: border-box;
+    }
+
+    .recovery-modal-intro {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        margin-bottom: 23px;
+        padding: 15px;
+        border: 1px solid #dce7f2;
+        border-radius: 11px;
+        background: #f2f7fd;
+    }
+
+    .recovery-modal-intro strong {
+        color: #173e65;
+        font-size: 15px;
+    }
+
+    .recovery-modal-intro p {
+        margin: 7px 0 0;
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .recovery-modal-field {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        gap: 9px;
+        margin-bottom: 16px;
+    }
+
+    .recovery-modal-field label {
+        color: #365d7d;
+        font-size: 13px;
+        font-weight: 650;
+    }
+
+    .recovery-required {
+        color: #bb5058;
+    }
+
+    .recovery-email-modal input.admin-input {
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+        height: 48px;
+        margin: 0;
+        padding: 12px 14px;
+        border-radius: 10px;
+        box-sizing: border-box;
+    }
+
+    .recovery-modal-field small {
+        color: #8496a8;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .recovery-password-wrapper {
+        width: 100%;
+        position: relative;
+    }
+
+    .recovery-password-wrapper input {
+        padding-right: 48px !important;
+    }
+
+    .recovery-email-modal button.recovery-password-toggle {
+        position: absolute;
+        top: 50%;
+        right: 9px;
+        transform: translateY(-50%);
+        display: grid;
+        place-items: center;
+        width: 32px !important;
+        height: 32px !important;
+        min-width: 32px !important;
+        min-height: 32px !important;
+        padding: 0 !important;
+        border: none !important;
+        border-radius: 7px;
+        background: transparent !important;
+        color: #8193a6 !important;
+        box-shadow: none !important;
+        cursor: pointer;
+    }
+
+    .recovery-email-modal
+    button.recovery-password-toggle:hover:not(:disabled) {
+        background: #e9f1f9 !important;
+        color: #1769aa !important;
+    }
+
+    .recovery-email-modal input.recovery-otp-input {
+        height: 60px;
+        text-align: center;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 10px;
+    }
+
+    .recovery-resend {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 16px;
+        gap: 8px;
+    }
+
+    .recovery-resend small {
+        color: #8193a6;
+        font-size: 12px;
+    }
+
+    .recovery-email-modal button.recovery-link-button {
+        padding: 3px 0 !important;
+        min-height: 0 !important;
+        border: none !important;
+        background: transparent !important;
+        color: #1769aa !important;
+        box-shadow: none !important;
+        font-size: 12px;
+        font-weight: 650;
+        cursor: pointer;
+    }
+
+    .recovery-email-modal button.recovery-link-button:hover {
+        text-decoration: underline;
+    }
+
+    .recovery-modal-actions {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 25px;
+        padding-top: 19px;
+        border-top: 1px solid #e1e8ef;
+    }
+
+    .recovery-email-modal button.recovery-cancel-button {
+        min-width: 90px;
+        min-height: 42px;
+        padding: 10px 17px !important;
+        border: 1px solid #dbe2e9 !important;
+        border-radius: 9px;
+        background: #edf0f3 !important;
+        color: #607183 !important;
+        box-shadow: none !important;
+        font-weight: 650;
+        cursor: pointer;
+    }
+
+    .recovery-email-modal
+    button.recovery-cancel-button:hover:not(:disabled) {
+        background: #dfe5eb !important;
+    }
+
+    .recovery-email-modal button:disabled {
+        opacity: .6;
+        cursor: not-allowed;
+    }
+
+    .recovery-notice,
+    .recovery-error,
+    .recovery-success {
+        padding: 12px 14px;
+        border: 1px solid;
+        border-radius: 9px;
+        font-size: 12px;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+    }
+
+    .recovery-notice {
+        margin-bottom: 18px;
+        background: #edf5fc;
+        border-color: #d7e6f5;
+        color: #365d7d;
+    }
+
+    .recovery-error {
+        margin-top: 12px;
+        background: #fff2f2;
+        border-color: #f1d5d7;
+        color: #b54b53;
+    }
+
+    .recovery-success {
+        margin-top: 12px;
+        background: #eaf6ef;
+        border-color: #cce9d8;
+        color: #25805f;
+    }
+
+    @@media (max-width: 550px) {
+
+        .recovery-email-modal {
+            padding: 18px;
+        }
+
+        .recovery-email-heading {
+            align-items: flex-start;
+        }
+    }
+
+</style>
+
+@code {
+
+    // ==================== API ====================
+
+    private const string StatusUrl =
+        "api/auth/recovery-email/status";
+
+    private const string RequestUrl =
+        "api/auth/verify-email/request";
+
+    private const string VerifyUrl =
+        "api/auth/verify-email/confirm";
+
+    // ==================== STATE ====================
+
+    private RecoveryStatusModel? Status;
+
+    private bool IsPatient;
+
+    private bool Loading = true;
+
+    private bool Busy;
+
+    private bool ShowModal;
+
+    private bool ShowPassword;
+
+    private bool ShowResendForm;
+
+    private string RecoveryEmail = "";
+
+    private string CurrentPassword = "";
+
+    private string OtpCode = "";
+
+    private string? StatusError;
+
+    private string? ModalError;
+
+    private string? Notice;
+
+    private string? Success;
+
+    private Guid ChallengeId;
+
+    private int ExpirySeconds = 300;
+
+    private DateTimeOffset OtpExpiresAt;
+
+    private DateTimeOffset ResendAvailableAt;
+
+    // ==================== VALIDATION ====================
+
+    private bool CanEnterEmail =>
+        Status?.CanEnterRecoveryEmail == true;
+
+    private bool CanEnroll =>
+
+        Status is not null &&
+
+        !Status.IsVerified &&
+
+        (Status.HasContactEmail ||
+         Status.CanEnterRecoveryEmail);
+
+    private bool IsValidOtp =>
+
+        OtpCode.Length == 6 &&
+
+        OtpCode.All(c => c is >= '0' and <= '9');
+
+    private bool CanRequest =>
+
+        !Busy &&
+
+        !string.IsNullOrWhiteSpace(CurrentPassword) &&
+
+        (!CanEnterEmail ||
+         !string.IsNullOrWhiteSpace(RecoveryEmail));
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadStatusAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ==================== AUTHENTICATION ====================
+
+    private async Task<string> GetTokenAsync()
+    {
+        var state = await Authentication
+            .GetAuthenticationStateAsync();
+
+        IsPatient = state.User.IsInRole("Patient");
+
+        if (state.User.Identity?.IsAuthenticated != true)
+        {
+            throw new InvalidOperationException(
+                "Phiên đăng nhập không hợp lệ.");
+        }
+
+        return state.User.FindFirst("access_token")?.Value
+
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập đã hết hạn.");
+    }
+
+    // ==================== LOAD STATUS ====================
+
+    private async Task LoadStatusAsync()
+    {
+        Loading = true;
+
+        StatusError = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            Status = await Api.GetAsync<RecoveryStatusModel>(
+                StatusUrl,
+                token);
+
+            if (Status is null)
+            {
+                StatusError =
+                    "Không tải được trạng thái Email.";
+            }
+        }
+        catch (ApiException ex)
+        {
+            Status = null;
+
+            StatusError = ex.Message;
+        }
+        catch
+        {
+            Status = null;
+
+            StatusError =
+                "Không tải được trạng thái Email khôi phục.";
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // ==================== OPEN MODAL ====================
+
+    private void OpenModal()
+    {
+        if (Busy || !CanEnroll)
+            return;
+
+        ClearModalState();
+
+        Success = null;
+
+        ShowModal = true;
+    }
+
+    private void CloseModal()
+    {
+        if (Busy)
+            return;
+
+        ShowModal = false;
+
+        ClearModalState();
+    }
+
+    private void ClearModalState()
+    {
+        RecoveryEmail = "";
+
+        CurrentPassword = "";
+
+        OtpCode = "";
+
+        ChallengeId = Guid.Empty;
+
+        ShowPassword = false;
+
+        ShowResendForm = false;
+
+        ModalError = null;
+
+        Notice = null;
+
+        OtpExpiresAt = DateTimeOffset.MinValue;
+
+        ResendAvailableAt = DateTimeOffset.MinValue;
+    }
+
+    // ==================== REQUEST OTP ====================
+
+    private async Task RequestOtpAsync()
+    {
+        if (!ShowModal || !CanRequest)
+            return;
+
+        ModalError = null;
+
+        Notice = null;
+
+        if (CurrentPassword.Length > 1024)
+        {
+            ModalError =
+                "Mật khẩu hiện tại không hợp lệ.";
+
+            return;
+        }
+
+        string? email = null;
+
+        if (CanEnterEmail)
+        {
+            email = RecoveryEmail.Trim();
+
+            if (email.Length > 100 ||
+
+                !new EmailAddressAttribute()
+                    .IsValid(email))
+            {
+                ModalError =
+                    "Vui lòng nhập Email hợp lệ.";
+
+                return;
+            }
+        }
+
+        if (DateTimeOffset.UtcNow < ResendAvailableAt)
+        {
+            ModalError =
+                "Chưa đến thời gian được gửi lại OTP.";
+
+            return;
+        }
+
+        Busy = true;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            // Chỉ Admin được gửi RecoveryEmail.
+
+            var payload = new Dictionary<string, string>
+            {
+                ["currentPassword"] = CurrentPassword
+            };
+
+            if (CanEnterEmail && email is not null)
+            {
+                payload["recoveryEmail"] = email;
+            }
+
+            var result = await Api.PostAsync<OtpRequestModel>(
+                RequestUrl,
+                payload,
+                token);
+
+            if (result is null ||
+                result.ChallengeId == Guid.Empty)
+            {
+                ModalError =
+                    "Không nhận được thông tin xác minh.";
+
+                return;
+            }
+
+            ChallengeId = result.ChallengeId;
+
+            ExpirySeconds = Math.Max(
+                1,
+                result.ExpiresInSeconds);
+
+            var now = DateTimeOffset.UtcNow;
+
+            OtpExpiresAt = now.AddSeconds(
+                ExpirySeconds);
+
+            ResendAvailableAt = now.AddSeconds(
+                Math.Max(1, result.ResendAfterSeconds));
+
+            OtpCode = "";
+
+            ShowResendForm = false;
+
+            Notice =
+                "Yêu cầu gửi mã đã được tiếp nhận. " +
+                "Vui lòng kiểm tra hộp thư Email " +
+                "và thư mục Spam.";
+        }
+        catch (ApiException ex)
+        {
+            ModalError = ex.StatusCode == 429
+
+                ? "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau."
+
+                : ex.Message;
+        }
+        catch
+        {
+            ModalError =
+                "Không thể xác nhận yêu cầu gửi OTP. " +
+                "Vui lòng kiểm tra Email trước khi thử lại.";
+        }
+        finally
+        {
+            CurrentPassword = "";
+
+            ShowPassword = false;
+
+            Busy = false;
+        }
+    }
+
+    // ==================== RESEND OTP ====================
+
+    private void OpenResendForm()
+    {
+        if (Busy)
+            return;
+
+        ModalError = null;
+
+        var remaining = Math.Max(
+            0,
+            (int)Math.Ceiling(
+                (ResendAvailableAt -
+                 DateTimeOffset.UtcNow).TotalSeconds));
+
+        if (remaining > 0)
+        {
+            ModalError =
+                $"Vui lòng chờ thêm {remaining} giây " +
+                "trước khi gửi lại OTP.";
+
+            return;
+        }
+
+        CurrentPassword = "";
+
+        ShowPassword = false;
+
+        ShowResendForm = true;
+    }
+
+    private void CancelRequest()
+    {
+        if (Busy)
+            return;
+
+        if (ChallengeId != Guid.Empty)
+        {
+            ShowResendForm = false;
+
+            CurrentPassword = "";
+
+            ShowPassword = false;
+
+            ModalError = null;
+
+            return;
+        }
+
+        CloseModal();
+    }
+
+    // ==================== VERIFY OTP ====================
+
+    private async Task VerifyOtpAsync()
+    {
+        if (Busy ||
+            !ShowModal ||
+            ChallengeId == Guid.Empty)
+        {
+            return;
+        }
+
+        ModalError = null;
+
+        if (DateTimeOffset.UtcNow >= OtpExpiresAt)
+        {
+            ModalError =
+                "Mã OTP đã hết hạn. Vui lòng gửi lại.";
+
+            return;
+        }
+
+        if (!IsValidOtp)
+        {
+            ModalError =
+                "Mã xác minh phải gồm đúng 6 chữ số.";
+
+            return;
+        }
+
+        Busy = true;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            var result = await Api.PostAsync<bool>(
+                VerifyUrl,
+                new
+                {
+                    ChallengeId,
+
+                    OtpCode
+                },
+                token);
+
+            if (result != true)
+            {
+                ModalError =
+                    "Không thể xác minh Email.";
+
+                return;
+            }
+
+            ShowModal = false;
+
+            ClearModalState();
+
+            Success =
+                "Xác minh Email khôi phục thành công.";
+
+            await LoadStatusAsync();
+        }
+        catch (ApiException ex)
+        {
+            ModalError = ex.StatusCode == 429
+
+                ? "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau."
+
+                : ex.Message;
+
+            OtpCode = "";
+        }
+        catch
+        {
+            ModalError =
+                "Chưa xác nhận được kết quả xác minh. " +
+                "Vui lòng tải lại trang để kiểm tra.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // ==================== EYE ICON ====================
+
+    private RenderFragment EyeIcon(bool visible) => @<svg
+        width="19"
+        height="19"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true">
+
+        @if (visible)
+        {
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+
+            <circle cx="12" cy="12" r="3" />
+        }
+        else
+        {
+            <path d="m3 3 18 18" />
+
+            <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
+
+            <path d="M9.8 5.2A11 11 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3 3.8" />
+
+            <path d="M6.1 6.1C3.4 8 2 12 2 12s3.5 7 10 7a10 10 0 0 0 5-1.3" />
+        }
+
+    </svg>;
+
+    // ==================== MODELS ====================
+
+    private sealed class RecoveryStatusModel
+    {
+        public RecoveryStatusModel() { }
+
+        public bool HasContactEmail { get; set; }
+
+        public bool IsVerified { get; set; }
+
+        public string? MaskedRecoveryEmail { get; set; }
+
+        public DateTime? VerifiedAtUtc { get; set; }
+
+        public bool CanEnterRecoveryEmail { get; set; }
+    }
+
+    private sealed class OtpRequestModel
+    {
+        public OtpRequestModel() { }
+
+        public Guid ChallengeId { get; set; }
+
+        public int ExpiresInSeconds { get; set; } = 300;
+
+        public int ResendAfterSeconds { get; set; } = 60;
+    }
+}

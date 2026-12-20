@@ -1,0 +1,3094 @@
+@page "/admin/medication-stock"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.Globalization
+@using Hospital.BlazorServer.Components.Shared
+@using Hospital.BlazorServer.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Nhập xuất kho – An Nhiên</PageTitle>
+
+<SectionHeader
+    Title="Nhập / xuất kho thuốc"
+    Subtitle="Quản lý chứng từ, tồn kho theo lô và hạn sử dụng thuốc" />
+
+<div class="admin-toolbar">
+    <div class="doctor-actions">
+        <a href="/admin/medications" class="button-outline">
+            Danh mục thuốc
+        </a>
+
+        <button type="button"
+                class="button-outline"
+                disabled="@(Busy || ShowStockForm)"
+                @onclick="LoadAsync">
+            Làm mới
+        </button>
+
+        <button type="button"
+                class="button-primary"
+                disabled="@(Busy || !Loaded)"
+                @onclick="OpenStockForm">
+            + Lập phiếu nhập / xuất
+        </button>
+    </div>
+</div>
+
+@* ==================== KPI ==================== *@
+
+<div class="metric-grid stock-metric-grid">
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-blue">
+        <span class="clinic-stat-label">Tổng loại thuốc</span>
+        <b>@MetricValue(Medications.Count(x => x.IsActive))</b>
+        <small>Thuốc đang hoạt động</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-orange">
+        <span class="clinic-stat-label">Sắp hết khả dụng</span>
+        <b>@MetricValue(LowStockCount)</b>
+        <small>Đã chạm ngưỡng cảnh báo</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-red">
+        <span class="clinic-stat-label">Hết khả dụng</span>
+        <b>@MetricValue(OutOfStockCount)</b>
+        <small>Không còn tồn đủ điều kiện giữ chỗ</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-purple">
+        <span class="clinic-stat-label">Chứng từ gần đây</span>
+        <b>@MetricValue(Documents.Count)</b>
+        <small>Phiếu nhập / xuất đã tải</small>
+    </div>
+
+</div>
+
+<div class="stock-expiry-grid">
+
+    <button type="button"
+            class="stock-expiry-card stock-warning"
+            @onclick='() => AlertFilter = "expiring"'>
+        <span>Sắp hết hạn (30 ngày)</span>
+        <strong>
+            @MetricValue(Alerts.Count(x => x.ExpiringSoonBatchCount > 0))
+        </strong>
+        <small>Loại thuốc cần theo dõi</small>
+    </button>
+
+    <button type="button"
+            class="stock-expiry-card stock-danger"
+            @onclick='() => AlertFilter = "expired"'>
+        <span>Đã hết hạn</span>
+        <strong>
+            @MetricValue(Alerts.Count(x => x.ExpiredBatchCount > 0))
+        </strong>
+        <small>Không được cấp phát</small>
+    </button>
+
+    <button type="button"
+            class="stock-expiry-card stock-neutral"
+            @onclick='() => AlertFilter = "unverified"'>
+        <span>Chưa xác minh</span>
+        <strong>
+            @MetricValue(Alerts.Count(x => x.UnverifiedBatchCount > 0))
+        </strong>
+        <small>Thiếu mã lô hoặc hạn sử dụng</small>
+    </button>
+
+</div>
+
+@* ==================== STOCK FORM ==================== *@
+
+@if (ShowStockForm)
+{
+    <ClinicDetailModal
+        Title="Lập phiếu nhập / xuất"
+        OnClose="CloseStockForm"
+        CanClose="@(!Busy)"
+        ErrorMessage="@Error"
+        SuccessMessage="@Success"
+        ShowCloseButton="true">
+
+        <section class="panel">
+
+            <div class="panel-head">
+                <div>
+                    <h2>Lập chứng từ kho</h2>
+                    <p>
+                        Phiếu được ghi sổ khi xác nhận.
+                        Không chỉnh sửa tồn kho trực tiếp.
+                    </p>
+                </div>
+            </div>
+
+            <fieldset disabled="@Busy"
+                      style="border:0;padding:0;min-width:0">
+
+                <div class="admin-form-grid">
+
+                    <label>
+                        Loại phiếu
+
+                        <select class="admin-input"
+                                value="@Form.Type"
+                                @onchange="ChangeDocumentType">
+
+                            <option value="1">Nhập kho</option>
+                            <option value="2">Xuất kho thủ công</option>
+
+                        </select>
+                    </label>
+
+                    <label>
+                        Ngày ghi sổ
+
+                        <input class="admin-input"
+                               value="@Today.ToString("dd/MM/yyyy")"
+                               readonly />
+                    </label>
+
+                    <label class="admin-form-full">
+                        @(IsImport
+                            ? "Ghi chú"
+                            : "Lý do xuất kho *")
+
+                        <textarea class="admin-input"
+                                  rows="3"
+                                  maxlength="500"
+                                  @bind="Form.Notes">
+                        </textarea>
+                    </label>
+
+                </div>
+
+                <div class="stock-information">
+                    @if (IsImport)
+                    {
+                        <span>
+                            Mỗi dòng nhập phải có mã lô
+                            và hạn sử dụng thực tế.
+                        </span>
+                    }
+                    else
+                    {
+                        <span>
+                            Chọn chính xác lô cần xuất.
+                            Thuốc hết hạn chỉ được xuất để xử lý kho,
+                            không sử dụng cho bệnh nhân.
+                        </span>
+                    }
+                </div>
+
+                <div class="panel-head" style="margin-top:20px">
+                    <div>
+                        <h2>Chi tiết thuốc</h2>
+                        <p>@Lines.Count dòng thuốc</p>
+                    </div>
+
+                    <button type="button"
+                            class="button-outline"
+                            @onclick="AddLine">
+                        + Thêm dòng
+                    </button>
+                </div>
+
+                @foreach (var line in Lines)
+                {
+                    <article class="stock-form-line" @key="line">
+
+                        <div class="stock-line-header">
+                            <strong>Dòng thuốc @(Lines.IndexOf(line) + 1)</strong>
+
+                            <button type="button"
+                                    class="button-outline"
+                                    disabled="@(Lines.Count <= 1)"
+                                    @onclick="() => RemoveLine(line)">
+                                Xóa
+                            </button>
+                        </div>
+
+                        <div class="admin-form-grid">
+
+                            <label class="admin-form-full">
+                                Chọn thuốc *
+
+                                <select class="admin-input"
+                                        @bind="line.MedicationId"
+                                        @bind:after="() => OnMedicationChangedAsync(line)">
+
+                                    <option value="0">
+                                        -- Chọn thuốc --
+                                    </option>
+
+                                    @foreach (var med in Medications
+                                        .Where(x => x.IsActive)
+                                        .OrderBy(x => x.Name))
+                                    {
+                                        <option value="@med.Id">
+                                            @med.Name
+                                            (@med.Unit, tồn: @med.Stock)
+                                        </option>
+                                    }
+
+                                </select>
+                            </label>
+
+                            @if (IsImport && line.MedicationId > 0)
+                            {
+                                var selectedMedication = Medications
+                                    .FirstOrDefault(med => med.Id == line.MedicationId);
+
+                                @if (selectedMedication is not null)
+                                {
+                                    <div class="stock-medication-info admin-form-full">
+                                        <span>
+                                            <strong>Đơn vị:</strong>
+                                            @selectedMedication.Unit
+                                        </span>
+                                        <span>
+                                            <strong>Giá bán hiện tại:</strong>
+                                            @Money(selectedMedication.Price)
+                                        </span>
+                                        <span>
+                                            <strong>Lô đang có:</strong>
+                                            @ExistingBatchSummary(line)
+                                        </span>
+                                    </div>
+                                }
+                            }
+
+                            @if (IsImport)
+                            {
+                                <label>
+                                    Mã lô *
+
+                                    <input class="admin-input"
+                                           maxlength="100"
+                                           placeholder="Nhập mã lô thực tế"
+                                           @bind="line.BatchNumber" />
+                                </label>
+
+                                <label>
+                                    Hạn sử dụng *
+
+                                    <input type="date"
+                                           class="admin-input"
+                                           min="@Today.ToString("yyyy-MM-dd")"
+                                           @bind="line.ExpiryDate" />
+                                </label>
+
+                                <label>
+                                    Số lượng *
+
+                                    <input type="number"
+                                           class="admin-input"
+                                           min="1"
+                                           step="1"
+                                           @bind="line.Quantity" />
+                                </label>
+
+                                <label>
+                                    Giá nhập / đơn vị
+
+                                    <input type="number"
+                                           class="admin-input"
+                                           min="0"
+                                           step="0.01"
+                                           @bind="line.UnitCost" />
+                                </label>
+                            }
+
+                        </div>
+
+                        @if (IsImport && line.ExpiryDate.HasValue)
+                        {
+                            var days =
+                                DateOnly.FromDateTime(line.ExpiryDate.Value)
+                                    .DayNumber - Today.DayNumber;
+
+                            <div class="@ExpiryMessageClass(days)">
+                                @if (days < 0)
+                                {
+                                    <span>Thuốc đã hết hạn, không thể nhập kho.</span>
+                                }
+                                else if (days <= 30)
+                                {
+                                    <span>Cảnh báo: lô thuốc còn hạn @days ngày.</span>
+                                }
+                                else
+                                {
+                                    <span>Lô thuốc còn hạn @days ngày.</span>
+                                }
+                            </div>
+                        }
+
+                        @* ==================== EXPORT BATCHES ==================== *@
+
+                        @if (!IsImport && line.MedicationId > 0)
+                        {
+                            <div class="stock-batch-heading">
+                                <div>
+                                    <strong>Danh sách lô hiện có</strong>
+                                    <small>Chọn số lượng xuất của từng lô.</small>
+                                </div>
+
+                                <button type="button"
+                                        class="button-outline"
+                                        @onclick="() => OnMedicationChangedAsync(line)">
+                                    Tải lại lô
+                                </button>
+                            </div>
+
+                            @if (!line.BatchesLoaded)
+                            {
+                                <div class="empty-table">
+                                    Chưa tải được danh sách lô.
+                                </div>
+                            }
+                            else if (line.Batches.Count == 0)
+                            {
+                                <div class="empty-table">
+                                    Thuốc này không còn lô có tồn kho.
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="table-scroll">
+                                    <table class="data-table">
+
+                                        <thead>
+                                            <tr>
+                                                <th>Mã lô</th>
+                                                <th>Hạn sử dụng</th>
+                                                <th>Tồn</th>
+                                                <th>Trạng thái</th>
+                                                <th>SL xuất</th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody>
+                                            @foreach (var batch in line.Batches)
+                                            {
+                                                <tr @key="batch.Id">
+
+                                                    <td>
+                                                        <strong>
+                                                            @(batch.BatchNumber ?? "Chưa xác minh")
+                                                        </strong>
+                                                        <div class="small-muted">
+                                                            #@batch.Id
+                                                        </div>
+                                                    </td>
+
+                                                    <td>@ExpiryText(batch.ExpiryDate)</td>
+
+                                                    <td>@batch.Stock</td>
+
+                                                    <td>
+                                                        <span class="@ExpiryClass(batch.ExpiryStatus)">
+                                                            @ExpiryLabel(batch.ExpiryStatus)
+                                                        </span>
+                                                    </td>
+
+                                                    <td>
+                                                        <input type="number"
+                                                               class="admin-input stock-quantity-input"
+                                                               min="0"
+                                                               max="@batch.Stock"
+                                                               step="1"
+                                                               @bind="batch.SelectedQuantity" />
+                                                    </td>
+
+                                                </tr>
+                                            }
+                                        </tbody>
+
+                                    </table>
+                                </div>
+
+                                <div class="stock-export-total">
+                                    <span>Tổng số lượng xuất</span>
+                                    <strong>@SelectedQuantity(line)</strong>
+                                </div>
+                            }
+                        }
+
+                    </article>
+                }
+
+                <div class="stock-document-footer">
+                    @if (IsImport)
+                    {
+                        <strong class="stock-document-total">
+                            Tổng tiền phiếu nhập: @Money(ImportTotalCost)
+                        </strong>
+                    }
+
+                    <div class="doctor-actions">
+
+                        <button type="button"
+                                class="button-primary"
+                                disabled="@(Busy || !Loaded || !string.IsNullOrWhiteSpace(Success))"
+                                @onclick="PostDocumentAsync">
+                            @(Saving
+                                ? "Đang ghi sổ..."
+                                : IsImport
+                                    ? "Xác nhận nhập kho"
+                                    : "Xác nhận xuất kho")
+                        </button>
+
+                        <button type="button"
+                                class="button-outline"
+                                @onclick="ResetForm">
+                            Làm lại phiếu
+                        </button>
+
+                        <button type="button"
+                                class="button-outline"
+                                @onclick="CloseStockForm">
+                            Đóng
+                        </button>
+
+                    </div>
+                </div>
+
+            </fieldset>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* ==================== STOCK ALERTS ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    @if (!string.IsNullOrWhiteSpace(LoadError))
+    {
+        <div class="error-banner">@LoadError</div>
+    }
+
+    <div class="panel-head">
+        <div>
+            <h2>Cảnh báo tồn kho và hạn sử dụng</h2>
+            <p>
+                Thống kê dựa trên tồn thuốc còn hạn,
+                đã xác minh và chưa bị giữ chỗ.
+            </p>
+        </div>
+    </div>
+
+    <div class="clinic-ui-filter">
+
+        <div class="clinic-ui-filter-header">
+            <div>
+                <strong>Bộ lọc cảnh báo</strong>
+                <small>Một loại thuốc có thể có nhiều cảnh báo.</small>
+            </div>
+
+            <button type="button"
+                    class="button-outline"
+                    @onclick='() => AlertFilter = "all"'>
+                Đặt lại
+            </button>
+        </div>
+
+        <div class="clinic-ui-filter-options">
+
+            @foreach (var filter in AlertFilters)
+            {
+                <button type="button"
+                        class="clinic-ui-filter-option @(AlertFilter == filter.Key ? "active" : "")"
+                        @onclick="() => AlertFilter = filter.Key">
+
+                    @filter.Label
+
+                    <span>
+                        @Alerts.Count(x => MatchesAlert(x, filter.Key))
+                    </span>
+
+                </button>
+            }
+
+        </div>
+
+    </div>
+
+    @if (Loading)
+    {
+        <div class="skeleton-line">Đang tải cảnh báo...</div>
+    }
+    else if (!Loaded)
+    {
+        <div class="empty-table">Chưa tải được dữ liệu kho.</div>
+    }
+    else if (FilteredAlerts.Count == 0)
+    {
+        <div class="empty-table">Không có cảnh báo phù hợp.</div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+                    <tr>
+                        <th>Thuốc</th>
+                        <th>Tồn thực tế</th>
+                        <th>Đang giữ</th>
+                        <th>Còn hạn</th>
+                        <th>Khả dụng hợp lệ</th>
+                        <th>Ngưỡng</th>
+                        <th>Cảnh báo</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    @foreach (var alert in FilteredAlerts)
+                    {
+                        <tr @key="alert.MedicationId">
+
+                            <td>
+                                <strong>@alert.MedicationName</strong>
+                                <div class="small-muted">
+                                    @alert.Unit
+                                </div>
+                            </td>
+
+                            <td>@alert.Stock</td>
+
+                            <td>@alert.ReservedStock</td>
+
+                            <td>@alert.UsableStock</td>
+
+                            <td>
+                                @if (alert.HasStockMismatch)
+                                {
+                                    <span class="stock-text-danger">—</span>
+                                }
+                                else
+                                {
+                                    <strong>@alert.UsableAvailableStock</strong>
+                                }
+                            </td>
+
+                            <td>@alert.LowStockThreshold</td>
+
+                            <td>
+                                <div class="stock-alert-tags">
+
+                                    @if (alert.HasStockMismatch)
+                                    {
+                                        <span class="admin-tag danger">
+                                            Lệch tồn kho
+                                        </span>
+                                    }
+
+                                    @if (alert.ReservationShortage > 0)
+                                    {
+                                        <span class="admin-tag danger">
+                                            Thiếu tồn giữ chỗ
+                                        </span>
+                                    }
+
+                                    @if (IsOutOfStock(alert))
+                                    {
+                                        <span class="admin-tag danger">
+                                            Hết khả dụng
+                                        </span>
+                                    }
+
+                                    @if (IsLowStock(alert))
+                                    {
+                                        <span class="admin-tag warning">
+                                            Sắp hết
+                                        </span>
+                                    }
+
+                                    @if (alert.ExpiringSoonBatchCount > 0)
+                                    {
+                                        <span class="admin-tag warning">
+                                            @alert.ExpiringSoonBatchCount lô sắp hết hạn
+                                        </span>
+                                    }
+
+                                    @if (alert.ExpiredBatchCount > 0)
+                                    {
+                                        <span class="admin-tag danger">
+                                            @alert.ExpiredBatchCount lô hết hạn
+                                        </span>
+                                    }
+
+                                    @if (alert.UnverifiedBatchCount > 0)
+                                    {
+                                        <span class="admin-tag stock-tag-neutral">
+                                            @alert.UnverifiedBatchCount lô chưa xác minh
+                                        </span>
+                                    }
+
+                                </div>
+                            </td>
+
+                            <td>
+                                <button type="button"
+                                        class="button-outline"
+                                        disabled="@Busy"
+                                        @onclick="() => ViewBatchesAsync(
+                                            alert.MedicationId,
+                                            alert.MedicationName)">
+                                    Xem lô
+                                </button>
+                                @if (alert.UnverifiedBatchCount > 0)
+                                {
+                                    <button type="button"
+                                            class="button-primary"
+                                            disabled="@Busy"
+                                            @onclick="() => OpenStocktakeAsync(alert)">
+                                        Kiểm kê lô
+                                    </button>
+                                }
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+    }
+
+</section>
+
+@* ==================== BATCH LOOKUP ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    <div class="panel-head">
+        <div>
+            <h2>Tra cứu lô thuốc</h2>
+            <p>Xem mã lô, hạn sử dụng và tồn thực tế.</p>
+        </div>
+    </div>
+
+    <div class="admin-form-grid">
+
+        <label>
+            Chọn thuốc
+
+            <select class="admin-input"
+                    @bind="LookupMedicationId"
+                    disabled="@Busy">
+
+                <option value="0">-- Chọn thuốc --</option>
+
+                @foreach (var med in Medications.OrderBy(x => x.Name))
+                {
+                    <option value="@med.Id">
+                        @med.Name
+                    </option>
+                }
+
+            </select>
+        </label>
+
+        <div style="align-self:end">
+            <button type="button"
+                    class="button-primary"
+                    disabled="@(Busy || LookupMedicationId <= 0)"
+                    @onclick="LookupBatchesAsync">
+                Xem danh sách lô
+            </button>
+        </div>
+
+    </div>
+
+</section>
+
+@* ==================== BATCH DETAIL MODAL ==================== *@
+
+@if (ShowBatchDetail)
+{
+    <ClinicDetailModal
+        Title="Chi tiết lô thuốc"
+        OnClose="CloseBatchDetail"
+        CanClose="@(!Busy)"
+        ErrorMessage="@Error"
+        ShowCloseButton="true">
+
+        <section class="panel">
+
+            <div class="panel-head">
+                <div>
+                    <h2>@BatchMedicationName</h2>
+                    <p>Thông tin các lô đang còn tồn kho.</p>
+                </div>
+            </div>
+
+            @if (LoadingBatches)
+            {
+                <div class="skeleton-line">Đang tải lô thuốc...</div>
+            }
+            else if (BatchDetails.Count == 0)
+            {
+                <div class="empty-table">Không có lô còn tồn.</div>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="data-table">
+
+                        <thead>
+                            <tr>
+                                <th>Mã lô</th>
+                                <th>Hạn sử dụng</th>
+                                <th>Tồn thực tế</th>
+                                <th>Số ngày còn hạn</th>
+                                <th>Trạng thái</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            @foreach (var batch in BatchDetails)
+                            {
+                                <tr>
+                                    <td>
+                                        @(batch.BatchNumber ?? "Chưa xác minh")
+                                        <div class="small-muted">
+                                            #@batch.Id
+                                        </div>
+                                    </td>
+
+                                    <td>@ExpiryText(batch.ExpiryDate)</td>
+
+                                    <td>@batch.Stock</td>
+
+                                    <td>
+                                        @(batch.DaysUntilExpiry?.ToString() ?? "—")
+                                    </td>
+
+                                    <td>
+                                        <span class="@ExpiryClass(batch.ExpiryStatus)">
+                                            @ExpiryLabel(batch.ExpiryStatus)
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+
+                        </tbody>
+
+                    </table>
+                </div>
+            }
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* ==================== DOCUMENT HISTORY ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    <div class="panel-head">
+        <div>
+            <h2>Lịch sử nhập / xuất</h2>
+            <p>
+                @FilteredDocuments.Count / @Documents.Count chứng từ
+                · Tối đa 50 chứng từ gần nhất
+            </p>
+        </div>
+    </div>
+
+    <div class="clinic-ui-filter">
+
+        <div class="clinic-ui-filter-header">
+            <div>
+                <strong>Bộ lọc chứng từ kho</strong>
+                <small>Lọc theo loại phiếu, ngày ghi sổ và nội dung.</small>
+            </div>
+
+            <button type="button"
+                    class="button-outline"
+                    @onclick="ResetHistoryFilters">
+                Đặt lại bộ lọc
+            </button>
+        </div>
+
+        <div class="clinic-ui-filter-options">
+
+            @foreach (var type in new[] { "", "Import", "Export" })
+            {
+                <button type="button"
+                        class="clinic-ui-filter-option @(HistoryType == type ? "active" : "")"
+                        @onclick="() => HistoryType = type">
+
+                    @HistoryTypeLabel(type)
+
+                    <span>
+                        @Documents.Count(x => type == "" || x.Type == type)
+                    </span>
+
+                </button>
+            }
+
+        </div>
+
+        <div class="clinic-ui-filter-grid">
+
+            <label>
+                Tìm kiếm
+
+                <input class="admin-input"
+                       placeholder="Mã phiếu, tên thuốc, mã lô..."
+                       @bind="HistorySearch"
+                       @bind:event="oninput" />
+            </label>
+
+            <label>
+                Từ ngày
+                <input type="date"
+                       class="admin-input"
+                       @bind="HistoryFrom" />
+            </label>
+
+            <label>
+                Đến ngày
+                <input type="date"
+                       class="admin-input"
+                       @bind="HistoryTo" />
+            </label>
+
+        </div>
+
+    </div>
+
+    @if (Loading)
+    {
+        <div class="skeleton-line">Đang tải lịch sử...</div>
+    }
+    else if (!Loaded)
+    {
+        <div class="empty-table">Chưa tải được lịch sử kho.</div>
+    }
+    else if (FilteredDocuments.Count == 0)
+    {
+        <div class="empty-table">Không tìm thấy chứng từ phù hợp.</div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+                    <tr>
+                        <th>Mã phiếu</th>
+                        <th>Loại</th>
+                        <th>Nguồn</th>
+                        <th>Chi tiết</th>
+                        <th>Người tạo</th>
+                        <th>Ngày giờ</th>
+                        <th>Ghi chú</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    @foreach (var doc in FilteredDocuments)
+                    {
+                        <tr @key="doc.Id">
+
+                            <td>#@doc.Id</td>
+
+                            <td>
+                                <span class="admin-tag @(doc.Type == "Import" ? "success" : "warning")">
+                                    @HistoryTypeLabel(doc.Type)
+                                </span>
+                            </td>
+
+                            <td>
+                                @(doc.Source == "Dispensation"
+                                    ? "Cấp phát thuốc"
+                                    : "Admin")
+                            </td>
+
+                            <td>
+                                @foreach (var line in doc.Lines)
+                                {
+                                    <div>
+                                        @line.MedicationName:
+                                        <strong>@line.Quantity</strong>
+                                        @line.Unit
+                                    </div>
+                                }
+                            </td>
+
+                            <td>
+                                @(doc.CreatedByUsername ?? $"#{doc.CreatedByUserId}")
+                            </td>
+
+                            <td>@LocalDate(doc.PostedAt)</td>
+
+                            <td>@(doc.Notes ?? "—")</td>
+
+                            <td>
+                                <button type="button"
+                                        class="button-outline"
+                                        @onclick="() => StockDetail = doc">
+                                    Chi tiết
+                                </button>
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+    }
+
+</section>
+
+@* ==================== STOCK DOCUMENT DETAIL ==================== *@
+
+@if (StockDetail is not null)
+{
+    <ClinicDetailModal
+        Title="Chi tiết phiếu kho"
+        OnClose="() => StockDetail = null"
+        ShowCloseButton="true">
+
+        <section class="panel">
+
+            <div class="panel-head">
+                <div>
+                    <h2>
+                        Phiếu #@StockDetail.Id
+                        – @HistoryTypeLabel(StockDetail.Type)
+                    </h2>
+
+                    <p>Ngày ghi sổ: @LocalDate(StockDetail.PostedAt)</p>
+                </div>
+            </div>
+
+            <div class="patient-detail-grid">
+
+                <div>
+                    <span>Người tạo</span>
+                    <strong>
+                        @(StockDetail.CreatedByUsername
+                            ?? $"#{StockDetail.CreatedByUserId}")
+                    </strong>
+                </div>
+
+                <div>
+                    <span>Nguồn chứng từ</span>
+                    <strong>
+                        @(StockDetail.Source == "Dispensation"
+                            ? "Cấp phát thuốc"
+                            : "Admin")
+                    </strong>
+                </div>
+
+                @if (StockDetail.PrescriptionId.HasValue)
+                {
+                    <div>
+                        <span>Đơn thuốc</span>
+                        <strong>#@StockDetail.PrescriptionId</strong>
+                    </div>
+                }
+
+            </div>
+
+            @foreach (var line in StockDetail.Lines)
+            {
+                <article class="stock-form-line">
+
+                    <div class="stock-line-header">
+                        <strong>@line.MedicationName</strong>
+                        <strong>@line.Quantity @line.Unit</strong>
+                    </div>
+
+                    @if (line.UnitCost.HasValue)
+                    {
+                        <p>Đơn giá nhập: @Money(line.UnitCost.Value)</p>
+                    }
+
+                    @if (line.Batches.Count == 0)
+                    {
+                        <div class="stock-information">
+                            Chứng từ cũ chưa có thông tin lô thuốc.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="table-scroll">
+                            <table class="data-table">
+
+                                <thead>
+                                    <tr>
+                                        <th>Mã lô</th>
+                                        <th>Hạn sử dụng</th>
+                                        <th>Số lượng</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+                                    @foreach (var batch in line.Batches)
+                                    {
+                                        <tr>
+                                            <td>
+                                                @(batch.BatchNumber ?? "Chưa xác minh")
+                                            </td>
+
+                                            <td>@ExpiryText(batch.ExpiryDate)</td>
+
+                                            <td>@batch.Quantity</td>
+                                        </tr>
+                                    }
+                                </tbody>
+
+                            </table>
+                        </div>
+                    }
+
+                </article>
+            }
+
+            <p>Ghi chú: @(StockDetail.Notes ?? "—")</p>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@if (ShowStocktakeModal)
+{
+    <ClinicDetailModal
+        Title="Kiểm kê và xác minh lô thuốc"
+        OnClose="CloseStocktakeModal"
+        CanClose="@(!Busy)"
+        ErrorMessage="@Error"
+        ShowCloseButton="true">
+
+        <section class="panel">
+
+            <div class="panel-head">
+                <div>
+                    <h2>@StocktakeMedicationName</h2>
+                    <p>
+                        Số lượng kiểm đếm áp dụng cho lô chưa xác minh
+                        đang chọn, không phải tổng tồn của thuốc.
+                    </p>
+                </div>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@Busy"
+                        @onclick="ReloadStocktakeAsync">
+                    Làm mới
+                </button>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(StocktakeSuccess))
+            {
+                <div class="success-banner">@StocktakeSuccess</div>
+            }
+
+            @if (StocktakeLoading)
+            {
+                <div class="skeleton-line">Đang tải lô thuốc...</div>
+            }
+            else if (StocktakeSources.Count == 0)
+            {
+                <div class="empty-table">
+                    Thuốc này không còn lô chưa xác minh có tồn kho.
+                </div>
+            }
+            else
+            {
+                <div class="admin-form-grid">
+                    <label>
+                        Lô nguồn chưa xác minh *
+
+                        <select class="admin-input"
+                                @bind="SelectedSourceBatchId"
+                                @bind:after="OnStocktakeSourceChanged"
+                                disabled="@Busy">
+                            @foreach (var batch in StocktakeSources)
+                            {
+                                <option value="@batch.Id">
+                                    #@batch.Id — @batch.Stock @StocktakeMedicationUnit
+                                </option>
+                            }
+                        </select>
+                    </label>
+
+                    @if (SelectedStocktakeSource is not null)
+                    {
+                        <div class="stock-information" style="align-self:end;margin-top:0">
+                            Tồn đang ghi nhận:
+                            <strong>@SelectedStocktakeSource.Stock @StocktakeMedicationUnit</strong>
+                        </div>
+                    }
+                </div>
+
+                @if (SelectedStocktakeSource is not null)
+                {
+                    <div class="stock-form-line">
+                        <div class="panel-head">
+                            <div>
+                                <h3>Thông tin xác minh thực tế</h3>
+                                <p>
+                                    Có thể khai báo nhiều lô nhà sản xuất;
+                                    tổng số lượng các dòng phải bằng số đã kiểm đếm.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="admin-form-grid">
+                            <label>
+                                Số lượng kiểm đếm thực tế *
+
+                                <input class="admin-input"
+                                       type="number"
+                                       min="0"
+                                       step="1"
+                                       @bind="ActualQuantity"
+                                       @bind:after="OnActualQuantityChanged"
+                                       disabled="@Busy" />
+                            </label>
+
+                            <label class="admin-form-full">
+                                Ghi chú kiểm kê
+
+                                <textarea class="admin-input"
+                                          rows="2"
+                                          maxlength="500"
+                                          @bind="StocktakeNotes"
+                                          disabled="@Busy"></textarea>
+                            </label>
+                        </div>
+
+                        @if (VerifiedBatchForms.Count > 0)
+                        {
+                            <div class="stock-batch-heading">
+                                <div>
+                                    <strong>Các lô thực tế được xác minh</strong>
+                                    <small>
+                                        Hạn dùng phải sau ngày hôm nay.
+                                    </small>
+                                </div>
+
+                                <button type="button"
+                                        class="button-outline"
+                                        @onclick="AddVerifiedBatch"
+                                        disabled="@Busy">
+                                    + Thêm lô
+                                </button>
+                            </div>
+
+                            @foreach (var batch in VerifiedBatchForms)
+                            {
+                                <div class="stock-form-line" @key="batch.Key">
+                                    <div class="admin-form-grid">
+                                        <label>
+                                            Mã lô *
+
+                                            <input class="admin-input"
+                                                   maxlength="100"
+                                                   placeholder="Ví dụ: LH002"
+                                                   @bind="batch.BatchNumber"
+                                                   disabled="@Busy" />
+                                        </label>
+
+                                        <label>
+                                            Hạn sử dụng *
+
+                                            <input class="admin-input"
+                                                   type="date"
+                                                   min="@Today.AddDays(1).ToString("yyyy-MM-dd")"
+                                                   @bind="batch.ExpiryDate"
+                                                   disabled="@Busy" />
+                                        </label>
+
+                                        <label>
+                                            Số lượng *
+
+                                            <input class="admin-input"
+                                                   type="number"
+                                                   min="1"
+                                                   step="1"
+                                                   @bind="batch.Quantity"
+                                                   disabled="@Busy" />
+                                        </label>
+
+                                        <div style="align-self:end">
+                                            <button type="button"
+                                                    class="button-outline"
+                                                    @onclick="() => RemoveVerifiedBatch(batch)"
+                                                    disabled="@(Busy || VerifiedBatchForms.Count <= 1)">
+                                                Xóa dòng
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <div class="stock-information">
+                                Số lượng kiểm đếm bằng 0. Khi xác nhận,
+                                tồn của lô nguồn sẽ được ghi giảm và lưu lịch sử.
+                            </div>
+
+                            <button type="button"
+                                    class="button-outline"
+                                    @onclick="AddVerifiedBatch"
+                                    disabled="@Busy">
+                                + Thêm lô thực tế
+                            </button>
+                        }
+
+                        <div class="stock-export-total">
+                            <span>Tổng số lượng các lô đã nhập</span>
+                            <strong>
+                                @VerifiedBatchForms.Sum(x => (long)x.Quantity)
+                                / @(ActualQuantity ?? 0)
+                            </strong>
+                        </div>
+
+                        <div class="stocktake-action-row">
+                            <small class="stocktake-action-hint">
+                                Vui lòng nhập đủ Mã lô, Hạn sử dụng và bảo đảm tổng
+                                số lượng các lô bằng số đã kiểm đếm.
+                            </small>
+                            <div class="stocktake-action-buttons">
+                                <button type="button"
+                                        class="button-outline"
+                                        disabled="@Busy"
+                                        @onclick="CloseStocktakeModal">
+                                    Đóng
+                                </button>
+                                <button type="button"
+                                        class="button-primary"
+                                        disabled="@(!CanVerifyStocktake)"
+                                        @onclick="VerifyStocktakeAsync">
+                                    @(StocktakeSaving ? "Đang xác minh..." : "Xác nhận kiểm kê")
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+
+            @if (StocktakeHistory.Count > 0)
+            {
+                <div class="stock-form-line">
+                    <h3>Lịch sử kiểm kê lô</h3>
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Thời gian</th>
+                                    <th>Lô nguồn</th>
+                                    <th>Trên sổ (lô nguồn)</th>
+                                    <th>Đếm thực tế (lô nguồn)</th>
+                                    <th>Chênh lệch</th>
+                                    <th>Lô đã xác minh</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in StocktakeHistory)
+                                {
+                                    <tr @key="item.Id">
+                                        <td>@LocalDate(item.CountedAtUtc)</td>
+                                        <td>
+                                            @if (item.IsAggregateStocktake)
+                                            {
+                                                <span>
+                                                    Kiểm kê tổng hợp (phiếu cũ)
+                                                    @if (item.SourceBatchId > 0)
+                                                    {
+                                                        <text> · lô #@item.SourceBatchId</text>
+                                                    }
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span>
+                                                    #@item.SourceBatchId
+                                                    @if (!string.IsNullOrWhiteSpace(item.SourceBatchNumber))
+                                                    {
+                                                        <text> · @item.SourceBatchNumber</text>
+                                                    }
+                                                </span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @(item.IsAggregateStocktake
+                                                ? item.SourceBatchStockAtCount?.ToString("N0") ?? "—"
+                                                : item.SystemStock.ToString("N0"))
+                                        </td>
+                                        <td>
+                                            @(item.IsAggregateStocktake
+                                                ? "—"
+                                                : item.PhysicalStock.ToString("N0"))
+                                        </td>
+                                        <td>
+                                            @(item.IsAggregateStocktake
+                                                ? "—"
+                                                : item.Difference.ToString("N0"))
+                                        </td>
+                                        <td>
+                                            @if (item.Allocations.Count == 0)
+                                            {
+                                                <span>
+                                                    @(item.PhysicalStock == 0
+                                                        ? "Không còn tồn thực tế"
+                                                        : "Chưa ghi nhận lô đã xác minh")
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                @foreach (var allocation in item.Allocations)
+                                                {
+                                                    <div>
+                                                        @allocation.TargetBatchNumber
+                                                        (@allocation.Quantity)
+                                                    </div>
+                                                }
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+
+        </section>
+    </ClinicDetailModal>
+}
+
+<style>
+
+    .stock-metric-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .stock-expiry-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 18px;
+    }
+
+    .stock-expiry-card {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 19px;
+        border: 1px solid #e1e9f2;
+        border-bottom: 4px solid currentColor;
+        border-radius: 12px;
+        background: #fff;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .stock-expiry-card:hover {
+        border-color: #82b2da;
+        border-bottom-color: currentColor;
+    }
+
+    .stock-expiry-card span {
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .stock-expiry-card strong {
+        font-size: 28px;
+        line-height: 1.1;
+    }
+
+    .stock-expiry-card small {
+        color: #8295a8;
+        font-size: 11px;
+    }
+
+    .stock-warning {
+        color: #b77918;
+        background: #fffdf7;
+    }
+
+    .stock-danger {
+        color: #c54444;
+        background: #fffafa;
+    }
+
+    .stock-neutral {
+        color: #627c96;
+        background: #f8fbff;
+    }
+
+    .stock-information {
+        padding: 13px 15px;
+        margin-top: 16px;
+        border: 1px solid #dce9f6;
+        border-radius: 8px;
+        background: #f0f7fd;
+        color: #527a9e;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .stock-form-line {
+        padding: 18px;
+        margin: 15px 0;
+        border: 1px solid #dfe9f3;
+        border-radius: 11px;
+        background: #fff;
+    }
+
+    .stock-medication-info {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        margin: -4px 0 16px;
+        padding: 10px 12px;
+        border: 1px solid #dceaff;
+        border-radius: 8px;
+        background: #f0f6ff;
+        color: #42617f;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .stock-medication-info strong {
+        color: #244b72;
+    }
+
+    .stock-document-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-top: 20px;
+    }
+
+    .stock-document-total {
+        color: #244b72;
+        font-size: 16px;
+    }
+
+    .stock-line-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+        color: #244b72;
+        font-size: 13px;
+    }
+
+    .stock-batch-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 20px 0 14px;
+    }
+
+    .stock-batch-heading strong {
+        color: #244b72;
+        font-size: 13px;
+    }
+
+    .stock-batch-heading small {
+        display: block;
+        margin-top: 5px;
+        color: #8499ae;
+        font-size: 11px;
+    }
+
+    .stock-quantity-input {
+        width: 80px;
+        min-width: 65px;
+    }
+
+    .stock-export-total {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 12px;
+        padding: 14px;
+        border-radius: 8px;
+        background: #edf5fc;
+        color: #286caa;
+        font-size: 13px;
+    }
+
+    .stocktake-action-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-top: 16px;
+    }
+
+    .stocktake-action-hint {
+        color: #71869e;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .stocktake-action-buttons {
+        display: flex;
+        flex-shrink: 0;
+        gap: 10px;
+    }
+
+    .stock-alert-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        max-width: 250px;
+    }
+
+    .stock-tag-neutral {
+        background: #edf2f7 !important;
+        color: #647c94 !important;
+    }
+
+    .stock-text-danger {
+        color: #c54444;
+    }
+
+    .stock-expiry-message {
+        margin-top: 14px;
+        padding: 11px 13px;
+        border-radius: 7px;
+        font-size: 12px;
+    }
+
+    .stock-expiry-message.valid {
+        background: #ecf8f0;
+        color: #228259;
+    }
+
+    .stock-expiry-message.warning {
+        background: #fff5df;
+        color: #b77918;
+    }
+
+    .stock-expiry-message.danger {
+        background: #fff0f0;
+        color: #c54444;
+    }
+
+    @@media (max-width: 900px) {
+
+        .stock-metric-grid,
+        .stock-expiry-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 550px) {
+
+        .stock-metric-grid,
+        .stock-expiry-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .stock-form-line {
+            padding: 12px;
+        }
+
+        .stock-document-footer {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .stocktake-action-row {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .stocktake-action-buttons {
+            justify-content: flex-end;
+        }
+    }
+
+</style>
+
+@code {
+
+    // =====================================================
+    // STATE
+    // =====================================================
+
+    private List<MedicationRow> Medications = [];
+
+    private List<StockAlertRow> Alerts = [];
+
+    private List<StockDocumentRow> Documents = [];
+
+    private List<MedicationBatchRow> BatchDetails = [];
+
+    private List<MedicationBatchRow> StocktakeSources = [];
+
+    private List<MedicationStocktakeRow> StocktakeHistory = [];
+
+    private List<VerifiedBatchForm> VerifiedBatchForms = [];
+
+    private StockForm Form = new();
+
+    private List<StockLineForm> Lines = [new()];
+
+    private StockDocumentRow? StockDetail;
+
+    private string? Error;
+    private string? LoadError;
+
+    private string? Success;
+
+    private bool Loading;
+
+    private bool Loaded;
+
+    private bool Saving;
+
+    private bool LoadingBatches;
+
+    private bool ShowStockForm;
+
+    private bool ShowBatchDetail;
+
+    private bool ShowStocktakeModal;
+
+    private bool StocktakeLoading;
+
+    private bool StocktakeSaving;
+
+    private int LookupMedicationId;
+
+    private string BatchMedicationName = "";
+
+    private string StocktakeMedicationName = "";
+
+    private string StocktakeMedicationUnit = "";
+
+    private int StocktakeMedicationId;
+
+    private int SelectedSourceBatchId;
+
+    private int? ActualQuantity;
+
+    private string? StocktakeNotes;
+
+    private string? StocktakeSuccess;
+
+    private Guid? PendingStocktakeRequestId;
+
+    private bool StocktakeHasMismatch;
+
+    private bool Busy =>
+        Loading ||
+        Saving ||
+        LoadingBatches ||
+        StocktakeLoading ||
+        StocktakeSaving;
+
+    private bool IsImport => Form.Type == 1;
+
+    private decimal ImportTotalCost =>
+        Lines.Sum(line =>
+            line.Quantity * (line.UnitCost ?? 0m));
+
+    private MedicationBatchRow? SelectedStocktakeSource =>
+        StocktakeSources.FirstOrDefault(
+            batch => batch.Id == SelectedSourceBatchId);
+
+    private bool CanVerifyStocktake
+    {
+        get
+        {
+            var source = SelectedStocktakeSource;
+
+            if (Busy ||
+                !Loaded ||
+                StocktakeHasMismatch ||
+                source is null ||
+                source.Stock <= 0 ||
+                source.ExpiryStatus != "Unverified" ||
+                !ActualQuantity.HasValue ||
+                ActualQuantity.Value < 0 ||
+                StocktakeNotes?.Trim().Length > 500)
+            {
+                return false;
+            }
+
+            if (ActualQuantity.Value == 0)
+            {
+                return VerifiedBatchForms.Count == 0;
+            }
+
+            return VerifiedBatchForms.Count > 0 &&
+                   VerifiedBatchForms.All(batch =>
+                       !string.IsNullOrWhiteSpace(batch.BatchNumber) &&
+                       batch.BatchNumber.Trim().Length <= 100 &&
+                       batch.ExpiryDate.HasValue &&
+                       batch.ExpiryDate.Value > Today &&
+                       batch.Quantity > 0) &&
+                   VerifiedBatchForms.Sum(
+                       batch => (long)batch.Quantity) ==
+                       ActualQuantity.Value &&
+                   VerifiedBatchForms
+                       .GroupBy(batch =>
+                           batch.BatchNumber.Trim(),
+                           StringComparer.OrdinalIgnoreCase)
+                       .All(group => group.Count() == 1);
+        }
+    }
+
+    private static DateOnly Today =>
+        DateOnly.FromDateTime(
+            DateTimeOffset.UtcNow
+                .ToOffset(TimeSpan.FromHours(7))
+                .DateTime);
+
+    // =====================================================
+    // ALERT FILTERS
+    // =====================================================
+
+    private string AlertFilter = "all";
+
+    private readonly (string Key, string Label)[] AlertFilters =
+    [
+        ("all", "Tất cả"),
+        ("low", "Sắp hết"),
+        ("empty", "Hết khả dụng"),
+        ("expiring", "Sắp hết hạn"),
+        ("expired", "Hết hạn"),
+        ("unverified", "Chưa xác minh"),
+        ("shortage", "Thiếu giữ chỗ"),
+        ("mismatch", "Lệch tồn")
+    ];
+
+    private static bool IsLowStock(StockAlertRow alert)
+    {
+        return !alert.HasStockMismatch &&
+               alert.UsableAvailableStock > 0 &&
+               alert.UsableAvailableStock <=
+                   alert.LowStockThreshold;
+    }
+
+    private static bool IsOutOfStock(StockAlertRow alert)
+    {
+        return !alert.HasStockMismatch &&
+               alert.UsableAvailableStock <= 0;
+    }
+
+    private int LowStockCount =>
+        Alerts.Count(IsLowStock);
+
+    private int OutOfStockCount =>
+        Alerts.Count(IsOutOfStock);
+
+    private static bool MatchesAlert(
+        StockAlertRow alert,
+        string filter)
+    {
+        return filter switch
+        {
+            "low" => IsLowStock(alert),
+
+            "empty" => IsOutOfStock(alert),
+
+            "expiring" =>
+                alert.ExpiringSoonBatchCount > 0,
+
+            "expired" =>
+                alert.ExpiredBatchCount > 0,
+
+            "unverified" =>
+                alert.UnverifiedBatchCount > 0,
+
+            "shortage" =>
+                alert.ReservationShortage > 0,
+
+            "mismatch" =>
+                alert.HasStockMismatch,
+
+            _ => true
+        };
+    }
+
+    private List<StockAlertRow> FilteredAlerts =>
+        Alerts.Where(x =>
+            MatchesAlert(x, AlertFilter)).ToList();
+
+    private string MetricValue(int value) =>
+        Loaded ? value.ToString("N0") : "—";
+
+    // =====================================================
+    // HISTORY FILTER
+    // =====================================================
+
+    private string HistoryType = "";
+
+    private string HistorySearch = "";
+
+    private DateTime? HistoryFrom;
+
+    private DateTime? HistoryTo;
+
+    private List<StockDocumentRow> FilteredDocuments
+    {
+        get
+        {
+            var keyword = HistorySearch.Trim();
+
+            return Documents
+
+                .Where(x =>
+                    HistoryType == "" ||
+                    x.Type == HistoryType)
+
+                .Where(x =>
+                    !HistoryFrom.HasValue ||
+                    HistoryDate(x.PostedAt) >=
+                        HistoryFrom.Value.Date)
+
+                .Where(x =>
+                    !HistoryTo.HasValue ||
+                    HistoryDate(x.PostedAt) <=
+                        HistoryTo.Value.Date)
+
+                .Where(x =>
+
+                    string.IsNullOrWhiteSpace(keyword) ||
+
+                    x.Id.ToString().Contains(keyword) ||
+
+                    ContainsText(x.CreatedByUsername, keyword) ||
+
+                    ContainsText(x.Notes, keyword) ||
+
+                    x.Lines.Any(line =>
+
+                        ContainsText(
+                            line.MedicationName,
+                            keyword) ||
+
+                        line.Batches.Any(batch =>
+                            ContainsText(
+                                batch.BatchNumber,
+                                keyword))))
+
+                .OrderByDescending(x => x.PostedAt)
+
+                .ThenByDescending(x => x.Id)
+
+                .ToList();
+        }
+    }
+
+    private static bool ContainsText(
+        string? value,
+        string keyword)
+    {
+        return value?.Contains(
+            keyword,
+            StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    private void ResetHistoryFilters()
+    {
+        HistoryType = "";
+        HistorySearch = "";
+        HistoryFrom = null;
+        HistoryTo = null;
+    }
+
+    // =====================================================
+    // INITIALIZE
+    // =====================================================
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User
+            .FindFirst("access_token")?.Value
+            ?? throw new ApiException(
+                "Phiên đăng nhập hết hạn.",
+                401);
+    }
+
+    // =====================================================
+    // LOAD ALL
+    // =====================================================
+
+    private async Task LoadAsync()
+    {
+        if (Loading)
+            return;
+
+        Loading = true;
+        Loaded = false;
+        LoadError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var medications =
+                await Api.GetAsync<List<MedicationRow>>(
+                    "api/medications",
+                    token);
+
+            var alerts =
+                await Api.GetAsync<List<StockAlertRow>>(
+                    "api/medication-stock/alerts",
+                    token);
+
+            var documents =
+                await Api.GetAsync<List<StockDocumentRow>>(
+                    "api/medication-stock/documents?take=50",
+                    token);
+
+            Medications = medications
+                ?? throw new InvalidOperationException(
+                    "API chưa trả danh mục thuốc.");
+
+            Alerts = alerts
+                ?? throw new InvalidOperationException(
+                    "API chưa trả dữ liệu cảnh báo.");
+
+            Documents = documents
+                ?? throw new InvalidOperationException(
+                    "API chưa trả lịch sử kho.");
+
+            Loaded = true;
+        }
+        catch (ApiException ex)
+        {
+            LoadError = $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            LoadError = ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // =====================================================
+    // STOCK FORM
+    // =====================================================
+
+    private void OpenStockForm()
+    {
+        if (Busy || !Loaded)
+            return;
+
+        Error = null;
+        Success = null;
+
+        ShowStockForm = true;
+    }
+
+    private void CloseStockForm()
+    {
+        if (Busy)
+            return;
+
+        // Giữ lại phiếu đang nhập nếu chỉ đóng modal.
+
+        ShowStockForm = false;
+    }
+
+    private void ResetForm()
+    {
+        if (Busy)
+            return;
+
+        Form = new StockForm();
+
+        Lines = [new StockLineForm()];
+
+        Error = null;
+        Success = null;
+    }
+
+    private void ChangeDocumentType(ChangeEventArgs e)
+    {
+        if (Busy)
+            return;
+
+        if (!int.TryParse(e.Value?.ToString(), out var type))
+            return;
+
+        if (type is not (1 or 2))
+            return;
+
+        // Đổi loại phiếu sẽ làm mới dữ liệu các dòng.
+
+        Form.Type = type;
+
+        Lines = [new StockLineForm()];
+
+        Error = null;
+    }
+
+    private void AddLine()
+    {
+        if (Busy)
+            return;
+
+        Lines.Add(new StockLineForm());
+    }
+
+    private void RemoveLine(StockLineForm line)
+    {
+        if (Busy || Lines.Count <= 1)
+            return;
+
+        Lines.Remove(line);
+    }
+
+    // =====================================================
+    // GET BATCHES
+    // =====================================================
+
+    private async Task<List<MedicationBatchRow>>
+        GetBatchesAsync(int medicationId)
+    {
+        var token = await TokenAsync();
+
+        var batches =
+            await Api.GetAsync<List<MedicationBatchRow>>(
+                $"api/medication-stock/batches/{medicationId}",
+                token);
+
+        return batches
+            ?? throw new InvalidOperationException(
+                "API chưa trả danh sách lô thuốc.");
+    }
+
+    private async Task OnMedicationChangedAsync(
+        StockLineForm line)
+    {
+        if (Busy)
+            return;
+
+        Error = null;
+
+        line.BatchNumber = "";
+
+        line.ExpiryDate = null;
+
+        line.Quantity = 1;
+
+        line.UnitCost = null;
+
+        line.Batches = [];
+
+        line.BatchesLoaded = false;
+        line.BatchLoadError = null;
+
+        if (line.MedicationId <= 0)
+            return;
+
+        LoadingBatches = true;
+
+        try
+        {
+            line.Batches = await GetBatchesAsync(
+                line.MedicationId);
+
+            line.BatchesLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            line.BatchLoadError =
+                "Không tải được danh sách lô: " + ex.Message;
+            Error = line.BatchLoadError;
+        }
+        finally
+        {
+            LoadingBatches = false;
+        }
+    }
+
+    private static string ExistingBatchSummary(StockLineForm line)
+    {
+        if (line.BatchLoadError is not null)
+            return "Không tải được lô; xem thông báo lỗi phía trên";
+
+        if (!line.BatchesLoaded)
+            return "Đang tải danh sách lô...";
+
+        var batches = line.Batches
+            .Where(batch => batch.Stock > 0)
+            .ToList();
+
+        if (batches.Count == 0)
+            return "Chưa có lô còn tồn";
+
+        return string.Join(
+            ", ",
+            batches.Select(batch =>
+                $"{batch.BatchNumber ?? "Chưa xác minh"} " +
+                $"({batch.Stock} - HSD {ExpiryText(batch.ExpiryDate)})"));
+    }
+
+    private async Task LookupBatchesAsync()
+    {
+        var medication = Medications.FirstOrDefault(
+            x => x.Id == LookupMedicationId);
+
+        if (medication is null)
+            return;
+
+        await ViewBatchesAsync(
+            medication.Id,
+            medication.Name);
+    }
+
+    private async Task ViewBatchesAsync(
+        int medicationId,
+        string medicationName)
+    {
+        if (Busy)
+            return;
+
+        Error = null;
+
+        BatchDetails = [];
+
+        BatchMedicationName = medicationName;
+
+        LoadingBatches = true;
+
+        ShowBatchDetail = true;
+
+        try
+        {
+            BatchDetails = await GetBatchesAsync(
+                medicationId);
+        }
+        catch (Exception ex)
+        {
+            Error = "Không tải được chi tiết lô: " + ex.Message;
+        }
+        finally
+        {
+            LoadingBatches = false;
+        }
+    }
+
+    private void CloseBatchDetail()
+    {
+        if (Busy)
+            return;
+
+        ShowBatchDetail = false;
+
+        BatchDetails = [];
+    }
+
+    private async Task OpenStocktakeAsync(StockAlertRow alert)
+    {
+        if (Busy || !Loaded || alert.UnverifiedBatchCount <= 0)
+            return;
+
+        Error = null;
+        Success = null;
+        StocktakeSuccess = null;
+        StocktakeMedicationId = alert.MedicationId;
+        StocktakeMedicationName = alert.MedicationName;
+        StocktakeMedicationUnit = alert.Unit;
+        StocktakeHasMismatch = alert.HasStockMismatch;
+        SelectedSourceBatchId = 0;
+        ActualQuantity = null;
+        StocktakeNotes = null;
+        PendingStocktakeRequestId = null;
+        StocktakeSources = [];
+        StocktakeHistory = [];
+        VerifiedBatchForms = [];
+        ShowStocktakeModal = true;
+
+        await LoadStocktakeDataAsync();
+    }
+
+    private async Task LoadStocktakeDataAsync()
+    {
+        if (StocktakeMedicationId <= 0)
+            return;
+
+        StocktakeLoading = true;
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var batchesTask =
+                Api.GetAsync<List<MedicationBatchRow>>(
+                    $"api/medication-stock/batches/{StocktakeMedicationId}",
+                    token);
+
+            var historyTask =
+                Api.GetAsync<List<MedicationStocktakeRow>>(
+                    $"api/medication-stocktakes/medication/{StocktakeMedicationId}",
+                    token);
+
+            await Task.WhenAll(batchesTask, historyTask);
+
+            var batches = await batchesTask;
+            var history = await historyTask;
+
+            if (batches is null || history is null)
+            {
+                throw new InvalidOperationException(
+                    "API không trả đủ dữ liệu lô và lịch sử kiểm kê.");
+            }
+
+            if (batches.Any(batch =>
+                    batch.MedicationId != StocktakeMedicationId) ||
+                history.Any(item =>
+                    item.MedicationId != StocktakeMedicationId))
+            {
+                throw new InvalidOperationException(
+                    "Dữ liệu kiểm kê không thuộc thuốc đang chọn.");
+            }
+
+            StocktakeSources = batches
+                .Where(batch =>
+                    batch.Stock > 0 &&
+                    batch.ExpiryStatus == "Unverified")
+                .OrderBy(batch => batch.Id)
+                .ToList();
+
+            StocktakeHistory = history
+                .OrderByDescending(item => item.CountedAtUtc)
+                .ToList();
+
+            if (!StocktakeSources.Any(
+                    batch => batch.Id == SelectedSourceBatchId))
+            {
+                SelectedSourceBatchId =
+                    StocktakeSources.FirstOrDefault()?.Id ?? 0;
+
+                OnStocktakeSourceChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Error = "Không tải được dữ liệu kiểm kê: " + ex.Message;
+        }
+        finally
+        {
+            StocktakeLoading = false;
+        }
+    }
+
+    private void OnStocktakeSourceChanged()
+    {
+        var source = SelectedStocktakeSource;
+
+        ActualQuantity = source?.Stock;
+        StocktakeNotes = null;
+        PendingStocktakeRequestId = null;
+
+        VerifiedBatchForms = source is null
+            ? []
+            : [new VerifiedBatchForm
+            {
+                Quantity = source.Stock
+            }];
+    }
+
+    private void OnActualQuantityChanged()
+    {
+        PendingStocktakeRequestId = null;
+
+        if (ActualQuantity is null || ActualQuantity.Value == 0)
+        {
+            VerifiedBatchForms = [];
+            return;
+        }
+
+        if (VerifiedBatchForms.Count == 0)
+        {
+            VerifiedBatchForms = [new VerifiedBatchForm()];
+        }
+
+        if (VerifiedBatchForms.Count == 1)
+        {
+            VerifiedBatchForms[0].Quantity =
+                ActualQuantity.Value;
+        }
+    }
+
+    private void AddVerifiedBatch()
+    {
+        if (Busy)
+            return;
+
+        if (VerifiedBatchForms.Count == 0 &&
+            ActualQuantity.GetValueOrDefault() > 0)
+        {
+            VerifiedBatchForms.Add(
+                new VerifiedBatchForm
+                {
+                    Quantity = ActualQuantity!.Value
+                });
+
+            return;
+        }
+
+        VerifiedBatchForms.Add(new VerifiedBatchForm());
+        PendingStocktakeRequestId = null;
+    }
+
+    private void RemoveVerifiedBatch(VerifiedBatchForm batch)
+    {
+        if (Busy || VerifiedBatchForms.Count <= 1)
+            return;
+
+        VerifiedBatchForms.Remove(batch);
+        PendingStocktakeRequestId = null;
+    }
+
+    private async Task ReloadStocktakeAsync()
+    {
+        if (Busy)
+            return;
+
+        await LoadAsync();
+
+        var alert = Alerts.FirstOrDefault(
+            item => item.MedicationId == StocktakeMedicationId);
+
+        StocktakeHasMismatch =
+            alert?.HasStockMismatch ?? true;
+
+        await LoadStocktakeDataAsync();
+    }
+
+    private async Task VerifyStocktakeAsync()
+    {
+        if (StocktakeSaving ||
+            !CanVerifyStocktake ||
+            SelectedStocktakeSource is null ||
+            !ActualQuantity.HasValue)
+        {
+            return;
+        }
+
+        StocktakeSaving = true;
+        Error = null;
+        StocktakeSuccess = null;
+        PendingStocktakeRequestId ??= Guid.NewGuid();
+
+        try
+        {
+            var token = await TokenAsync();
+            var result =
+                await Api.PostAsync<MedicationStocktakeRow>(
+                    "api/medication-stocktakes/verify",
+                    new
+                    {
+                        requestId = PendingStocktakeRequestId.Value,
+                        medicationId = StocktakeMedicationId,
+                        sourceBatchId = SelectedSourceBatchId,
+                        actualQuantity = ActualQuantity.Value,
+                        batches = VerifiedBatchForms.Select(batch => new
+                        {
+                            batchNumber = batch.BatchNumber.Trim(),
+                            expiryDate = batch.ExpiryDate!.Value,
+                            quantity = batch.Quantity
+                        }).ToList(),
+                        notes = StocktakeNotes
+                    },
+                    token);
+
+            if (result is null ||
+                result.Id <= 0 ||
+                result.SourceBatchId != SelectedSourceBatchId ||
+                result.PhysicalStock != ActualQuantity.Value)
+            {
+                throw new InvalidOperationException(
+                    "Không nhận được kết quả xác minh lô hợp lệ.");
+            }
+
+            PendingStocktakeRequestId = null;
+            StocktakeSuccess =
+                $"Đã xác minh lô #{SelectedSourceBatchId}; " +
+                $"chênh lệch tồn: {result.Difference:N0}.";
+
+            await LoadAsync();
+            var alert = Alerts.FirstOrDefault(
+                item => item.MedicationId == StocktakeMedicationId);
+            StocktakeHasMismatch =
+                alert?.HasStockMismatch ?? true;
+
+            await LoadStocktakeDataAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = "Không xác minh được lô thuốc: " + ex.Message;
+        }
+        finally
+        {
+            StocktakeSaving = false;
+        }
+    }
+
+    private void CloseStocktakeModal()
+    {
+        if (Busy)
+            return;
+
+        ShowStocktakeModal = false;
+        StocktakeMedicationId = 0;
+        StocktakeSources = [];
+        StocktakeHistory = [];
+        VerifiedBatchForms = [];
+        ActualQuantity = null;
+        StocktakeNotes = null;
+        StocktakeSuccess = null;
+        PendingStocktakeRequestId = null;
+    }
+
+    private static long SelectedQuantity(
+        StockLineForm line)
+    {
+        return line.Batches.Sum(
+            b => (long)b.SelectedQuantity);
+    }
+
+    // =====================================================
+    // VALIDATE STOCK DOCUMENT
+    // =====================================================
+
+    private string? ValidateDocument()
+    {
+        if (!Loaded)
+        {
+            return "Cần tải lại dữ liệu kho trước khi lập phiếu.";
+        }
+
+        if (Form.Type is not (1 or 2))
+        {
+            return "Loại chứng từ không hợp lệ.";
+        }
+
+        if (Lines.Count == 0)
+        {
+            return "Phiếu kho phải có ít nhất một dòng thuốc.";
+        }
+
+        if (Form.Notes?.Trim().Length > 500)
+        {
+            return "Ghi chú không được vượt quá 500 ký tự.";
+        }
+
+        if (!IsImport &&
+            string.IsNullOrWhiteSpace(Form.Notes))
+        {
+            return "Phiếu xuất phải ghi rõ lý do.";
+        }
+
+        if (Lines.Select(x => x.MedicationId)
+                .Distinct()
+                .Count() != Lines.Count)
+        {
+            return "Không được chọn trùng thuốc trong cùng phiếu.";
+        }
+
+        foreach (var line in Lines)
+        {
+            var med = Medications.FirstOrDefault(
+                x => x.Id == line.MedicationId);
+
+            if (med is null || !med.IsActive)
+            {
+                return "Vui lòng chọn thuốc đang hoạt động.";
+            }
+
+            if (IsImport)
+            {
+                if (line.Quantity <= 0)
+                {
+                    return $"Số lượng nhập của {med.Name} không hợp lệ.";
+                }
+
+                if (string.IsNullOrWhiteSpace(line.BatchNumber) ||
+                    line.BatchNumber.Trim().Length > 100)
+                {
+                    return $"Mã lô của {med.Name} không hợp lệ.";
+                }
+
+                if (!line.ExpiryDate.HasValue)
+                {
+                    return $"Chưa nhập hạn sử dụng của {med.Name}.";
+                }
+
+                var expiry = DateOnly.FromDateTime(
+                    line.ExpiryDate.Value);
+
+                if (expiry < Today)
+                {
+                    return $"Lô thuốc {med.Name} đã hết hạn.";
+                }
+
+                if (line.UnitCost is < 0m or > 1000000000m)
+                {
+                    return $"Đơn giá nhập của {med.Name} không hợp lệ.";
+                }
+            }
+            else
+            {
+                if (!line.BatchesLoaded)
+                {
+                    return $"Chưa tải được danh sách lô của {med.Name}.";
+                }
+
+                if (line.Batches.Any(b =>
+                    b.SelectedQuantity < 0 ||
+                    b.SelectedQuantity > b.Stock))
+                {
+                    return $"Số lượng xuất từ lô {med.Name} không hợp lệ.";
+                }
+
+                var quantity = SelectedQuantity(line);
+
+                if (quantity <= 0 ||
+                    quantity > int.MaxValue)
+                {
+                    return $"Vui lòng chọn số lượng xuất của {med.Name}.";
+                }
+
+                // Kiểm tra sơ bộ tồn vật lý chưa giữ chỗ.
+                // Backend kiểm tra lại tồn hợp lệ và từng lô.
+
+                if (quantity > med.AvailableStock)
+                {
+                    return $"Thuốc {med.Name} không đủ tồn chưa giữ chỗ.";
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // =====================================================
+    // POST DOCUMENT
+    // =====================================================
+
+    private async Task PostDocumentAsync()
+    {
+        if (Busy)
+            return;
+
+        Error = null;
+        Success = null;
+
+        var validationError = ValidateDocument();
+
+        if (validationError is not null)
+        {
+            Error = validationError;
+            return;
+        }
+
+        Saving = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var payload = new
+            {
+                requestId = Form.RequestId,
+
+                type = IsImport
+                    ? "Import"
+                    : "Export",
+
+                notes = Form.Notes?.Trim(),
+
+                lines = Lines.Select(line => new
+                {
+                    medicationId =
+                        line.MedicationId,
+
+                    quantity = IsImport
+
+                        ? line.Quantity
+
+                        : checked((int)SelectedQuantity(line)),
+
+                    unitCost = IsImport
+                        ? line.UnitCost
+                        : null,
+
+                    batchNumber = IsImport
+                        ? line.BatchNumber.Trim()
+                        : null,
+
+                    expiryDate = IsImport &&
+                                 line.ExpiryDate.HasValue
+
+                        ? (DateOnly?)DateOnly.FromDateTime(
+                            line.ExpiryDate.Value)
+
+                        : null,
+
+                    batches = line.Batches
+
+                        .Where(b =>
+                            !IsImport &&
+                            b.SelectedQuantity > 0)
+
+                        .Select(b => new
+                        {
+                            batchId = b.Id,
+
+                            quantity = b.SelectedQuantity
+                        })
+
+                        .ToList()
+                }).ToList()
+            };
+
+            var saved =
+                await Api.PostAsync<StockDocumentRow>(
+                    "api/medication-stock/documents",
+                    payload,
+                    token);
+
+            if (saved is null ||
+                saved.Id <= 0)
+            {
+                throw new InvalidOperationException(
+                    "Chưa xác minh được chứng từ đã ghi sổ.");
+            }
+
+            var documentId = saved.Id;
+
+            // Chỉ tạo RequestId mới sau khi xác nhận
+            // yêu cầu hiện tại đã ghi sổ thành công.
+
+            Form = new StockForm();
+
+            Lines = [new StockLineForm()];
+
+            await LoadAsync();
+
+            Success =
+                $"Ghi sổ phiếu #{documentId} thành công.";
+
+            if (!Loaded)
+            {
+                Error =
+                    "Phiếu đã ghi sổ nhưng chưa làm mới được dữ liệu kho.";
+            }
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}. " +
+                "Nếu chưa rõ phiếu đã được ghi sổ hay chưa, " +
+                "hãy kiểm tra lịch sử trước khi làm lại phiếu.";
+        }
+        catch (Exception ex)
+        {
+            Error =
+                ex.Message +
+                ". Vui lòng kiểm tra lịch sử chứng từ " +
+                "trước khi tạo yêu cầu mới.";
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // =====================================================
+    // DISPLAY HELPERS
+    // =====================================================
+
+    private static string ExpiryLabel(string status)
+    {
+        return status switch
+        {
+            "Valid" => "Còn hạn",
+
+            "ExpiringSoon" => "Sắp hết hạn",
+
+            "Expired" => "Đã hết hạn",
+
+            "Unverified" => "Chưa xác minh",
+
+            _ => "Chưa xác định"
+        };
+    }
+
+    private static string ExpiryClass(string status)
+    {
+        return status switch
+        {
+            "Valid" => "admin-tag success",
+
+            "ExpiringSoon" => "admin-tag warning",
+
+            "Expired" => "admin-tag danger",
+
+            _ => "admin-tag stock-tag-neutral"
+        };
+    }
+
+    private static string ExpiryMessageClass(int days)
+    {
+        return days < 0
+            ? "stock-expiry-message danger"
+            : days <= 30
+                ? "stock-expiry-message warning"
+                : "stock-expiry-message valid";
+    }
+
+    private static string ExpiryText(DateOnly? value)
+    {
+        return value?.ToString("dd/MM/yyyy") ?? "—";
+    }
+
+    private static string HistoryTypeLabel(string type)
+    {
+        return type switch
+        {
+            "Import" => "Nhập kho",
+
+            "Export" => "Xuất kho",
+
+            "" => "Tất cả",
+
+            _ => type
+        };
+    }
+
+    private static DateTime ToVietnamTime(DateTime value)
+    {
+        var utc = value.Kind == DateTimeKind.Local
+
+            ? value.ToUniversalTime()
+
+            : DateTime.SpecifyKind(
+                value,
+                DateTimeKind.Utc);
+
+        return utc.AddHours(7);
+    }
+
+    private static DateTime HistoryDate(DateTime value)
+    {
+        return ToVietnamTime(value).Date;
+    }
+
+    private static string LocalDate(DateTime value)
+    {
+        return value == default
+
+            ? "—"
+
+            : ToVietnamTime(value).ToString(
+                "dd/MM/yyyy HH:mm",
+                CultureInfo.InvariantCulture);
+    }
+
+    private static string Money(decimal value)
+    {
+        return value.ToString(
+            "N0",
+            CultureInfo.GetCultureInfo("vi-VN")) + " đ";
+    }
+
+    // =====================================================
+    // LOCAL FORM MODELS
+    // =====================================================
+
+    private sealed class StockForm
+    {
+        public Guid RequestId { get; set; } =
+            Guid.NewGuid();
+
+        public int Type { get; set; } = 1;
+
+        public string? Notes { get; set; }
+    }
+
+    private sealed class StockLineForm
+    {
+        public int MedicationId { get; set; }
+
+        public int Quantity { get; set; } = 1;
+
+        public decimal? UnitCost { get; set; }
+
+        public string BatchNumber { get; set; } = "";
+
+        public DateTime? ExpiryDate { get; set; }
+
+        public bool BatchesLoaded { get; set; }
+
+        public string? BatchLoadError { get; set; }
+
+        public List<MedicationBatchRow> Batches
+        { get; set; } = [];
+    }
+
+    // =====================================================
+    // MEDICATION MODEL
+    // =====================================================
+
+    private sealed class MedicationRow
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public string Unit { get; set; } = "";
+
+        public decimal Price { get; set; }
+
+        public bool IsActive { get; set; }
+
+        public int Stock { get; set; }
+
+        public int ReservedStock { get; set; }
+
+        public int AvailableStock { get; set; }
+    }
+
+    // =====================================================
+    // MEDICATION BATCH MODEL
+    // =====================================================
+
+    private sealed class MedicationBatchRow
+    {
+        public int Id { get; set; }
+
+        public int MedicationId { get; set; }
+
+        public string? BatchNumber { get; set; }
+
+        public DateOnly? ExpiryDate { get; set; }
+
+        public int Stock { get; set; }
+
+        public DateTime ReceivedAt { get; set; }
+
+        public int? DaysUntilExpiry { get; set; }
+
+        public string ExpiryStatus { get; set; } = "";
+
+        public bool IsUsable { get; set; }
+
+        // Chỉ dùng cho UI khi chọn lô xuất.
+
+        public int SelectedQuantity { get; set; }
+    }
+
+    private sealed class VerifiedBatchForm
+    {
+        public Guid Key { get; } = Guid.NewGuid();
+
+        public string BatchNumber { get; set; } = "";
+
+        public DateOnly? ExpiryDate { get; set; }
+
+        public int Quantity { get; set; }
+    }
+
+    private sealed class MedicationStocktakeRow
+    {
+        public int Id { get; set; }
+
+        public Guid RequestId { get; set; }
+
+        public int MedicationId { get; set; }
+
+        public int SourceBatchId { get; set; }
+
+        public string? SourceBatchNumber { get; set; }
+
+        public int? SourceBatchStockAtCount { get; set; }
+
+        public bool IsAggregateStocktake { get; set; }
+
+        public int SystemStock { get; set; }
+
+        public int PhysicalStock { get; set; }
+
+        public int Difference { get; set; }
+
+        public string Status { get; set; } = "";
+
+        public DateTime CountedAtUtc { get; set; }
+
+        public string? Notes { get; set; }
+
+        public List<MedicationStocktakeAllocationRow> Allocations
+        { get; set; } = [];
+    }
+
+    private sealed class MedicationStocktakeAllocationRow
+    {
+        public int TargetBatchId { get; set; }
+
+        public string TargetBatchNumber { get; set; } = "";
+
+        public DateOnly TargetExpiryDate { get; set; }
+
+        public int Quantity { get; set; }
+    }
+
+    // =====================================================
+    // STOCK ALERT MODEL
+    // =====================================================
+
+    private sealed class StockAlertRow
+    {
+        public int MedicationId { get; set; }
+
+        public string MedicationName { get; set; } = "";
+
+        public string Unit { get; set; } = "";
+
+        public int Stock { get; set; }
+
+        public int ReservedStock { get; set; }
+
+        public int AvailableStock { get; set; }
+
+        public int LowStockThreshold { get; set; }
+
+        public long UsableStock { get; set; }
+
+        public long UsableAvailableStock { get; set; }
+
+        public long ReservationShortage { get; set; }
+
+        public int ExpiringSoonBatchCount { get; set; }
+
+        public int ExpiredBatchCount { get; set; }
+
+        public int UnverifiedBatchCount { get; set; }
+
+        public long ExpiringSoonStock { get; set; }
+
+        public long ExpiredStock { get; set; }
+
+        public long UnverifiedStock { get; set; }
+
+        public int ExpiryWarningDays { get; set; } = 30;
+
+        public bool HasStockMismatch { get; set; }
+
+        public string AlertLevel { get; set; } = "";
+    }
+
+    // =====================================================
+    // DOCUMENT MODEL
+    // =====================================================
+
+    private sealed class StockDocumentRow
+    {
+        public int Id { get; set; }
+
+        public Guid RequestId { get; set; }
+
+        public string Type { get; set; } = "";
+
+        public string Source { get; set; } = "";
+
+        public int CreatedByUserId { get; set; }
+
+        public string? CreatedByUsername { get; set; }
+
+        public int? PrescriptionId { get; set; }
+
+        public DateTime PostedAt { get; set; }
+
+        public string? Notes { get; set; }
+
+        public List<StockDocumentLineRow> Lines
+        { get; set; } = [];
+    }
+
+    // =====================================================
+    // DOCUMENT LINE MODEL
+    // =====================================================
+
+    private sealed class StockDocumentLineRow
+    {
+        public int MedicationId { get; set; }
+
+        public string MedicationName { get; set; } = "";
+
+        public string Unit { get; set; } = "";
+
+        public int Quantity { get; set; }
+
+        public decimal? UnitCost { get; set; }
+
+        public List<StockDocumentBatchRow> Batches
+        { get; set; } = [];
+    }
+
+    // =====================================================
+    // DOCUMENT BATCH MODEL
+    // =====================================================
+
+    private sealed class StockDocumentBatchRow
+    {
+        public int BatchId { get; set; }
+
+        public string? BatchNumber { get; set; }
+
+        public DateOnly? ExpiryDate { get; set; }
+
+        public int Quantity { get; set; }
+    }
+}

@@ -1,0 +1,66 @@
+@inject NavigationManager Navigation
+
+
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView
+            RouteData="routeData"
+            DefaultLayout="typeof(MainLayout)">
+
+            <NotAuthorized Context="auth">
+                @if (auth.User.Identity?.IsAuthenticated == true)
+                {
+                    <LayoutView Layout="typeof(MainLayout)">
+                        <section class="empty-state">
+                            <h2>Không có quyền truy cập</h2>
+
+                            <p>
+                                Role của tài khoản không được phép truy cập trang này.
+                            </p>
+
+                            <a class="button-primary"
+                               href="/">
+                                Về Dashboard của bạn
+                            </a>
+                        </section>
+                    </LayoutView>
+                }
+                else
+                {
+                    <LayoutView Layout="typeof(AuthLayout)">
+                        <section class="empty-state">
+                            <h2>Bạn chưa đăng nhập</h2>
+
+                            <p>
+                                Vui lòng đăng nhập để sử dụng hệ thống.
+                            </p>
+
+                            <a class="button-primary"
+                               href="/signin">
+                                Đăng nhập
+                            </a>
+                        </section>
+                    </LayoutView>
+                }
+            </NotAuthorized>
+
+            <Authorizing>
+                <p>Đang kiểm tra quyền truy cập...</p>
+            </Authorizing>
+
+        </AuthorizeRouteView>
+
+        <FocusOnNavigate
+            RouteData="routeData"
+            Selector="h1" />
+    </Found>
+
+    <NotFound>
+        <LayoutView Layout="typeof(MainLayout)">
+            <section class="empty-state">
+                <h2>Không tìm thấy trang</h2>
+                <a href="/">Về Dashboard</a>
+            </section>
+        </LayoutView>
+    </NotFound>
+</Router>

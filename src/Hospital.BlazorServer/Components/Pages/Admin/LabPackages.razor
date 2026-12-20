@@ -1,0 +1,781 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/admin/lab-packages"
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.Text.Json
+@using System.Globalization
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Quản lý gói xét nghiệm – An Nhiên</PageTitle>
+
+<SectionHeader
+    Title="Quản lý gói xét nghiệm"
+    Subtitle="Tạo gói từ các xét nghiệm thuộc nhóm Laboratory" />
+
+<div class="admin-toolbar">
+    <div class="doctor-actions">
+        <button type="button"
+                class="button-outline"
+                disabled="@(Loading || Saving)"
+                @onclick="LoadAsync">
+            Làm mới
+        </button>
+<button type="button"
+        class="button-primary"
+        disabled="@Saving"
+        @onclick="OpenPackageForm">
+    + Tạo gói xét nghiệm
+</button>
+    </div>
+</div>
+
+<div class="metric-grid">
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-green">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Gói đang hoạt động
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10"/></svg>
+        </span>
+    </span>
+
+<b>@Packages.Count</b>
+
+<small class="clinic-stat-description">Gói xét nghiệm đang sử dụng</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-purple">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Danh mục xét nghiệm
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10"/></svg>
+        </span>
+    </span>
+
+<b>@LabServices.Count</b>
+
+<small class="clinic-stat-description">Dịch vụ xét nghiệm hiện có</small>
+</div>
+</div>
+
+@* ==================== CREATE PACKAGE ==================== *@
+
+@if (ShowPackageForm)
+{
+<ClinicDetailModal
+    Title="Tạo gói xét nghiệm"
+    OnClose="() => ShowPackageForm = false"
+    CanClose="@(!Saving)"
+    ErrorMessage="@Error"
+    SuccessMessage="@Success"
+    ShowCloseButton="true">
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>Tạo gói xét nghiệm</h2>
+            <p>
+                Chỉ chọn các dịch vụ thuộc nhóm Laboratory.
+                Dịch vụ khám chuyên khoa và chẩn đoán hình ảnh
+                không được đưa vào gói này.
+            </p>
+        </div>
+    </div>
+
+    <div class="admin-form-grid">
+        <label>
+            Tên gói *
+
+            <input class="admin-input"
+                   maxlength="150"
+                   @bind="PackageName"
+                   disabled="@Saving" />
+        </label>
+
+        <label class="admin-form-full">
+            Mô tả
+
+            <textarea class="admin-input"
+                      rows="3"
+                      maxlength="500"
+                      @bind="PackageDescription"
+                      disabled="@Saving"></textarea>
+        </label>
+    </div>
+
+    <div class="panel-head" style="margin-top:20px">
+        <div>
+            <h3>Danh sách xét nghiệm trong gói</h3>
+            <p>Chọn ít nhất một xét nghiệm.</p>
+        </div>
+    </div>
+
+    @if (Loading)
+    {
+        <div class="skeleton-line">
+            Đang tải danh mục xét nghiệm...
+        </div>
+    }
+    else if (LabServices.Count == 0)
+    {
+        <div class="empty-table">
+            Chưa có dịch vụ thuộc nhóm Laboratory
+            đang hoạt động.
+            Vui lòng tạo dịch vụ tại mục
+            Quản lý dịch vụ phòng khám.
+        </div>
+    }
+    else
+    {
+        @foreach (var item in LabServices)
+        {
+            <label class="lab-package-option" @key="item.Id">
+                <input type="checkbox"
+                       checked="@SelectedServiceIds.Contains(item.Id)"
+                       disabled="@Saving"
+                       @onchange="e => ToggleService(
+                           item.Id,
+                           e.Value is bool selected && selected)" />
+
+                <span>
+                    <strong>@item.Name</strong>
+
+                    <span class="small-muted">
+                        @Money(item.Price)
+                    </span>
+                </span>
+            </label>
+        }
+
+        <p class="small-muted" style="margin-top:14px">
+            Đã chọn @SelectedServiceIds.Count xét nghiệm.
+            Tổng giá tham khảo: @Money(SelectedTotal).
+        </p>
+
+        <div class="doctor-actions"
+             style="margin-top:20px">
+            <button type="button"
+                    class="button-primary"
+                    disabled="@(Saving || Success is not null || SelectedServiceIds.Count == 0)"
+                    @onclick="CreatePackageAsync">
+
+                @(Saving
+                    ? "Đang lưu..."
+                    : "Tạo gói xét nghiệm")
+            </button>
+        </div>
+    }
+</section>
+</ClinicDetailModal>
+}
+
+@* ==================== ACTIVE PACKAGES ==================== *@
+
+<section class="panel" style="margin-top:20px">
+    @if (!ShowPackageForm && PackageToDisable is null && !string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+    <div class="panel-head">
+        <div>
+            <h2>Các gói đang sử dụng</h2>
+            <p>@FilteredPackages.Count / @Packages.Count gói xét nghiệm phù hợp</p>
+        </div>
+    </div>
+
+    <section class="clinic-ui-filter">
+
+    <div class="clinic-ui-filter-header">
+        <div>
+            <strong>Bộ lọc gói xét nghiệm</strong>
+            <small>
+                Tìm kiếm trong danh sách gói đang sử dụng
+            </small>
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                @onclick="ResetPackageFilters">
+            Đặt lại bộ lọc
+        </button>
+    </div>
+
+    <div class="clinic-ui-filter-grid">
+
+        <label>
+            Tìm kiếm
+
+            <input class="admin-input"
+                   placeholder="Tên, mã gói hoặc xét nghiệm..."
+                   @bind="PackageSearch"
+                   @bind:event="oninput" />
+        </label>
+
+        <label>
+            Sắp xếp
+
+            <select class="admin-input"
+                    @bind="PackageSort">
+
+                <option value="default">
+                    Thứ tự mặc định
+                </option>
+
+                <option value="name">
+                    Tên A-Z
+                </option>
+
+                <option value="newest">
+                    ID giảm dần
+                </option>
+
+                <option value="priceAsc">
+                    Giá tăng dần
+                </option>
+
+                <option value="priceDesc">
+                    Giá giảm dần
+                </option>
+
+            </select>
+        </label>
+
+    </div>
+
+</section>
+
+@if (FilteredPackages.Count == 0)
+    {
+        <div class="empty-table">
+            Không tìm thấy gói xét nghiệm phù hợp,
+            hoặc gói cũ chứa dịch vụ không hợp lệ.
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mã gói</th>
+                        <th>Tên gói</th>
+                        <th>Các xét nghiệm</th>
+                        <th>Giá tham khảo</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var package in FilteredPackages)
+                    {
+                        <tr @key="package.Id">
+                            <td>#@package.Id</td>
+
+                            <td>
+                                <strong>@package.Name</strong>
+
+                                <div class="small-muted">
+                                    @package.Description
+                                </div>
+                            </td>
+
+                            <td>
+                                @foreach (var item in package.Items)
+                                {
+                                    <div style="margin:4px 0">
+                                        @item.ServiceName
+                                    </div>
+                                }
+                            </td>
+
+                            <td>
+                                @Money(package.ReferenceTotal)
+                            </td>
+
+                            <td>
+<button type="button"
+        class="button-outline"
+        disabled="@(Saving || Success is not null)"
+        @onclick="() => PackageDetail = package">
+    Chi tiết
+</button>
+                                <button type="button"
+                                        class="button-outline"
+                                        disabled="@Saving"
+@onclick="() => { Error = null; PackageToDisable = package; }">
+                                    Ngừng sử dụng
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+@if (PackageDetail is not null)
+{
+    <ClinicDetailModal
+        Title="Chi tiết gói xét nghiệm"
+        OnClose="() => PackageDetail = null"
+        ShowCloseButton="true">
+
+        <section class="panel">
+
+            <h2>@PackageDetail.Name (#@PackageDetail.Id)</h2>
+
+            <p>@PackageDetail.Description</p>
+
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Xét nghiệm</th>
+                            <th>Giá tham khảo</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in PackageDetail.Items)
+                        {
+                            <tr>
+                                <td>@item.ServiceName</td>
+                                <td>@Money(item.ReferencePrice)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <p>
+                <strong>
+                    Tổng giá: @Money(PackageDetail.ReferenceTotal)
+                </strong>
+            </p>
+
+        </section>
+    </ClinicDetailModal>
+}
+
+@if (PackageToDisable is not null)
+{
+    <ClinicDetailModal
+        Title="Xác nhận ngừng sử dụng"
+        OnClose="() => PackageToDisable = null"
+        CanClose="@(!Saving)"
+        ErrorMessage="@Error"
+        SuccessMessage="@Success"
+        ShowCloseButton="true">
+
+        <section class="panel">
+
+            <p>
+                Ngừng sử dụng gói xét nghiệm
+                <strong>@PackageToDisable.Name</strong>?
+            </p>
+
+            <div class="doctor-actions">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@Saving"
+                        @onclick="() => PackageToDisable = null">
+                    Hủy
+                </button>
+
+                <button type="button"
+                        class="button-primary"
+                        disabled="@(Saving || Success is not null)"
+                        @onclick="() => DisablePackageAsync(PackageToDisable.Id)">
+                    Xác nhận
+                </button>
+
+            </div>
+        </section>
+    </ClinicDetailModal>
+}
+
+<style>
+    .lab-package-option {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 14px;
+        margin: 8px 0;
+        border: 1px solid #dce8f6;
+        border-radius: 12px;
+        cursor: pointer;
+    }
+
+    .lab-package-option input {
+        margin-top: 4px;
+    }
+
+    .lab-package-option > span {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+</style>
+
+@code {
+private bool ShowPackageForm;
+
+private LabPackageRow? PackageDetail;
+
+private LabPackageRow? PackageToDisable;
+
+private void OpenPackageForm()
+{
+    Error = null;
+    ShowPackageForm = true;
+}
+
+    private string PackageSearch = "";
+
+    private string PackageSort = "default";
+
+    private List<LabPackageRow> FilteredPackages
+    {
+        get
+        {
+            IEnumerable<LabPackageRow> query = Packages;
+
+            var keyword = PackageSearch.Trim();
+
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                query = query.Where(x =>
+                    x.Id.ToString().Contains(keyword) ||
+
+                    x.Name.Contains(
+                        keyword,
+                        StringComparison.OrdinalIgnoreCase) ||
+
+                    (x.Description ?? "").Contains(
+                        keyword,
+                        StringComparison.OrdinalIgnoreCase) ||
+
+                    x.Items.Any(item =>
+                        item.ServiceName.Contains(
+                            keyword,
+                            StringComparison.OrdinalIgnoreCase)));
+            }
+
+            query = PackageSort switch
+            {
+                "name" => query.OrderBy(x => x.Name),
+
+                "newest" =>
+                    query.OrderByDescending(x => x.Id),
+
+                "priceAsc" =>
+                    query.OrderBy(x => x.ReferenceTotal),
+
+                "priceDesc" =>
+                    query.OrderByDescending(x => x.ReferenceTotal),
+
+                _ => query
+            };
+
+            return query.ToList();
+        }
+    }
+
+    private void ResetPackageFilters()
+    {
+        PackageSearch = "";
+        PackageSort = "default";
+    }
+
+    // =====================================================
+    // DATA
+    // =====================================================
+
+    private List<LabPackageRow> Packages = [];
+    private List<LabServiceRow> LabServices = [];
+
+    private HashSet<int> SelectedServiceIds = [];
+
+    private string PackageName = "";
+    private string PackageDescription = "";
+
+    private string? Error;
+    private string? Success;
+
+    private bool Loading;
+    private bool Saving;
+
+    private decimal SelectedTotal =>
+        LabServices
+            .Where(s => SelectedServiceIds.Contains(s.Id))
+            .Sum(s => s.Price);
+
+    // =====================================================
+    // INITIALIZATION
+    // =====================================================
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    // =====================================================
+    // AUTH
+    // =====================================================
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User
+            .FindFirst("access_token")?.Value
+            ?? throw new ApiException(
+                "Phiên đăng nhập hết hạn.",
+                401);
+    }
+
+    // =====================================================
+    // LOAD DATA
+    // =====================================================
+
+    private async Task LoadAsync()
+    {
+        if (Loading)
+            return;
+
+        Loading = true;
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            Packages =
+                await Api.GetAsync<List<LabPackageRow>>(
+                    "api/lab-packages",
+                    token) ?? [];
+
+            var services =
+                await Api.GetAsync<List<LabServiceRow>>(
+                    "api/Services",
+                    token) ?? [];
+
+            // Chỉ LABORATORY mới được thêm vào gói.
+            LabServices = services
+                .Where(s =>
+                    s.Id > 0 &&
+                    s.IsActive &&
+                    s.RequiresLabResult &&
+                    s.Category.Equals(
+                        "Laboratory",
+                        StringComparison.OrdinalIgnoreCase))
+                .OrderBy(s => s.Name)
+                .ToList();
+
+            // Không giữ những checkbox đã không còn hợp lệ.
+            var allowedIds = LabServices
+                .Select(s => s.Id)
+                .ToHashSet();
+
+            SelectedServiceIds.RemoveWhere(id =>
+                !allowedIds.Contains(id));
+        }
+        catch (ApiException ex)
+        {
+            Error = $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // =====================================================
+    // CHECKBOX
+    // =====================================================
+
+    private void ToggleService(int serviceId, bool selected)
+    {
+        if (selected)
+        {
+            SelectedServiceIds.Add(serviceId);
+        }
+        else
+        {
+            SelectedServiceIds.Remove(serviceId);
+        }
+    }
+
+    // =====================================================
+    // CREATE PACKAGE
+    // =====================================================
+
+    private async Task CreatePackageAsync()
+    {
+        if (Saving)
+            return;
+
+        Error = null;
+        Success = null;
+
+        if (string.IsNullOrWhiteSpace(PackageName) ||
+            PackageName.Trim().Length < 3 ||
+            SelectedServiceIds.Count == 0)
+        {
+            Error =
+                "Nhập tên gói và chọn ít nhất một xét nghiệm.";
+            return;
+        }
+
+        if (SelectedServiceIds.Count > 30)
+        {
+            Error = "Một gói không được vượt quá 30 xét nghiệm.";
+            return;
+        }
+
+        Saving = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await Api.PostAsync<JsonElement>(
+                "api/lab-packages",
+                new
+                {
+                    name = PackageName.Trim(),
+
+                    description =
+                        string.IsNullOrWhiteSpace(
+                            PackageDescription)
+                            ? null
+                            : PackageDescription.Trim(),
+
+                    serviceIds = SelectedServiceIds
+                        .OrderBy(id => id)
+                        .ToList()
+                },
+                token);
+
+            Success = "Tạo gói xét nghiệm thành công.";
+        }
+        catch (ApiException ex)
+        {
+            Error = $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+
+        if (Error is null)
+            await LoadAsync();
+    }
+
+    // =====================================================
+    // DISABLE PACKAGE
+    // =====================================================
+
+    private async Task DisablePackageAsync(int packageId)
+    {
+        if (Saving)
+            return;
+
+        Saving = true;
+        Error = null;
+        Success = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await Api.PatchAsync<JsonElement>(
+                $"api/lab-packages/{packageId}/disable",
+                new { },
+                token);
+
+            Success = "Đã ngừng sử dụng gói xét nghiệm.";
+        }
+        catch (ApiException ex)
+        {
+            Error = $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+
+        if (Error is null)
+            await LoadAsync();
+    }
+
+    // =====================================================
+    // MONEY
+    // =====================================================
+
+    private static string Money(decimal value)
+    {
+        return value.ToString(
+            "N0",
+            CultureInfo.GetCultureInfo("vi-VN"))
+            + " ₫";
+    }
+
+    // =====================================================
+    // MODELS
+    // =====================================================
+
+    private sealed class LabServiceRow
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public decimal Price { get; set; }
+
+        public string Category { get; set; } = "";
+
+        public bool RequiresLabResult { get; set; }
+
+        public bool IsActive { get; set; }
+    }
+
+    private sealed class LabPackageRow
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public string? Description { get; set; }
+
+        public decimal ReferenceTotal { get; set; }
+
+        public List<LabPackageItemRow> Items { get; set; } = [];
+    }
+
+    private sealed class LabPackageItemRow
+    {
+        public int ServiceId { get; set; }
+
+        public string ServiceName { get; set; } = "";
+
+        public decimal ReferencePrice { get; set; }
+    }
+}

@@ -1,0 +1,575 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+<style>
+
+    /* ==================== BASE ==================== */
+
+    .personal-profile {
+        width: 100%;
+        min-width: 0;
+        color: #173e65;
+    }
+
+    .personal-profile *,
+    .personal-profile *::before,
+    .personal-profile *::after {
+        box-sizing: border-box;
+    }
+
+    /* ==================== HEADING ==================== */
+
+    .personal-profile .pp-heading {
+        margin-bottom: 25px;
+    }
+
+    .personal-profile .pp-heading h1 {
+        margin: 0 0 8px;
+        color: #15344f;
+        font-size: 28px;
+        font-weight: 750;
+    }
+
+    .personal-profile .pp-heading p {
+        margin: 0;
+        color: #71869b;
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    /* ==================== SUMMARY CARDS ==================== */
+
+    .personal-profile .pp-summary-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-bottom: 22px;
+    }
+
+    .personal-profile .pp-summary-card {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        min-height: 92px;
+        min-width: 0;
+        padding: 19px;
+        border: 1px solid #d4e3f1;
+        border-radius: 12px;
+        background: #edf5fc;
+    }
+
+    .personal-profile .pp-summary-card.pp-mint {
+        background: #edf8f6;
+        border-color: #d2e8e1;
+    }
+
+    .personal-profile .pp-summary-card > div {
+        min-width: 0;
+    }
+
+    .personal-profile .pp-summary-card strong {
+        display: block;
+        margin-bottom: 7px;
+        color: #173e65;
+        font-size: 15px;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+    }
+
+    .personal-profile .pp-summary-card small {
+        display: block;
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .personal-profile .pp-summary-card svg {
+        flex-shrink: 0;
+        color: #1769aa;
+    }
+
+    .personal-profile .pp-summary-card.pp-mint svg {
+        color: #298b79;
+    }
+
+    .personal-profile .pp-summary-card a {
+        display: inline-block;
+        margin-top: 6px;
+        color: #1769aa;
+        font-size: 11px;
+        font-weight: 650;
+        text-decoration: none;
+    }
+
+    /* ==================== PANEL ==================== */
+
+    .personal-profile .pp-panel {
+        width: 100%;
+        min-width: 0;
+        margin-bottom: 20px;
+        border: 1px solid #dce3eb;
+        border-radius: 13px;
+        background: #ffffff;
+        box-shadow: 0 2px 5px rgba(23,62,101,.035);
+        overflow: visible;
+    }
+
+    .personal-profile .pp-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 15px;
+        padding: 20px 24px;
+        border-bottom: 1px solid #e5ebf1;
+    }
+
+    .personal-profile .pp-panel-title {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+    }
+
+    .personal-profile .pp-panel-title h2 {
+        margin: 0;
+        color: #17344f;
+        font-size: 17px;
+        font-weight: 720;
+    }
+
+    .personal-profile .pp-panel-title p {
+        margin: 5px 0 0;
+        color: #8094aa;
+        font-size: 12px;
+    }
+
+    .personal-profile .pp-icon {
+        display: grid;
+        place-items: center;
+        width: 35px;
+        height: 35px;
+        flex-shrink: 0;
+        border-radius: 8px;
+        background: #edf4fb;
+        color: #1769aa;
+    }
+
+    .personal-profile .pp-title-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .personal-profile .pp-readonly {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 9px;
+        border-radius: 20px;
+        background: #eef1f5;
+        color: #64778a;
+        font-size: 11px;
+        font-weight: 550;
+    }
+
+    .personal-profile .pp-body {
+        padding: 24px;
+    }
+
+    /* ==================== GRIDS ==================== */
+
+    .personal-profile .pp-info-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px 24px;
+    }
+
+    .personal-profile .pp-form-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+    }
+
+    .personal-profile .pp-info-item {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        min-width: 0;
+        gap: 9px;
+    }
+
+    .personal-profile .pp-info-item > span {
+        color: #8094aa;
+        font-size: 12px;
+    }
+
+    .personal-profile .pp-info-item > strong {
+        color: #173e65;
+        font-size: 15px;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+    }
+
+    .personal-profile .pp-full {
+        grid-column: 1 / -1;
+        min-width: 0;
+        width: 100%;
+    }
+
+    /* ==================== STATUS ==================== */
+
+    .personal-profile .pp-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: 30px;
+        background: #e5f4eb;
+        color: #25805f;
+        font-size: 11px;
+        font-weight: 650;
+    }
+
+    .personal-profile .pp-status::before {
+        content: "";
+        display: block;
+        width: 7px;
+        height: 7px;
+        background: currentColor;
+        border-radius: 50%;
+    }
+
+    .personal-profile .pp-status.inactive {
+        background: #f1f3f6;
+        color: #7d8b99;
+    }
+
+    /* ==================== FORM ==================== */
+
+    .personal-profile .pp-field {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+        width: 100%;
+    }
+
+    .personal-profile .pp-field label {
+        color: #365d7d;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .personal-profile .pp-field .admin-input {
+
+        display: block;
+
+        width: 100% !important;
+        max-width: none !important;
+        min-width: 0 !important;
+
+        min-height: 44px;
+
+        margin: 0 !important;
+        padding: 11px 13px;
+
+        border: 1px solid #d5dfe8;
+        border-radius: 8px;
+
+        color: #173e65;
+        background: #ffffff;
+
+        font-size: 13px;
+        outline: none;
+    }
+
+    .personal-profile .pp-field .admin-input:focus {
+        border-color: #438bc1;
+        box-shadow: 0 0 0 3px rgba(23,105,170,.09);
+    }
+
+    .personal-profile .pp-field .admin-input[readonly] {
+        background: #f4f6f8 !important;
+        color: #71869b !important;
+        cursor: default;
+    }
+
+    .personal-profile .pp-field textarea.admin-input {
+        min-height: 90px;
+        resize: vertical;
+        line-height: 1.7;
+    }
+
+    .personal-profile .pp-note {
+        margin: 12px 0 0;
+        color: #8094aa;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .personal-profile .pp-field small {
+        color: #8094aa;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    /* ==================== ACTIONS ==================== */
+
+    .personal-profile .pp-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 22px;
+        padding-top: 19px;
+        border-top: 1px solid #e5ebf1;
+    }
+
+    .personal-profile button.pp-primary,
+    .personal-profile button.pp-secondary,
+    .personal-profile button.pp-cancel {
+
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+
+        gap: 8px;
+
+        min-height: 40px;
+
+        padding: 10px 16px !important;
+
+        border: 1px solid;
+        border-radius: 8px;
+
+        font-size: 12px;
+        font-weight: 650;
+
+        box-shadow: none !important;
+        cursor: pointer;
+    }
+
+    .personal-profile button.pp-primary {
+        background: #1769aa !important;
+        border-color: #1769aa !important;
+        color: #ffffff !important;
+    }
+
+    .personal-profile button.pp-primary:hover:not(:disabled) {
+        background: #12578f !important;
+        border-color: #12578f !important;
+    }
+
+    .personal-profile button.pp-secondary {
+        background: #ffffff !important;
+        border-color: #d3dce6 !important;
+        color: #365d7d !important;
+    }
+
+    .personal-profile button.pp-secondary:hover:not(:disabled) {
+        background: #edf5fc !important;
+        color: #1769aa !important;
+    }
+
+    .personal-profile button.pp-cancel {
+        background: #eef1f5 !important;
+        border-color: #e0e5eb !important;
+        color: #607183 !important;
+    }
+
+    .personal-profile button.pp-cancel:hover:not(:disabled) {
+        background: #dfe5eb !important;
+    }
+
+    .personal-profile button.pp-primary:disabled,
+    .personal-profile button.pp-secondary:disabled,
+    .personal-profile button.pp-cancel:disabled {
+        background: #edf0f4 !important;
+        border-color: #e2e7ed !important;
+        color: #99a7b5 !important;
+        cursor: not-allowed;
+    }
+
+    /* ==================== PASSWORD MODAL ==================== */
+
+    dialog.clinic-detail-modal:has(.pp-password-dialog) {
+
+        position: fixed !important;
+        inset: 0 !important;
+
+        width: min(520px, calc(100vw - 32px)) !important;
+        min-width: 0 !important;
+        max-width: 520px !important;
+        max-height: 90dvh !important;
+
+        margin: auto !important;
+        padding: 0 !important;
+
+        border: 1px solid #d1deea !important;
+        border-radius: 16px !important;
+
+        background: #ffffff !important;
+
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+
+        box-shadow: 0 24px 70px rgba(15,40,65,.24);
+    }
+
+    dialog.clinic-detail-modal:has(.pp-password-dialog)
+    > .clinic-modal-toolbar {
+
+        position: sticky;
+        top: 0;
+        z-index: 5;
+
+        padding: 18px 24px !important;
+
+        border-bottom: 1px solid #e3eaf1;
+
+        background: #ffffff;
+    }
+
+    dialog.clinic-detail-modal:has(.pp-password-dialog)
+    > .clinic-modal-error {
+
+        margin: 16px 24px 0 !important;
+        border-radius: 8px;
+        overflow-wrap: anywhere;
+    }
+
+    .personal-profile .pp-password-dialog {
+        width: 100%;
+        min-width: 0;
+        padding: 24px;
+    }
+
+    .personal-profile .pp-password-intro {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px;
+        margin-bottom: 22px;
+        border: 1px solid #dce9f5;
+        border-radius: 10px;
+        background: #f2f7fc;
+    }
+
+    .personal-profile .pp-password-intro strong {
+        color: #173e65;
+        font-size: 14px;
+    }
+
+    .personal-profile .pp-password-intro p {
+        margin: 5px 0 0;
+        color: #71869b;
+        font-size: 12px;
+    }
+
+    .personal-profile .pp-password-fields {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+    }
+
+    .personal-profile .pp-password-wrapper {
+        position: relative;
+        width: 100%;
+    }
+
+    .personal-profile
+    .pp-password-wrapper input.admin-input {
+        height: 46px;
+        padding-right: 48px !important;
+        background: #f8fafc;
+    }
+
+    .personal-profile
+    .pp-password-wrapper button.pp-eye {
+
+        position: absolute !important;
+        top: 50%;
+        right: 8px;
+
+        transform: translateY(-50%);
+
+        display: grid;
+        place-items: center;
+
+        width: 32px !important;
+        height: 32px !important;
+        min-width: 32px !important;
+        min-height: 32px !important;
+
+        padding: 0 !important;
+        margin: 0 !important;
+
+        border: none !important;
+        border-radius: 7px;
+
+        background: transparent !important;
+        color: #8193a6 !important;
+
+        box-shadow: none !important;
+        cursor: pointer;
+    }
+
+    .personal-profile
+    .pp-password-wrapper button.pp-eye:hover:not(:disabled) {
+        background: #e9f1f9 !important;
+        color: #1769aa !important;
+    }
+
+    .personal-profile .pp-forgot {
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .personal-profile .pp-forgot a {
+        color: #1769aa !important;
+        font-size: 12px;
+        font-weight: 650;
+        text-decoration: none;
+    }
+
+    .personal-profile .pp-forgot a:hover {
+        text-decoration: underline;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @@media (max-width: 1050px) {
+
+        .personal-profile .pp-info-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .personal-profile .pp-form-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 650px) {
+
+        .personal-profile .pp-summary-grid,
+        .personal-profile .pp-info-grid,
+        .personal-profile .pp-form-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .personal-profile .pp-body,
+        .personal-profile .pp-panel-head,
+        .personal-profile .pp-password-dialog {
+            padding: 18px;
+        }
+
+        .personal-profile .pp-heading h1 {
+            font-size: 23px;
+        }
+
+        .personal-profile .pp-actions button {
+            flex: 1;
+        }
+    }
+
+</style>

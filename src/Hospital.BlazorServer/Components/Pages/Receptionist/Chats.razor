@@ -1,0 +1,727 @@
+@page "/receptionist/chat"
+
+@attribute [Authorize(Roles = "Receptionist")]
+
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Hỗ trợ trực tuyến – An Nhiên</PageTitle>
+
+<ChatRefresh OnRefresh="RefreshAsync" />
+
+<SectionHeader
+    Title="Hỗ trợ & Tư vấn trực tuyến"
+    Subtitle="Chat trực tuyến với bệnh nhân, hỗ trợ thông tin và đặt lịch khám" />
+
+@if (BookingPatient is { } booking)
+{
+    <AppointmentBookingDialog
+        @key="booking.PatientId"
+        IsReceptionist="true"
+        LockedPatientId="@booking.PatientId"
+        Patients="@BookingPatients"
+        Doctors="@BookingDoctors"
+        OnClose="CloseBooking"
+        OnSaved="BookingSavedAsync" />
+}
+
+<div class="cc-inbox">
+
+    @* ==================== LEFT SIDEBAR ==================== *@
+
+    <aside class="cc-inbox-sidebar">
+
+        <div class="cc-inbox-toolbar">
+
+            <form class="cc-search"
+                  @onsubmit="SearchAsync"
+                  @onsubmit:preventDefault="true">
+
+                <input class="cc-input"
+                       maxlength="100"
+                       placeholder="Tìm kiếm bệnh nhân..."
+                       aria-label="Tìm kiếm bệnh nhân"
+                       @bind="Search"
+                       @bind:event="oninput" />
+
+                <button type="submit"
+                        class="button-outline">
+
+                    <svg width="18" height="18"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.7">
+
+                        <circle cx="10" cy="10" r="6" />
+
+                        <path d="m15 15 5 5" />
+
+                    </svg>
+
+                </button>
+
+            </form>
+
+            <div class="cc-inbox-tabs">
+
+                @foreach (var tab in Tabs)
+                {
+                    <button type="button"
+                            class="@(Filter == tab.Key ? "active" : "")"
+                            @onclick="() => ChangeFilterAsync(tab.Key)">
+
+                        @tab.Label
+
+                        @if (tab.Key == "unanswered" &&
+                             Inbox.UnansweredConversationCount > 0)
+                        {
+                            <span>
+                                (@Inbox.UnansweredConversationCount)
+                            </span>
+                        }
+
+                        @if (tab.Key == "unread" &&
+                             Inbox.UnreadConversationCount > 0)
+                        {
+                            <span>
+                                (@Inbox.UnreadConversationCount)
+                            </span>
+                        }
+
+                    </button>
+                }
+
+            </div>
+
+        </div>
+
+        <div class="cc-contact-list">
+
+            @if (Loading && Inbox.Items.Count == 0)
+            {
+                <div class="cc-empty">
+                    Đang tải hộp thư...
+                </div>
+            }
+            else if (Inbox.Items.Count == 0)
+            {
+                <div class="cc-empty">
+
+                    <strong>Không có cuộc trò chuyện</strong>
+
+                    <p>
+                        Chưa tìm thấy bệnh nhân phù hợp.
+                    </p>
+
+                </div>
+            }
+            else
+            {
+                @foreach (var item in Inbox.Items)
+                {
+                    <button type="button"
+                            @key="item.PatientId"
+                            class="cc-contact @(Selected?.PatientId == item.PatientId ? "active" : "")"
+                            disabled="@(OpeningBooking || BookingPatient is not null)"
+                            @onclick="() => SelectPatientAsync(item)">
+
+                        <div class="cc-avatar contact">
+
+                            @ClinicChatUi.Initials(item.PatientName)
+
+                        </div>
+
+                        <div class="cc-contact-body">
+
+                            <div class="cc-contact-heading">
+
+                                <strong>
+
+                                    @item.PatientName
+
+                                </strong>
+
+                                <small>
+
+                                    @ClinicChatUi.InboxTime(
+                                        item.LastMessageAtUtc)
+
+                                </small>
+
+                            </div>
+
+                            <small class="cc-muted">
+
+                                Bệnh nhân #@item.PatientId
+
+                            </small>
+
+                            <div class="cc-contact-preview">
+
+                                <span class="@(item.UnreadCount > 0
+                                    ? "unread"
+                                    : "")">
+
+                                    @if (item.LastSenderRole == "Receptionist")
+                                    {
+                                        <span>Quầy lễ tân: </span>
+                                    }
+
+                                    @item.LastMessage
+
+                                </span>
+
+                                @if (item.UnreadCount > 0)
+                                {
+                                    <span class="cc-count">
+
+                                        @ClinicChatUi.Badge(
+                                            item.UnreadCount)
+
+                                    </span>
+                                }
+                                else if (!item.NeedsReply)
+                                {
+                                    <small>✓✓</small>
+                                }
+
+                            </div>
+
+                        </div>
+
+                    </button>
+                }
+            }
+
+        </div>
+
+        <footer class="cc-inbox-pagination">
+
+            <button type="button"
+                    class="button-outline"
+                    disabled="@(Page <= 1 || Loading)"
+                    @onclick="PreviousPageAsync">
+
+                Trước
+
+            </button>
+
+            <small>Trang @Page</small>
+
+            <button type="button"
+                    class="button-outline"
+                    disabled="@(!Inbox.HasMore || Loading)"
+                    @onclick="NextPageAsync">
+
+                Sau
+
+            </button>
+
+        </footer>
+
+    </aside>
+
+    @* ==================== CHAT WINDOW ==================== *@
+
+    <section class="cc-inbox-conversation">
+
+        @if (Selected is { } selected)
+        {
+            <header class="cc-conversation-header">
+
+                <div class="cc-avatar contact">
+
+                    @ClinicChatUi.Initials(selected.PatientName)
+
+                </div>
+
+                <div class="cc-conversation-identity">
+
+                    <div class="cc-conversation-name">
+
+                        <strong>@selected.PatientName</strong>
+
+                        @if (PatientOnline == true)
+                        {
+                            <span class="cc-online-label">
+
+                                <span class="cc-presence-dot online"></span>
+
+                                Đang trực tuyến
+
+                            </span>
+                        }
+
+                    </div>
+
+                    <small>
+
+                        Bệnh nhân — #@selected.PatientId
+
+                    </small>
+
+                    <small>
+
+                        SĐT: @(selected.PatientPhone ?? "Chưa cập nhật")
+
+                    </small>
+
+                    @if (selected.NeedsReply)
+                    {
+                        <small class="cc-needs-reply">
+
+                            Chờ lễ tân phản hồi
+
+                        </small>
+                    }
+
+                </div>
+
+                <div class="cc-conversation-actions">
+
+                    <button type="button"
+                            class="button-primary"
+                            disabled="@(OpeningBooking || BookingPatient is not null)"
+                            @onclick="OpenBookingAsync">
+
+                        @(OpeningBooking
+
+                            ? "Đang mở..."
+
+                            : "+ Đặt lịch khám mới")
+
+                    </button>
+
+                    @if (!string.IsNullOrWhiteSpace(Error))
+                    {
+                        <div class="error-banner">@Error</div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(Success))
+                    {
+                        <div class="success-banner">@Success</div>
+                    }
+
+                    <button type="button"
+                            class="button-outline"
+                            disabled="@Loading"
+                            @onclick="RefreshAsync">
+
+                        Làm mới
+
+                    </button>
+
+                </div>
+
+            </header>
+
+            <ChatThread
+                @key="selected.PatientId"
+                PatientId="@selected.PatientId"
+                Revision="@Revision"
+                InitialMessage="@PrefillMessage"
+                OnChanged="HandleThreadChangedAsync" />
+        }
+        else
+        {
+            <div class="cc-no-conversation">
+
+                <div class="cc-empty-icon">
+
+                    <svg width="40" height="40"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.5">
+
+                        <path d="M21 11.5a9 9 0 0 1-9 9H4l1.5-5A9 9 0 1 1 21 11.5Z" />
+
+                        <path d="M8 11h8M8 14h5" />
+
+                    </svg>
+
+                </div>
+
+                <h3>Hộp thư chung của quầy lễ tân</h3>
+
+                <p>
+                    Chọn một bệnh nhân ở danh sách bên trái
+                    để bắt đầu hỗ trợ.
+                </p>
+
+            </div>
+        }
+
+    </section>
+
+</div>
+
+@code {
+
+    [SupplyParameterFromQuery(Name = "prefill")]
+    public string? PrefillMessage { get; set; }
+
+
+    [SupplyParameterFromQuery(Name = "patientId")]
+    public int? TargetPatientId { get; set; }
+
+    private ClinicChatClient Chat =>
+        new(Api, Authentication);
+
+    private ChatInboxRow Inbox = new();
+
+    private ChatInboxItemRow? Selected;
+
+    private ChatInboxItemRow? BookingPatient;
+
+    private bool? PatientOnline;
+
+    private bool Loading;
+
+    private bool RefreshRequested;
+
+    private bool OpeningBooking;
+
+    private string Search = "";
+
+    private string AppliedSearch = "";
+
+    private string Filter = "all";
+
+    private int Page = 1;
+
+    private int Revision;
+
+    private string? Error;
+
+    private string? Success;
+
+    private List<AppointmentBookingDialog.LookupOption>
+        BookingPatients = [];
+
+    private List<AppointmentBookingDialog.LookupOption>
+        BookingDoctors = [];
+
+    private readonly (string Key, string Label)[] Tabs =
+    [
+        ("all", "Tất cả"),
+
+        ("unanswered", "Chưa trả lời"),
+
+        ("unread", "Chưa đọc"),
+
+        ("answered", "Đã trả lời")
+    ];
+
+    // ==================== LOAD SHARED INBOX ====================
+
+    private async Task RefreshAsync()
+    {
+        if (Loading)
+        {
+            RefreshRequested = true;
+            return;
+        }
+
+        Loading = true;
+
+        try
+        {
+            do
+            {
+                RefreshRequested = false;
+
+                var requestedPage = Page;
+
+                var requestedFilter = Filter;
+
+                var requestedSearch = AppliedSearch;
+
+                var result = await Chat.GetInboxAsync(
+                    requestedSearch,
+                    requestedFilter,
+                    requestedPage);
+
+                if (Page != requestedPage ||
+                    Filter != requestedFilter ||
+                    AppliedSearch != requestedSearch)
+                {
+                    RefreshRequested = true;
+                    continue;
+                }
+
+                Inbox = result;
+
+                if (Inbox.Items.Count == 0 &&
+                    Page > 1)
+                {
+                    Page--;
+
+                    RefreshRequested = true;
+
+                    continue;
+                }
+
+                if (Selected is not null)
+                {
+                    var selectedId = Selected.PatientId;
+
+                    var refreshed = Inbox.Items.FirstOrDefault(
+                        x => x.PatientId == selectedId);
+
+                    // Nếu cuộc trò chuyện biến mất khỏi tab
+                    // Chưa đọc sau khi đọc tin, vẫn giữ chat mở.
+
+                    if (refreshed is not null)
+                        Selected = refreshed;
+
+                    Revision++;
+
+                    await RefreshPresenceAsync();
+                }
+
+                if (TargetPatientId is > 0 &&
+                    Selected?.PatientId != TargetPatientId.Value)
+                {
+                    var target =
+                        Inbox.Items.FirstOrDefault(item =>
+                            item.PatientId == TargetPatientId.Value);
+
+                    if (target is null)
+                    {
+                        var history = await Chat.GetHistoryAsync(
+                            TargetPatientId.Value);
+                        var lastMessage =
+                            history.Messages.LastOrDefault();
+
+                        target = new ChatInboxItemRow
+                        {
+                            PatientId = history.PatientId,
+                            PatientName = history.PatientName,
+                            LastMessageId = lastMessage?.Id ?? 0,
+                            LastMessage = lastMessage?.Content
+                                ?? "Chưa có tin nhắn",
+                            LastSenderRole =
+                                lastMessage?.SenderRole ?? "",
+                            LastMessageAtUtc =
+                                lastMessage?.SentAtUtc ??
+                                DateTimeOffset.UtcNow,
+                            UnreadCount = history.UnreadCount,
+                            CanSendMessages =
+                                history.CanSendMessages
+                        };
+                    }
+
+                    Selected = target;
+                    PatientOnline = null;
+                    Revision++;
+                    await RefreshPresenceAsync();
+                }
+
+            } while (RefreshRequested);
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không tải được hộp thư: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private async Task HandleThreadChangedAsync()
+    {
+        PrefillMessage = null;
+        await RefreshAsync();
+    }
+
+
+    // ==================== SELECT PATIENT ====================
+
+    private async Task SelectPatientAsync(
+        ChatInboxItemRow item)
+    {
+        if (OpeningBooking || BookingPatient is not null)
+            return;
+
+        Selected = item;
+
+        PatientOnline = null;
+
+        Error = null;
+
+        Success = null;
+
+        Revision++;
+
+        await RefreshPresenceAsync();
+    }
+
+    private async Task RefreshPresenceAsync()
+    {
+        if (Selected is null)
+            return;
+
+        var patientId = Selected.PatientId;
+
+        try
+        {
+            var online = await Chat.GetPresenceAsync(patientId);
+
+            if (Selected?.PatientId == patientId)
+                PatientOnline = online;
+        }
+        catch
+        {
+            if (Selected?.PatientId == patientId)
+                PatientOnline = null;
+        }
+    }
+
+    // ==================== FILTER ====================
+
+    private async Task ChangeFilterAsync(string filter)
+    {
+        Filter = filter;
+
+        Page = 1;
+
+        Error = null;
+
+        await RefreshAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        AppliedSearch = Search.Trim();
+
+        Page = 1;
+
+        Error = null;
+
+        await RefreshAsync();
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        Page = Math.Max(1, Page - 1);
+
+        await RefreshAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (!Inbox.HasMore)
+            return;
+
+        Page++;
+
+        await RefreshAsync();
+    }
+
+    // ==================== BOOK APPOINTMENT ====================
+
+    private async Task OpenBookingAsync()
+    {
+        if (Selected is null ||
+            OpeningBooking ||
+            BookingPatient is not null)
+        {
+            return;
+        }
+
+        var patient = Selected;
+
+        OpeningBooking = true;
+
+        Error = null;
+
+        Success = null;
+
+        try
+        {
+            var token = await Chat.TokenAsync();
+
+            var doctors = await Api.GetAsync<List<DoctorLookup>>(
+                "api/doctors",
+                token);
+
+            BookingDoctors = (doctors ?? [])
+
+                .Where(x => x.Id > 0 && x.IsActive)
+
+                .Select(x =>
+                    new AppointmentBookingDialog.LookupOption(
+                        x.Id,
+                        x.FullName,
+                        x.Specialty))
+
+                .ToList();
+
+            if (BookingDoctors.Count == 0)
+            {
+                Error = "Chưa có bác sĩ đang hoạt động.";
+                return;
+            }
+
+            BookingPatients =
+            [
+                new AppointmentBookingDialog.LookupOption(
+                    patient.PatientId,
+                    patient.PatientName)
+            ];
+
+            BookingPatient = patient;
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không thể mở form đặt lịch: " + ex.Message;
+        }
+        finally
+        {
+            OpeningBooking = false;
+        }
+    }
+
+    private void CloseBooking()
+    {
+        BookingPatient = null;
+    }
+
+    private async Task BookingSavedAsync()
+    {
+        var name = BookingPatient?.PatientName;
+
+        BookingPatient = null;
+
+        Success =
+            $"Đã đặt lịch khám cho {name} thành công. " +
+            "Bạn có thể gửi thông tin xác nhận trong cuộc trò chuyện.";
+
+        await RefreshAsync();
+    }
+
+    private sealed class DoctorLookup
+    {
+        public DoctorLookup() { }
+
+        public int Id { get; set; }
+
+        public string FullName { get; set; } = "";
+
+        public string Specialty { get; set; } = "";
+
+        public bool IsActive { get; set; }
+    }
+}

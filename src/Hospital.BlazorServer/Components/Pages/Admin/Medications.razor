@@ -1,0 +1,3845 @@
+﻿@page "/admin/medications"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Text
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Quản lý thuốc – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="MedicationsChanged,StockChanged" OnChanged="LoadAsync" />
+
+<SectionHeader Title="Quản lý danh mục thuốc" Subtitle="Theo dõi danh mục thuốc, tồn kho theo lô và hạn sử dụng" />
+
+@* ==================== TOOLBAR ==================== *@
+
+<div class="admin-toolbar">
+
+    <input class="admin-input" placeholder="Tìm mã, tên hoặc đơn vị thuốc..." @bind="Search" @bind:event="oninput"
+           @bind:after="ResetPage" />
+
+    <div class="doctor-actions">
+
+        <a class="button-outline" href="/admin/medication-stock">
+            Nhập / xuất kho
+        </a>
+
+        <button class="button-outline" disabled="@(Loading || Saving)" @onclick="LoadAsync">
+            Làm mới
+        </button>
+
+        <button class="button-primary" disabled="@Saving" @onclick="ToggleForm">
+
+            @(ShowForm ? "Đóng" : "+ Thêm thuốc")
+
+        </button>
+
+    </div>
+
+</div>
+
+@* ==================== METRIC CARDS ==================== *@
+
+<div class="metric-grid medication-metric-grid">
+
+    @* ==================== TOTAL ==================== *@
+
+    <button class="@(MetricClass("all") + " clinic-ui-metric clinic-ui-tone-blue")" @onclick='() => QuickFilter("all")'>
+
+        <span class="clinic-stat-heading">
+
+            <span class="clinic-stat-label">
+                Tổng thuốc
+            </span>
+
+            <span class="clinic-stat-icon" aria-hidden="true">
+
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+
+                    <path d="M8 4a5 5 0 0 1 7 0l5 5a5 5 0 0 1-7 7l-5-5a5 5 0 0 1 0-7zM10 13l7-7" />
+
+                </svg>
+
+            </span>
+
+        </span>
+
+        <b>@MetricValue(Medication.Count)</b>
+
+        <small>Toàn bộ danh mục thuốc</small>
+
+    </button>
+
+    @* ==================== AVAILABLE ==================== *@
+
+    <button class="@(MetricClass("available") + " clinic-ui-metric clinic-ui-tone-green")"
+            @onclick='() => QuickFilter("available")'>
+
+        <span class="clinic-stat-heading">
+
+            <span class="clinic-stat-label">
+                Khả dụng
+            </span>
+
+            <span class="clinic-stat-icon" aria-hidden="true">
+
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+
+                    <circle cx="12" cy="12" r="9" />
+
+                    <path d="m8 12 3 3 5-6" />
+
+                </svg>
+
+            </span>
+
+        </span>
+
+        <b class="medication-green">
+            @MetricValue(AvailableCount)
+        </b>
+
+        <small>Có tồn còn hạn chưa giữ chỗ</small>
+
+    </button>
+
+    @* ==================== LOW STOCK ==================== *@
+
+    <button class="@(MetricClass("low") + " clinic-ui-metric clinic-ui-tone-orange")"
+            @onclick='() => QuickFilter("low")'>
+
+        <span class="clinic-stat-heading">
+
+            <span class="clinic-stat-label">
+                Sắp hết khả dụng
+            </span>
+
+            <span class="clinic-stat-icon" aria-hidden="true">
+
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+
+                    <path d="m12 3 10 17H2zM12 9v5M12 17h.01" />
+
+                </svg>
+
+            </span>
+
+        </span>
+
+        <b class="medication-orange">
+            @MetricValue(LowStockCount)
+        </b>
+
+        <small>Đã chạm ngưỡng cảnh báo</small>
+
+    </button>
+
+    @* ==================== UNAVAILABLE ==================== *@
+
+    <button class="@(MetricClass("unavailable") + " clinic-ui-metric clinic-ui-tone-red")"
+            @onclick='() => QuickFilter("unavailable")'>
+
+        <span class="clinic-stat-heading">
+
+            <span class="clinic-stat-label">
+                Không khả dụng
+            </span>
+
+            <span class="clinic-stat-icon" aria-hidden="true">
+
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+
+                    <circle cx="12" cy="12" r="9" />
+
+                    <path d="m9 9 6 6M15 9l-6 6" />
+
+                </svg>
+
+            </span>
+
+        </span>
+
+        <b class="medication-red">
+            @MetricValue(UnavailableCount)
+        </b>
+
+        <small>Hết khả dụng hoặc ngừng hoạt động</small>
+
+    </button>
+
+</div>
+
+@* ==================== EXPIRY METRICS ==================== *@
+
+<div class="medication-expiry-grid">
+
+    <button class="@ExpiryMetricClass("expiring", "warning")" @onclick='() => QuickFilter("expiring")'>
+
+        <div class="medication-expiry-heading">
+
+            <span>Sắp hết hạn (30 ngày)</span>
+
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                 stroke-linecap="round" stroke-linejoin="round">
+
+                <circle cx="12" cy="12" r="9" />
+
+                <path d="M12 7v5l3 2" />
+
+            </svg>
+
+        </div>
+
+        <strong>
+            @MetricValue(CountByFilter("expiring"))
+        </strong>
+
+        <small>
+            Loại thuốc có lô sắp hết hạn
+        </small>
+
+    </button>
+
+    <button class="@ExpiryMetricClass("expired", "danger")" @onclick='() => QuickFilter("expired")'>
+
+        <div class="medication-expiry-heading">
+
+            <span>Đã hết hạn</span>
+
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                 stroke-linecap="round" stroke-linejoin="round">
+
+                <circle cx="12" cy="12" r="9" />
+
+                <path d="m9 9 6 6M15 9l-6 6" />
+
+            </svg>
+
+        </div>
+
+        <strong>
+            @MetricValue(CountByFilter("expired"))
+        </strong>
+
+        <small>
+            Loại thuốc có lô không được cấp phát
+        </small>
+
+    </button>
+
+    <button class="@ExpiryMetricClass("unverified", "neutral")" @onclick='() => QuickFilter("unverified")'>
+
+        <div class="medication-expiry-heading">
+
+            <span>Chưa xác minh hạn sử dụng</span>
+
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                 stroke-linecap="round" stroke-linejoin="round">
+
+                <circle cx="12" cy="12" r="9" />
+
+                <path d="M12 8v4M12 16h.01" />
+
+            </svg>
+
+        </div>
+
+        <strong>
+            @MetricValue(CountByFilter("unverified"))
+        </strong>
+
+        <small>
+            Tồn kho thiếu mã lô hoặc hạn sử dụng
+        </small>
+
+    </button>
+
+</div>
+
+<div class="medication-expiry-note">
+
+    Các chỉ số hạn sử dụng thống kê thuốc đang hoạt động.
+    Một loại thuốc có thể xuất hiện trong nhiều nhóm cảnh báo.
+
+</div>
+
+@* ==================== DATA WARNING ==================== *@
+
+@if (Loaded && Medication.Any(m => m.IsActive && !m.StockDataLoaded))
+{
+    <div class="medication-warning">
+
+        Một số dữ liệu tồn kho chưa đồng bộ.
+
+        Vui lòng làm mới hoặc xem chi tiết lô thuốc
+        trước khi sử dụng số liệu.
+
+    </div>
+}
+
+@* ==================== CREATE FORM ==================== *@
+
+@if (ShowForm)
+{
+    <ClinicDetailModal Title="Thêm thuốc vào danh mục" OnClose="ToggleForm" CanClose="@(!Saving)"
+                       ErrorMessage="@Error" SuccessMessage="@Success">
+
+        <section class="panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <h2>Thêm thuốc vào danh mục</h2>
+
+                    <p>Nhập thông tin cơ bản của thuốc.</p>
+
+                </div>
+
+                <button class="button-outline" disabled="@Saving" @onclick="ToggleForm">
+                    Đóng
+                </button>
+
+            </div>
+
+            <div class="medication-info-box">
+
+                <div class="medication-info-icon">
+
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+
+                        <circle cx="12" cy="12" r="9" />
+
+                        <path d="M12 11v5M12 7.5v.5" />
+
+                    </svg>
+
+                </div>
+
+                <div>
+
+                    <strong>Thông tin tồn kho và hạn sử dụng</strong>
+
+                    <p>
+                        Thuốc mới có số lượng tồn bằng 0.
+                        Sau khi tạo danh mục, sử dụng chức năng
+                        Nhập / xuất kho để nhập mã lô, số lượng
+                        và hạn sử dụng.
+                    </p>
+
+                    <p>
+                        Hạn sử dụng được quản lý theo từng lô,
+                        không lưu chung cho toàn bộ loại thuốc.
+                    </p>
+
+                </div>
+
+            </div>
+
+            <EditForm @key="Form" Model="Form" OnValidSubmit="CreateAsync" FormName="CreateMedication">
+
+                <DataAnnotationsValidator />
+
+                <ValidationSummary />
+
+                <fieldset disabled="@Saving" style="border:0;padding:0;min-width:0">
+
+                    <div class="admin-form-grid">
+
+                        <label>
+
+                            Tên thuốc *
+
+                            <InputText class="admin-input" @bind-Value="Form.Name" />
+
+                        </label>
+
+                        <label>
+
+                            Đơn vị *
+
+                            <InputText class="admin-input" placeholder="Ví dụ: Hộp, vỉ..." @bind-Value="Form.Unit" />
+
+                        </label>
+
+                        <label>
+
+                            Giá bán (VNĐ)
+
+                            <InputNumber class="admin-input" min="0" @bind-Value="Form.Price" />
+
+                        </label>
+
+                        <label>
+
+                            Ngưỡng cảnh báo
+
+                            <InputNumber class="admin-input" min="0" @bind-Value="Form.LowStockThreshold" />
+
+                        </label>
+
+                        <label class="admin-form-full">
+
+                            Mô tả
+
+                            <InputTextArea class="admin-input" rows="3" @bind-Value="Form.Description" />
+
+                        </label>
+
+                    </div>
+
+                    @if (HasDuplicateMedication)
+                    {
+                        <div class="medication-warning">
+
+                            Đã có thuốc cùng tên và đơn vị
+                            trong danh mục.
+
+                            Vui lòng kiểm tra trước khi tạo.
+
+                        </div>
+                    }
+
+                    <div class="doctor-actions" style="margin-top:20px">
+
+                        <button type="submit" class="button-primary" disabled="@(Saving || !Loaded || Success is not null)">
+
+                            @(Saving ? "Đang lưu..." : "Tạo thuốc")
+
+                        </button>
+
+                        <button type="button" class="button-outline" @onclick="ToggleForm">
+                            Hủy
+                        </button>
+
+                    </div>
+
+                </fieldset>
+
+            </EditForm>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* ==================== MEDICATION LIST ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    @if (ListError is not null)
+    {
+        <div class="error-banner">@ListError</div>
+    }
+
+    <div class="panel-head">
+
+        <div>
+
+            <h2>Danh sách thuốc</h2>
+
+            <p>
+                @FilteredMedications.Count /
+                @Medication.Count loại thuốc
+            </p>
+
+        </div>
+
+        @if (_thresholdDrafts.Count > 0)
+        {
+            <span class="medication-unsaved-badge">
+
+                @_thresholdDrafts.Count ngưỡng chưa lưu
+
+            </span>
+        }
+
+    </div>
+
+    @* ==================== FILTER ==================== *@
+
+    <div class="medication-filter-box clinic-ui-filter">
+
+        <div class="medication-filter-header">
+
+            <div>
+
+                <strong>Bộ lọc danh mục thuốc</strong>
+
+                <small>
+                    Lọc theo tồn khả dụng, hạn sử dụng
+                    và trạng thái hoạt động
+                </small>
+
+            </div>
+
+            <button class="button-outline" @onclick="ClearFilters">
+
+                Đặt lại bộ lọc
+
+            </button>
+
+        </div>
+
+        <div class="clinic-ui-filter-label">
+
+            Tình trạng thuốc
+
+        </div>
+
+        <div class="medication-tabs">
+
+            @foreach (var filter in Filters)
+            {
+                <button class="@(StockFilter == filter.Key
+                                    ? "medication-tab active"
+                                    : "medication-tab")" @onclick="() => ChangeFilter(filter.Key)">
+
+                    @filter.Label
+
+                    <span>
+                        @MetricValue(CountByFilter(filter.Key))
+                    </span>
+
+                </button>
+            }
+
+        </div>
+
+        <div class="medication-filter-grid">
+
+            <label>
+
+                Trạng thái hoạt động
+
+                <select class="admin-input" @bind="ActivityFilter" @bind:after="ResetPage">
+
+                    <option value="all">
+                        Tất cả trạng thái
+                    </option>
+
+                    <option value="active">
+                        Đang hoạt động
+                    </option>
+
+                    <option value="inactive">
+                        Ngừng hoạt động
+                    </option>
+
+                </select>
+
+            </label>
+
+            <label>
+
+                Sắp xếp
+
+                <select class="admin-input" @bind="SortBy" @bind:after="ResetPage">
+
+                    <option value="warning">
+                        Ưu tiên cảnh báo
+                    </option>
+
+                    <option value="newest">
+                        ID giảm dần
+                    </option>
+
+                    <option value="name">
+                        Tên A-Z
+                    </option>
+
+                    <option value="stockAsc">
+                        Khả dụng tăng dần
+                    </option>
+
+                    <option value="stockDesc">
+                        Khả dụng giảm dần
+                    </option>
+
+                    <option value="priceAsc">
+                        Giá tăng dần
+                    </option>
+
+                    <option value="priceDesc">
+                        Giá giảm dần
+                    </option>
+
+                </select>
+
+            </label>
+
+            <label>
+
+                Số dòng / trang
+
+                <select class="admin-input" @bind="PageSize" @bind:after="ResetPage">
+
+                    <option value="10">10 dòng</option>
+
+                    <option value="20">20 dòng</option>
+
+                    <option value="50">50 dòng</option>
+
+                </select>
+
+            </label>
+
+        </div>
+
+    </div>
+
+    @* ==================== STOCK EXPLANATION ==================== *@
+
+    <div class="medication-stock-note">
+
+        <span>
+            <strong>Tồn thực tế:</strong>
+            Tổng số lượng đang ghi nhận trong kho.
+        </span>
+
+        <span>
+            <strong>Còn hạn:</strong>
+            Tồn thuốc đã xác minh mã lô và còn hạn.
+        </span>
+
+        <span>
+            <strong>Đã giữ:</strong>
+            Số lượng dành cho đơn thuốc đã xác nhận.
+        </span>
+
+        <span>
+            <strong>Khả dụng hợp lệ:</strong>
+            Tồn còn hạn trừ số lượng đã giữ.
+        </span>
+
+    </div>
+
+    @if (Loading && !Loaded)
+    {
+        <div class="skeleton-line">
+
+            Đang tải danh mục thuốc...
+
+        </div>
+    }
+    else if (!Loaded)
+    {
+        <div class="empty-table">
+
+            <p>Chưa tải được danh mục thuốc.</p>
+
+            <button class="button-outline" @onclick="LoadAsync">
+                Thử lại
+            </button>
+
+        </div>
+    }
+    else if (FilteredMedications.Count == 0)
+    {
+        <div class="medication-empty">
+
+            <div class="medication-empty-icon">
+
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+
+                    <path d="M3 7l9-4 9 4v10l-9 4-9-4z" />
+
+                    <path d="M3 7l9 4 9-4M12 11v10" />
+
+                </svg>
+
+            </div>
+
+            <strong>
+                Không tìm thấy thuốc phù hợp
+            </strong>
+
+            <p>
+                Hãy thay đổi bộ lọc hoặc từ khóa tìm kiếm.
+            </p>
+
+            <button class="button-outline" @onclick="ClearFilters">
+                Xóa bộ lọc
+            </button>
+
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table medication-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>ID</th>
+
+                        <th>Tên thuốc</th>
+
+                        <th>Đơn vị</th>
+
+                        <th>Giá bán</th>
+
+                        <th>Tồn thực tế</th>
+
+                        <th>Còn hạn</th>
+
+                        <th>Đã giữ</th>
+
+                        <th>Khả dụng hợp lệ</th>
+
+                        <th>Cảnh báo</th>
+
+                        <th>Ngưỡng cảnh báo</th>
+
+                        <th>Thao tác</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var med in PagedMedications)
+                    {
+                        <tr @key="med.Id" class="@RowClass(med)">
+
+                            <td>#@med.Id</td>
+
+                            @* ==================== MEDICATION NAME ==================== *@
+
+                            <td>
+
+                                <strong>@med.Name</strong>
+
+                                <div class="medication-small">
+
+                                    @(med.IsActive
+                                        ? "Đang hoạt động"
+                                        : "Ngừng hoạt động")
+
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(
+                                    med.Description))
+                                {
+                                    <div class="medication-description" title="@med.Description">
+
+                                        @med.Description
+
+                                    </div>
+                                }
+
+                            </td>
+
+                            <td>@med.Unit</td>
+
+                            <td>
+
+                                <strong class="medication-money">
+
+                                    @Money(med.Price)
+
+                                </strong>
+
+                            </td>
+
+                            @* ==================== PHYSICAL STOCK ==================== *@
+
+                            <td>
+
+                                <strong>@med.Stock</strong>
+
+                            </td>
+
+                            @* ==================== USABLE STOCK ==================== *@
+
+                            <td>
+
+                                @if (!med.StockDataLoaded ||
+                                     med.HasStockMismatch)
+                                {
+                                    <span class="medication-muted">
+                                        —
+                                    </span>
+                                }
+                                else
+                                {
+                                    <strong class="medication-green">
+
+                                        @med.UsableStock
+
+                                    </strong>
+                                }
+
+                            </td>
+
+                            @* ==================== RESERVED STOCK ==================== *@
+
+                            <td>
+
+                                <span class="@(med.ReservedStock > 0
+                                      ? "medication-orange"
+                                      : "")">
+
+                                    @med.ReservedStock
+
+                                </span>
+
+                            </td>
+
+                            @* ==================== VALID AVAILABLE STOCK ==================== *@
+
+                            <td>
+
+                                @if (!med.StockDataLoaded ||
+                                     med.HasStockMismatch)
+                                {
+                                    <span class="medication-muted">
+
+                                        —
+
+                                    </span>
+                                }
+                                else
+                                {
+                                    <strong class="@AvailableStockClass(med)">
+
+                                        @med.UsableAvailableStock
+
+                                    </strong>
+                                }
+
+                            </td>
+
+                            @* ==================== WARNINGS ==================== *@
+                            <td style="text-align: center; vertical-align: middle;">
+                                @{
+                                    var statusLabel = StatusLabel(med);
+                                }
+                                <div class="medication-status-list"
+                                     style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;">
+        
+                                    @if (!string.IsNullOrWhiteSpace(statusLabel))
+                                    {
+                                        <span class="@StatusClass(med)">
+                                            @statusLabel
+                                        </span>
+                                    }
+
+                                    @if (med.StockDataLoaded)
+                                    {
+                                        @if (med.ExpiringSoonBatchCount > 0)
+                                        {
+                                            <span class="medication-status medication-status-low">
+                                                @med.ExpiringSoonBatchCount lô sắp hết hạn
+                                            </span>
+                                        }
+
+                                        @if (med.ExpiredBatchCount > 0)
+                                        {
+                                            <span class="medication-status medication-status-empty">
+                                                @med.ExpiredBatchCount lô hết hạn
+                                            </span>
+                                        }
+
+                                        @if (med.UnverifiedBatchCount > 0)
+                                        {
+                                            <span class="medication-status medication-status-inactive">
+                                                @med.UnverifiedBatchCount lô chưa xác minh
+                                            </span>
+                                        }
+
+                                        @if (med.ReservationShortage > 0)
+                                        {
+                                            <span class="medication-status medication-status-empty">
+                                                Thiếu tồn giữ chỗ
+                                            </span>
+                                        }
+                                    }
+                                </div>
+                            </td>
+
+
+                            @* ==================== THRESHOLD ==================== *@
+
+                            <td>
+
+                                <div class="medication-threshold-actions">
+
+                                    <input type="number" class="admin-input medication-threshold-input" min="0" step="1"
+                                           value="@ThresholdText(med)" disabled="@Saving" @oninput="e => ChangeThreshold(
+                                               med,
+                                               e.Value?.ToString())" />
+
+<button
+                                        class="@(CanSaveThreshold(med)
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    ? "button-primary"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    : "button-outline")"
+                                        disabled="@(Saving ||
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            !CanSaveThreshold(med))"
+                                        @onclick="() => SaveThresholdAsync(med)">
+
+                                        @(SavingMedicationId == med.Id
+                                            ? "Đang lưu..."
+                                            : "Lưu")
+
+                                    </button>
+
+                                    @if (ThresholdFeedbackMedicationId == med.Id &&
+                                         !string.IsNullOrWhiteSpace(ThresholdFeedbackError))
+                                    {
+                                        <div class="error-banner" role="alert" style="flex-basis:100%">
+                                            @ThresholdFeedbackError
+                                        </div>
+                                    }
+                                    else if (ThresholdFeedbackMedicationId == med.Id &&
+                                             !string.IsNullOrWhiteSpace(ThresholdFeedbackSuccess))
+                                    {
+                                        <div class="success-banner" role="status" style="flex-basis:100%">
+                                            @ThresholdFeedbackSuccess
+                                        </div>
+                                    }
+
+                                    @if (_thresholdDrafts.ContainsKey(med.Id))
+                                    {
+                                        <button class="button-outline" disabled="@Saving" title="Hủy thay đổi chưa lưu"
+                                                @onclick="() => ResetThreshold(med.Id)">
+
+                                            ↶
+
+                                        </button>
+                                    }
+
+                                </div>
+
+                                @if (HasThresholdConflict(med))
+                                {
+                                    <div class="medication-draft-error">
+
+                                        Ngưỡng đã được cập nhật ở phiên khác.
+
+                                        Hủy thay đổi và nhập lại.
+
+                                    </div>
+                                }
+                                else if (HasInvalidThreshold(med))
+                                {
+                                    <div class="medication-draft-error">
+
+                                        Nhập số nguyên không âm.
+
+                                    </div>
+                                }
+                                else if (_thresholdDrafts.ContainsKey(med.Id))
+                                {
+                                    <small class="medication-draft-note">
+
+                                        Chưa lưu
+
+                                    </small>
+                                }
+
+                            </td>
+
+                            @* ==================== VIEW BATCHES ==================== *@
+
+                            <td>
+
+                                <button type="button" class="button-outline" disabled="@(Saving || ShowBatchModal)"
+                                        @onclick="() => ViewBatchesAsync(med)">
+
+                                    Xem lô
+
+                                </button>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        @* ==================== PAGINATION ==================== *@
+
+        <div class="admin-pagination">
+
+            <span class="small-muted">
+
+                Trang @CurrentPage / @TotalPages
+
+                — @FilteredMedications.Count thuốc
+
+            </span>
+
+            <div class="doctor-actions">
+
+                <button class="button-outline" disabled="@(CurrentPage <= 1)" @onclick="PreviousPage">
+
+                    Trước
+
+                </button>
+
+                <button class="button-outline" disabled="@(CurrentPage >= TotalPages)" @onclick="NextPage">
+
+                    Sau
+
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+</section>
+
+@* =====================================================
+   MEDICATION BATCH DETAIL MODAL
+   ===================================================== *@
+
+@if (ShowBatchModal && SelectedMedication is not null)
+{
+    <ClinicDetailModal Title="Chi tiết thuốc và hạn sử dụng" OnClose="CloseBatchModal" CanClose="@(!LoadingBatchDetails)"
+                       ErrorMessage="@BatchError" ShowCloseButton="true">
+
+        <section class="panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <h2>
+
+                        @SelectedMedication.Name
+
+                        (#@SelectedMedication.Id)
+
+                    </h2>
+
+                    <p>
+
+                        Đơn vị: @SelectedMedication.Unit
+
+                        · @Money(SelectedMedication.Price)
+
+                    </p>
+
+                </div>
+
+                <button class="button-outline" disabled="@LoadingBatchDetails" @onclick="ReloadBatchDetailsAsync">
+
+                    Làm mới
+
+                </button>
+
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(
+                SelectedMedication.Description))
+            {
+                <p class="medication-detail-description">
+
+                    @SelectedMedication.Description
+
+                </p>
+            }
+
+            @if (LoadingBatchDetails)
+            {
+                <div class="skeleton-line">
+
+                    Đang tải danh sách lô thuốc...
+
+                </div>
+            }
+            else if (!BatchDetailsLoaded)
+            {
+                <div class="empty-table">
+
+                    Chưa tải được dữ liệu lô thuốc.
+
+                </div>
+            }
+            else
+            {
+                @* ==================== BATCH SUMMARY ==================== *@
+
+                <div class="medication-detail-grid">
+
+                    <div class="medication-detail-card">
+
+                        <small>Tồn thực tế</small>
+
+                        <strong>
+                            @SelectedMedication.Stock
+                        </strong>
+
+                    </div>
+
+                    <div class="medication-detail-card">
+
+                        <small>Tồn còn hạn</small>
+
+                        <strong class="medication-green">
+
+                            @(BatchStockMismatch
+                                ? "—"
+                                : BatchUsableStock.ToString("N0"))
+
+                        </strong>
+
+                    </div>
+
+                    <div class="medication-detail-card">
+
+                        <small>Đã giữ chỗ</small>
+
+                        <strong class="medication-orange">
+
+                            @SelectedMedication.ReservedStock
+
+                        </strong>
+
+                    </div>
+
+                    <div class="medication-detail-card">
+
+                        <small>Khả dụng hợp lệ</small>
+
+                        <strong class="medication-blue">
+
+                            @(BatchStockMismatch
+                                ? "—"
+                                : BatchUsableAvailableStock.ToString("N0"))
+
+                        </strong>
+
+                    </div>
+
+                </div>
+
+                @if (BatchStockMismatch)
+                {
+                    <div class="medication-warning medication-danger-box">
+
+                        Tồn kho tổng không khớp tồn kho theo lô
+                        hoặc dữ liệu vừa được cập nhật.
+
+                        Vui lòng làm mới và kiểm tra lại.
+
+                    </div>
+                }
+
+                @if (!SelectedMedication.IsActive)
+                {
+                    <div class="medication-warning">
+
+                        Thuốc này đã ngừng hoạt động.
+                        Không được sử dụng để xác nhận đơn mới.
+
+                    </div>
+                }
+
+                @* ==================== EXPIRY SUMMARY ==================== *@
+
+                <div class="medication-detail-expiry-grid">
+
+                    <div class="medication-detail-expiry warning">
+
+                        <span>Sắp hết hạn</span>
+
+                        <strong>
+
+                            @BatchDetails.Count(b =>
+                                b.ExpiryStatus == "ExpiringSoon")
+
+                            lô
+
+                        </strong>
+
+                        <small>
+
+                            @(BatchDetails.Where(b =>
+                                b.ExpiryStatus == "ExpiringSoon")
+                                .Sum(b => (long)b.Stock))
+
+                            @SelectedMedication.Unit
+
+                        </small>
+
+                    </div>
+
+                    <div class="medication-detail-expiry danger">
+
+                        <span>Đã hết hạn</span>
+
+                        <strong>
+
+                            @BatchDetails.Count(b =>
+                                b.ExpiryStatus == "Expired")
+
+                            lô
+
+                        </strong>
+
+                        <small>
+
+                            @(BatchDetails.Where(b =>
+                                b.ExpiryStatus == "Expired")
+                                .Sum(b => (long)b.Stock))
+
+                            @SelectedMedication.Unit
+
+                        </small>
+
+                    </div>
+
+                    <div class="medication-detail-expiry neutral">
+
+                        <span>Chưa xác minh</span>
+
+                        <strong>
+
+                            @BatchDetails.Count(b =>
+                                b.ExpiryStatus == "Unverified")
+
+                            lô
+
+                        </strong>
+
+                        <small>
+
+                            @(BatchDetails.Where(b =>
+                                b.ExpiryStatus == "Unverified")
+                                .Sum(b => (long)b.Stock))
+
+                            @SelectedMedication.Unit
+
+                        </small>
+
+                    </div>
+
+                </div>
+
+                @* ==================== BATCH TABLE ==================== *@
+
+                <div class="panel-head" style="margin-top:20px">
+
+                    <div>
+
+                        <h2>Danh sách lô thuốc</h2>
+
+                        <p>
+
+                            @BatchDetails.Count lô đang còn tồn kho
+
+                        </p>
+
+                    </div>
+
+                </div>
+
+                @if (BatchDetails.Count == 0)
+                {
+                    <div class="empty-table">
+
+                        Thuốc này chưa có lô nào còn tồn kho.
+
+                    </div>
+                }
+                else
+                {
+                    <div class="table-scroll">
+
+                        <table class="data-table medication-batch-table">
+
+                            <thead>
+
+                                <tr>
+
+                                    <th>Mã lô</th>
+
+                                    <th>Ngày nhập</th>
+
+                                    <th>Hạn sử dụng</th>
+
+                                    <th>Tồn kho</th>
+
+                                    <th>Số ngày còn hạn</th>
+
+                                    <th>Trạng thái</th>
+
+                                </tr>
+
+                            </thead>
+
+                            <tbody>
+
+                                @foreach (var batch in BatchDetails)
+                                {
+                                    <tr @key="batch.Id">
+
+                                        <td>
+
+                                            <strong>
+
+                                                @(batch.BatchNumber
+                                                    ?? "Chưa xác minh")
+
+                                            </strong>
+
+                                            <div class="medication-small">
+
+                                                #@batch.Id
+
+                                            </div>
+
+                                        </td>
+
+                                        <td>
+
+                                            @LocalDate(batch.ReceivedAt)
+
+                                        </td>
+
+                                        <td>
+
+                                            @(batch.ExpiryDate
+                                                ?.ToString("dd/MM/yyyy")
+                                                ?? "—")
+
+                                        </td>
+
+                                        <td>
+
+                                            <strong>
+
+                                                @batch.Stock
+
+                                            </strong>
+
+                                        </td>
+
+                                        <td>
+
+                                            @if (!batch.DaysUntilExpiry.HasValue)
+                                            {
+                                                <span class="medication-muted">
+
+                                                    —
+
+                                                </span>
+                                            }
+                                            else if (batch.DaysUntilExpiry.Value < 0)
+                                            {
+                                                <span class="medication-red">
+
+                                                    Quá hạn
+                                                    @Math.Abs(batch.DaysUntilExpiry.Value)
+                                                    ngày
+
+                                                </span>
+                                            }
+                                            else if (batch.DaysUntilExpiry.Value == 0)
+                                            {
+                                                <span class="medication-orange">
+
+                                                    Hôm nay
+
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="@(batch.DaysUntilExpiry.Value <= 30
+                                                      ? "medication-orange"
+                                                      : "medication-green")">
+
+                                                    @batch.DaysUntilExpiry.Value
+                                                    ngày
+
+                                                </span>
+                                            }
+
+                                        </td>
+
+                                        <td>
+
+                                            <span class="@BatchStatusClass(batch.ExpiryStatus)">
+
+                                                @BatchStatusLabel(batch.ExpiryStatus)
+
+                                            </span>
+
+                                        </td>
+
+                                    </tr>
+                                }
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+                }
+
+                @if (BatchDetails.Any(b =>
+                    b.ExpiryStatus == "Unverified"))
+                {
+                    <div class="medication-warning">
+
+                        Tồn kho chưa xác minh không được tính
+                        vào số lượng thuốc đủ điều kiện giữ chỗ.
+
+                        Cần đối chiếu thông tin lô thuốc thực tế.
+
+                    </div>
+                }
+
+                @if (BatchDetails.Any(b =>
+                    b.ExpiryStatus == "Expired"))
+                {
+                    <div class="medication-warning medication-danger-box">
+
+                        Có lô thuốc đã hết hạn.
+
+                        Các lô này không được cấp phát cho bệnh nhân.
+
+                        Cần thực hiện xử lý kho theo quy định của phòng khám.
+
+                    </div>
+                }
+
+            }
+
+            <div class="doctor-actions" style="margin-top:20px">
+
+                <a href="/admin/medication-stock" class="button-primary">
+
+                    Quản lý nhập / xuất kho
+
+                </a>
+
+                <button class="button-outline" disabled="@LoadingBatchDetails" @onclick="CloseBatchModal">
+
+                    Đóng
+
+                </button>
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+<style>
+    /* =====================================================
+   METRIC CARDS
+   ===================================================== */
+
+    .medication-metric-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .medication-metric {
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .medication-metric:hover,
+    .medication-metric.active {
+        background: #edf6ff;
+        outline: 1px solid #1769aa;
+    }
+
+    /* =====================================================
+   TEXT COLORS
+   ===================================================== */
+
+    .medication-green {
+        color: #25805f !important;
+    }
+
+    .medication-orange {
+        color: #b47b20 !important;
+    }
+
+    .medication-red {
+        color: #ad4444 !important;
+    }
+
+    .medication-blue {
+        color: #1769aa !important;
+    }
+
+    .medication-muted {
+        color: #8496a8 !important;
+    }
+
+    /* =====================================================
+   EXPIRY METRIC GRID
+   ===================================================== */
+
+    .medication-expiry-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 18px;
+    }
+
+    .medication-expiry-card {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        padding: 18px 20px;
+        border: 1px solid #e1e9f2;
+        border-bottom: 4px solid currentColor;
+        border-radius: 12px;
+        background: #fff;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color .2s, background .2s;
+    }
+
+    .medication-expiry-card:hover,
+    .medication-expiry-card.active {
+        border-color: #6da6d5;
+        border-bottom-color: currentColor;
+        background: #f1f7ff;
+    }
+
+    .medication-expiry-card.warning {
+        color: #b47b20;
+    }
+
+    .medication-expiry-card.danger {
+        color: #ad4444;
+    }
+
+    .medication-expiry-card.neutral {
+        color: #647d95;
+    }
+
+    .medication-expiry-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        font-weight: 650;
+    }
+
+    .medication-expiry-heading svg {
+        flex-shrink: 0;
+    }
+
+    .medication-expiry-card strong {
+        font-size: 29px;
+        line-height: 1.1;
+    }
+
+    .medication-expiry-card small {
+        color: #8496a8;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    .medication-expiry-note {
+        margin-top: 10px;
+        color: #8496a8;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    /* =====================================================
+   FILTER
+   ===================================================== */
+
+    .medication-filter-box {
+        margin: 18px 0;
+        padding: 20px;
+        border: 1px solid #dce8f5;
+        border-radius: 13px;
+        background: #f5f9fd;
+    }
+
+    .medication-filter-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+
+    .medication-filter-header strong {
+        color: #173e65;
+        font-size: 15px;
+    }
+
+    .medication-filter-header small {
+        display: block;
+        margin-top: 6px;
+        font-size: 12px;
+        color: #8496a8;
+    }
+
+    .medication-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding-bottom: 19px;
+        margin-bottom: 19px;
+        border-bottom: 1px solid #dce8f5;
+    }
+
+    .medication-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 10px 13px;
+        background: white;
+        color: #526f8a;
+        border: 1px solid #dce8f5;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .medication-tab:hover {
+        background: #e5f0fc;
+        color: #1769aa;
+    }
+
+    .medication-tab.active {
+        background: #1769aa;
+        color: white;
+        border-color: #1769aa;
+    }
+
+    .medication-tab span {
+        padding: 3px 7px;
+        border-radius: 6px;
+        background: #e4edf7;
+        font-size: 11px;
+    }
+
+    .medication-tab.active span {
+        background: rgba(255, 255, 255, .2);
+    }
+
+    .medication-filter-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+    }
+
+    .medication-filter-grid label {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        color: #526f8a;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .medication-filter-grid select {
+        width: 100%;
+        background: white;
+    }
+
+    /* =====================================================
+   STOCK TABLE
+   ===================================================== */
+
+    .medication-stock-note {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 24px;
+        padding: 14px 0 20px;
+        color: #71869e;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .medication-stock-note strong {
+        color: #315a7e;
+    }
+
+    .medication-table {
+        min-width: 1350px;
+    }
+
+    .medication-table td {
+        vertical-align: middle;
+    }
+
+    .medication-small {
+        margin-top: 5px;
+        color: #8496a8;
+        font-size: 11px;
+    }
+
+    .medication-description {
+        max-width: 220px;
+        margin-top: 5px;
+        color: #8496a8;
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .medication-money {
+        white-space: nowrap;
+    }
+
+    /* =====================================================
+   STATUS
+   ===================================================== */
+
+    .medication-status-list {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+    }
+
+    .medication-status {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 10px;
+        border-radius: 20px;
+        font-weight: 600;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    .medication-status-normal {
+        background: #e5f5ec;
+        color: #25805f;
+    }
+
+    .medication-status-low {
+        background: #fff2d9;
+        color: #b47b20;
+    }
+
+    .medication-status-empty {
+        background: #fce8e8;
+        color: #ad4444;
+    }
+
+    .medication-status-inactive {
+        background: #edf1f5;
+        color: #778da3;
+    }
+
+    .medication-row-empty {
+        background: #fffafa;
+    }
+
+    .medication-row-low {
+        background: #fffdf6;
+    }
+
+    /* =====================================================
+   THRESHOLD
+   ===================================================== */
+
+    .medication-threshold-actions {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        min-width: 180px;
+    }
+
+    .medication-threshold-input {
+        width: 75px;
+        min-width: 60px;
+    }
+
+    .medication-threshold-actions button {
+        white-space: nowrap;
+    }
+
+    .medication-draft-error {
+        margin-top: 7px;
+        color: #ad4444;
+        font-size: 11px;
+        line-height: 1.5;
+    }
+
+    .medication-draft-note {
+        display: block;
+        margin-top: 7px;
+        color: #b47b20;
+        font-size: 11px;
+    }
+
+    .medication-unsaved-badge {
+        display: inline-flex;
+        padding: 7px 10px;
+        border-radius: 7px;
+        background: #fff1d7;
+        color: #b47b20;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    /* =====================================================
+   CREATE INFORMATION
+   ===================================================== */
+
+    .medication-info-box {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        margin-bottom: 20px;
+        padding: 17px;
+        border: 1px solid #dce8f5;
+        border-radius: 10px;
+        background: #f0f7fd;
+    }
+
+    .medication-info-icon {
+        display: grid;
+        place-items: center;
+        width: 39px;
+        height: 39px;
+        flex-shrink: 0;
+        background: #e1eefb;
+        color: #1769aa;
+        border-radius: 9px;
+    }
+
+    .medication-info-box strong {
+        color: #315a7e;
+        font-size: 13px;
+    }
+
+    .medication-info-box p {
+        margin: 6px 0 0;
+        color: #71869e;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .medication-warning {
+        margin-top: 14px;
+        padding: 12px 15px;
+        border: 1px solid #f0deb0;
+        border-radius: 8px;
+        background: #fff8e8;
+        color: #9e7429;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .medication-danger-box {
+        border-color: #f0cccc;
+        background: #fff1f1;
+        color: #ad4444;
+    }
+
+    /* =====================================================
+   BATCH DETAIL
+   ===================================================== */
+
+    .medication-detail-description {
+        color: #71869e;
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    .medication-detail-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 18px;
+    }
+
+    .medication-detail-card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-width: 0;
+        padding: 16px;
+        border: 1px solid #dce8f5;
+        border-radius: 10px;
+        background: #f6faff;
+    }
+
+    .medication-detail-card small {
+        color: #71869e;
+        font-size: 11px;
+    }
+
+    .medication-detail-card strong {
+        color: #315a7e;
+        font-size: 23px;
+        overflow-wrap: anywhere;
+    }
+
+    .medication-detail-expiry-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 16px;
+    }
+
+    .medication-detail-expiry {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        padding: 15px;
+        border-radius: 9px;
+        border: 1px solid #e1e9f2;
+    }
+
+    .medication-detail-expiry span {
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .medication-detail-expiry strong {
+        font-size: 22px;
+    }
+
+    .medication-detail-expiry small {
+        font-size: 11px;
+    }
+
+    .medication-detail-expiry.warning {
+        background: #fff9ed;
+        color: #b47b20;
+    }
+
+    .medication-detail-expiry.danger {
+        background: #fff3f3;
+        color: #ad4444;
+    }
+
+    .medication-detail-expiry.neutral {
+        background: #f4f7fb;
+        color: #647d95;
+    }
+
+    .medication-batch-table {
+        min-width: 720px;
+    }
+
+    /* =====================================================
+   EMPTY STATE
+   ===================================================== */
+
+    .medication-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 45px 20px;
+        text-align: center;
+        color: #315a7e;
+    }
+
+    .medication-empty-icon {
+        display: grid;
+        place-items: center;
+        width: 65px;
+        height: 65px;
+        margin-bottom: 15px;
+        background: #e9f2fc;
+        color: #1769aa;
+        border-radius: 15px;
+    }
+
+    .medication-empty p {
+        color: #8496a8;
+        font-size: 13px;
+    }
+
+    /* =====================================================
+   RESPONSIVE
+   ===================================================== */
+
+    @@media (max-width: 1050px) {
+
+        .medication-metric-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .medication-detail-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+    }
+
+    @@media (max-width: 850px) {
+
+        .medication-filter-grid,
+        .medication-expiry-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+    }
+
+    @@media (max-width: 550px) {
+
+        .medication-filter-grid,
+        .medication-expiry-grid,
+        .medication-detail-expiry-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .medication-filter-box {
+            padding: 14px;
+        }
+
+        .medication-detail-card {
+            padding: 12px;
+        }
+
+    }
+
+    .medication-row-actions {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 7px;
+        min-width: 145px;
+    }
+
+    .medication-stocktake-section {
+        margin-top: 24px;
+        padding-top: 20px;
+        border-top: 1px solid #e1e9f2;
+    }
+
+    .medication-stocktake-section h3 {
+        margin: 0 0 12px;
+        color: #315a7e;
+        font-size: 15px;
+    }
+
+    .medication-stocktake-section>p {
+        color: #71869e;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .medication-stocktake-form {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 15px;
+        margin: 16px 0;
+    }
+
+    .medication-stocktake-form label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        color: #526f8a;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .medication-stocktake-full {
+        grid-column: 1 / -1;
+    }
+
+    .medication-stocktake-match {
+        margin: 12px 0;
+        padding: 12px 14px;
+        border: 1px solid #cce9d9;
+        border-radius: 8px;
+        background: #effaf4;
+        color: #25805f;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .medication-stocktake-result {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin: 16px 0;
+    }
+
+    .medication-stocktake-result>div {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 13px;
+        border: 1px solid #dce8f5;
+        border-radius: 9px;
+        background: #f6faff;
+    }
+
+    .medication-stocktake-result small {
+        color: #71869e;
+        font-size: 11px;
+    }
+
+    .medication-stocktake-result strong {
+        color: #315a7e;
+        font-size: 17px;
+        overflow-wrap: anywhere;
+    }
+
+    @@media (max-width: 600px) {
+
+        .medication-stocktake-form,
+        .medication-stocktake-result {
+            grid-template-columns: 1fr;
+        }
+
+        .medication-stocktake-full {
+            grid-column: auto;
+        }
+    }
+</style>
+
+@code {
+
+    // =====================================================
+    // STATE
+    // =====================================================
+
+    private List<MedicationRow> Medication = [];
+
+    private string Search = "";
+
+    private string StockFilter = "all";
+
+    private string ActivityFilter = "all";
+
+    private string SortBy = "warning";
+
+    private string? Error;
+
+    private string? Success;
+
+    private string? ThresholdFeedbackError;
+
+    private string? ThresholdFeedbackSuccess;
+
+    private int? ThresholdFeedbackMedicationId;
+
+    private string? ListError;
+
+    private bool Loading;
+
+    private bool Loaded;
+
+    private bool Saving;
+
+    private bool ShowForm;
+
+    private int? SavingMedicationId;
+
+    private int CurrentPage = 1;
+
+    private int PageSize = 10;
+
+    private CreateMedicationForm Form = new();
+
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+
+    // =====================================================
+    // THRESHOLD DRAFTS
+    // =====================================================
+
+    private readonly Dictionary<int, ThresholdDraft>
+        _thresholdDrafts = [];
+
+    // =====================================================
+    // BATCH DETAIL STATE
+    // =====================================================
+
+    private bool ShowBatchModal;
+
+    private bool LoadingBatchDetails;
+
+    private bool BatchDetailsLoaded;
+
+    private string? BatchError;
+
+    private MedicationRow? SelectedMedication;
+
+    private List<MedicationBatchRow> BatchDetails = [];
+
+    private static DateOnly Today =>
+        DateOnly.FromDateTime(
+            DateTimeOffset.UtcNow
+                .ToOffset(TimeSpan.FromHours(7))
+                .DateTime);
+
+
+    // =====================================================
+    // FILTER OPTIONS
+    // =====================================================
+
+    private readonly (string Key, string Label)[] Filters =
+    [
+        ("all", "Tất cả"),
+
+        ("available", "Khả dụng"),
+
+        ("low", "Sắp hết"),
+
+        ("unavailable", "Không khả dụng"),
+
+        ("expiring", "Sắp hết hạn"),
+
+        ("expired", "Đã hết hạn"),
+
+        ("unverified", "Chưa xác minh"),
+
+        ("shortage", "Thiếu tồn giữ chỗ"),
+
+        ("mismatch", "Lệch tồn"),
+
+        ("unknown", "Chưa đồng bộ"),
+
+        ("inactive", "Ngừng hoạt động")
+    ];
+
+    // =====================================================
+    // COMPUTED METRICS
+    // =====================================================
+
+    private int AvailableCount =>
+        Medication.Count(IsAvailable);
+
+    private int UnavailableCount =>
+        Medication.Count(IsUnavailable);
+
+    private int LowStockCount =>
+        Medication.Count(IsLowStock);
+
+    private string MetricValue(int value) =>
+        Loaded ? value.ToString("N0") : "—";
+
+    private static bool IsAvailable(
+        MedicationRow med)
+    {
+        return med.IsActive &&
+
+               med.StockDataLoaded &&
+
+               !med.HasStockMismatch &&
+
+               med.UsableAvailableStock > 0;
+    }
+
+    private static bool IsUnavailable(
+        MedicationRow med)
+    {
+        return !med.IsActive ||
+
+               (
+                   med.StockDataLoaded &&
+
+                   !med.HasStockMismatch &&
+
+                   med.UsableAvailableStock <= 0
+               );
+    }
+
+    private static bool IsLowStock(
+        MedicationRow med)
+    {
+        return med.IsActive &&
+
+               med.StockDataLoaded &&
+
+               !med.HasStockMismatch &&
+
+               med.UsableAvailableStock > 0 &&
+
+               med.UsableAvailableStock <=
+                   med.LowStockThreshold;
+    }
+
+    // =====================================================
+    // FILTER MATCHING
+    // =====================================================
+
+    private static bool MatchesStockFilter(
+        MedicationRow med,
+        string filter)
+    {
+        return filter switch
+        {
+            "available" =>
+                IsAvailable(med),
+
+            "low" =>
+                IsLowStock(med),
+
+            "unavailable" =>
+                IsUnavailable(med),
+
+            "expiring" =>
+                med.IsActive &&
+                med.StockDataLoaded &&
+                med.ExpiringSoonBatchCount > 0,
+
+            "expired" =>
+                med.IsActive &&
+                med.StockDataLoaded &&
+                med.ExpiredBatchCount > 0,
+
+            "unverified" =>
+                med.IsActive &&
+                med.StockDataLoaded &&
+                med.UnverifiedBatchCount > 0,
+
+            "shortage" =>
+                med.IsActive &&
+                med.StockDataLoaded &&
+                med.ReservationShortage > 0,
+
+            "mismatch" =>
+                med.IsActive &&
+                med.StockDataLoaded &&
+                med.HasStockMismatch,
+
+            "unknown" =>
+                med.IsActive &&
+                !med.StockDataLoaded,
+
+            "inactive" =>
+                !med.IsActive,
+
+            _ => true
+        };
+    }
+
+    private int CountByFilter(string filter)
+    {
+        return Medication.Count(
+            m => MatchesStockFilter(
+                m,
+                filter));
+    }
+
+    // =====================================================
+    // WARNING SORT PRIORITY
+    // =====================================================
+
+    private static int WarningPriority(
+        MedicationRow med)
+    {
+        if (!med.IsActive)
+            return 10;
+
+        if (!med.StockDataLoaded)
+            return 0;
+
+        if (med.HasStockMismatch)
+            return 0;
+
+        if (med.ReservationShortage > 0)
+            return 1;
+
+        if (med.ExpiredBatchCount > 0)
+            return 2;
+
+        if (med.UnverifiedBatchCount > 0)
+            return 3;
+
+        if (med.UsableAvailableStock <= 0)
+            return 4;
+
+        if (IsLowStock(med))
+            return 5;
+
+        if (med.ExpiringSoonBatchCount > 0)
+            return 6;
+
+        return 7;
+    }
+
+    // =====================================================
+    // SEARCH AND FILTER
+    // =====================================================
+
+    private List<MedicationRow> FilteredMedications
+    {
+        get
+        {
+            var keyword =
+                Normalize(Search.Trim().TrimStart('#'));
+
+            var query = Medication
+
+                .Where(m =>
+
+                    keyword.Length == 0 ||
+
+                    Normalize(m.Name)
+                        .Contains(keyword) ||
+
+                    Normalize(m.Unit)
+                        .Contains(keyword) ||
+
+                    Normalize(m.Description)
+                        .Contains(keyword) ||
+
+                    m.Id.ToString()
+                        .Contains(keyword))
+
+                .Where(m =>
+                    MatchesStockFilter(
+                        m,
+                        StockFilter))
+
+                .Where(m =>
+
+                    ActivityFilter == "all" ||
+
+                    (
+                        ActivityFilter == "active" &&
+                        m.IsActive
+                    ) ||
+
+                    (
+                        ActivityFilter == "inactive" &&
+                        !m.IsActive
+                    ));
+
+            return SortBy switch
+            {
+                "newest" => query
+
+                    .OrderByDescending(m => m.Id)
+
+                    .ToList(),
+
+                "name" => query
+
+                    .OrderBy(m => m.Name)
+
+                    .ThenBy(m => m.Id)
+
+                    .ToList(),
+
+                "stockAsc" => query
+
+                    .OrderByDescending(m =>
+                        m.StockDataLoaded &&
+                        !m.HasStockMismatch)
+
+                    .ThenBy(m =>
+                        m.UsableAvailableStock)
+
+                    .ThenBy(m => m.Name)
+
+                    .ToList(),
+
+                "stockDesc" => query
+
+                    .OrderByDescending(m =>
+                        m.StockDataLoaded &&
+                        !m.HasStockMismatch)
+
+                    .ThenByDescending(m =>
+                        m.UsableAvailableStock)
+
+                    .ThenBy(m => m.Name)
+
+                    .ToList(),
+
+                "priceAsc" => query
+
+                    .OrderBy(m => m.Price)
+
+                    .ThenBy(m => m.Name)
+
+                    .ToList(),
+
+                "priceDesc" => query
+
+                    .OrderByDescending(m => m.Price)
+
+                    .ThenBy(m => m.Name)
+
+                    .ToList(),
+
+                _ => query
+
+                    .OrderBy(WarningPriority)
+
+                    .ThenBy(m => m.Name)
+
+                    .ThenBy(m => m.Id)
+
+                    .ToList()
+            };
+        }
+    }
+
+    // =====================================================
+    // PAGINATION
+    // =====================================================
+
+    private int TotalPages =>
+        Math.Max(
+            1,
+            (int)Math.Ceiling(
+                FilteredMedications.Count /
+                (double)PageSize));
+
+    private IEnumerable<MedicationRow> PagedMedications =>
+        FilteredMedications
+
+            .Skip(
+                (Math.Min(CurrentPage, TotalPages) - 1)
+                * PageSize)
+
+            .Take(PageSize);
+
+    private void ResetPage()
+    {
+        CurrentPage = 1;
+    }
+
+    private void PreviousPage()
+    {
+        CurrentPage =
+            Math.Max(1, CurrentPage - 1);
+    }
+
+    private void NextPage()
+    {
+        CurrentPage =
+            Math.Min(TotalPages, CurrentPage + 1);
+    }
+
+    // =====================================================
+    // FILTER HANDLERS
+    // =====================================================
+
+    private string MetricClass(string filter)
+    {
+        return StockFilter == filter
+
+            ? "metric-card medication-metric active"
+
+            : "metric-card medication-metric";
+    }
+
+    private string ExpiryMetricClass(
+        string filter,
+        string tone)
+    {
+        return StockFilter == filter
+
+            ? $"medication-expiry-card {tone} active"
+
+            : $"medication-expiry-card {tone}";
+    }
+
+    private void ChangeFilter(string filter)
+    {
+        StockFilter = filter;
+
+        ActivityFilter = "all";
+
+        ResetPage();
+    }
+
+    private void QuickFilter(string filter)
+    {
+        Search = "";
+
+        ActivityFilter = "all";
+
+        StockFilter = filter;
+
+        ResetPage();
+    }
+
+    private void ClearFilters()
+    {
+        Search = "";
+
+        StockFilter = "all";
+
+        ActivityFilter = "all";
+
+        SortBy = "warning";
+
+        PageSize = 10;
+
+        ResetPage();
+    }
+
+    // =====================================================
+    // INITIALIZE
+    // =====================================================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // =====================================================
+    // AUTHENTICATION
+    // =====================================================
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User
+            .FindFirst("access_token")?.Value
+
+            ?? throw new ApiException(
+                "Phiên đăng nhập hết hạn.",
+                401);
+    }
+
+    // =====================================================
+    // MERGE STOCK ALERT DATA
+    // =====================================================
+
+    private static void ApplyStockData(
+        MedicationRow medication,
+        StockAlertRow? alert)
+    {
+        medication.StockDataLoaded = false;
+
+        medication.UsableStock = 0;
+
+        medication.UsableAvailableStock = 0;
+
+        medication.ReservationShortage = 0;
+
+        medication.ExpiringSoonBatchCount = 0;
+
+        medication.ExpiredBatchCount = 0;
+
+        medication.UnverifiedBatchCount = 0;
+
+        medication.HasStockMismatch = false;
+
+        // API alerts chỉ thống kê thuốc đang hoạt động.
+        // Không suy diễn hạn sử dụng cho thuốc đã ngừng hoạt động.
+
+        if (!medication.IsActive)
+        {
+            return;
+        }
+
+        // =====================================================
+        // MEDICATION WITHOUT ALERTS
+        // =====================================================
+
+        // MedicationStockService chỉ loại bỏ
+        // những thuốc có AlertLevel = Normal.
+        //
+        // Normal nghĩa là:
+        // - Tồn kho tổng và tồn theo lô khớp nhau.
+        // - Không có lô hết hạn hoặc chưa xác minh.
+        // - Không có lô sắp hết hạn.
+        // - Tồn khả dụng lớn hơn ngưỡng cảnh báo.
+
+        if (alert is null)
+        {
+            if (medication.Stock < 0 ||
+
+                medication.ReservedStock < 0 ||
+
+                medication.ReservedStock >
+                    medication.Stock ||
+
+                medication.AvailableStock !=
+                    medication.Stock -
+                    medication.ReservedStock ||
+
+                medication.AvailableStock <=
+                    medication.LowStockThreshold)
+            {
+                // Dữ liệu từ hai API có thể chưa đồng bộ.
+
+                return;
+            }
+
+            medication.UsableStock =
+                medication.Stock;
+
+            medication.UsableAvailableStock =
+                medication.AvailableStock;
+
+            medication.StockDataLoaded = true;
+
+            return;
+        }
+
+        // =====================================================
+        // CHECK SNAPSHOT CONSISTENCY
+        // =====================================================
+
+        if (alert.Stock != medication.Stock ||
+
+            alert.ReservedStock !=
+                medication.ReservedStock ||
+
+            alert.LowStockThreshold !=
+                medication.LowStockThreshold ||
+
+            !alert.UsableStock.HasValue ||
+
+            !alert.UsableAvailableStock.HasValue ||
+
+            !alert.ExpiringSoonBatchCount.HasValue ||
+
+            !alert.ExpiredBatchCount.HasValue ||
+
+            !alert.UnverifiedBatchCount.HasValue)
+        {
+            // Không sử dụng số liệu nếu API trả dữ liệu
+            // chưa đầy đủ hoặc tồn kho vừa thay đổi.
+
+            return;
+        }
+
+        // =====================================================
+        // COPY BACKEND ALERT INFORMATION
+        // =====================================================
+
+        medication.UsableStock =
+            alert.UsableStock.Value;
+
+        medication.UsableAvailableStock =
+            alert.UsableAvailableStock.Value;
+
+        medication.ReservationShortage =
+            alert.ReservationShortage;
+
+        medication.ExpiringSoonBatchCount =
+            alert.ExpiringSoonBatchCount.Value;
+
+        medication.ExpiredBatchCount =
+            alert.ExpiredBatchCount.Value;
+
+        medication.UnverifiedBatchCount =
+            alert.UnverifiedBatchCount.Value;
+
+        medication.HasStockMismatch =
+            alert.HasStockMismatch;
+
+        medication.StockDataLoaded = true;
+    }
+
+    // =====================================================
+    // LOAD MEDICATIONS AND ALERTS
+    // =====================================================
+
+    private async Task LoadAsync()
+    {
+        await _loadGate.WaitAsync();
+
+        Loading = true;
+
+        ListError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            // ==================== MEDICATIONS ====================
+
+            var latest =
+                await Api.GetAsync<List<MedicationRow>>(
+                    "api/medications",
+                    token);
+
+            if (latest is null)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh mục thuốc hợp lệ.");
+            }
+
+            // ==================== STOCK ALERTS ====================
+
+            var alerts =
+                await Api.GetAsync<List<StockAlertRow>>(
+                    "api/medication-stock/alerts",
+                    token);
+
+            if (alerts is null)
+            {
+                throw new InvalidOperationException(
+                    "API không trả dữ liệu cảnh báo kho hợp lệ.");
+            }
+
+            var alertMap = alerts.ToDictionary(
+                a => a.MedicationId);
+
+            // ==================== MERGE DATA ====================
+
+            foreach (var med in latest)
+            {
+                alertMap.TryGetValue(
+                    med.Id,
+                    out var alert);
+
+                ApplyStockData(
+                    med,
+                    alert);
+            }
+
+            Medication = latest;
+
+            // ==================== PRESERVE THRESHOLD DRAFTS ====================
+
+            var ids = Medication
+
+                .Select(m => m.Id)
+
+                .ToHashSet();
+
+            foreach (var id in _thresholdDrafts.Keys.ToArray())
+            {
+                if (!ids.Contains(id))
+                {
+                    _thresholdDrafts.Remove(id);
+                }
+            }
+
+            Loaded = true;
+
+            CurrentPage = Math.Clamp(
+                CurrentPage,
+                1,
+                TotalPages);
+
+            // ==================== REFRESH OPEN DETAIL ====================
+
+            if (ShowBatchModal && SelectedMedication is not null)
+            {
+                var current = Medication.FirstOrDefault(
+                    m => m.Id == SelectedMedication.Id);
+
+                if (current is null)
+                {
+                    SelectedMedication = null;
+
+                    ShowBatchModal = false;
+
+                    BatchDetails = [];
+                }
+                else
+                {
+                    SelectedMedication = current;
+
+                    if (!LoadingBatchDetails)
+                    {
+                        await LoadBatchDetailsCoreAsync(
+                            current.Id);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Loaded = false;
+
+            BatchDetailsLoaded = false;
+
+            ListError =
+                "Không tải được danh mục thuốc: " +
+                ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+
+            _loadGate.Release();
+        }
+    }
+
+    // =====================================================
+    // CREATE MEDICATION
+    // =====================================================
+
+    private bool HasDuplicateMedication =>
+
+        !string.IsNullOrWhiteSpace(Form.Name) &&
+
+        Medication.Any(m =>
+
+            string.Equals(
+                m.Name.Trim(),
+                Form.Name.Trim(),
+                StringComparison.OrdinalIgnoreCase) &&
+
+            string.Equals(
+                m.Unit.Trim(),
+                Form.Unit.Trim(),
+                StringComparison.OrdinalIgnoreCase));
+
+    private void ToggleForm()
+    {
+        if (Saving)
+            return;
+
+        ShowForm = !ShowForm;
+
+        Form = new CreateMedicationForm();
+
+        Error = null;
+
+        Success = null;
+    }
+
+    private async Task CreateAsync()
+    {
+        if (Saving || !Loaded)
+            return;
+
+        Error = null;
+
+        Success = null;
+
+        if (string.IsNullOrWhiteSpace(Form.Name) ||
+
+            string.IsNullOrWhiteSpace(Form.Unit))
+        {
+            Error =
+                "Tên thuốc và đơn vị không được để trống.";
+
+            return;
+        }
+
+        Saving = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var name = Form.Name.Trim();
+
+            var created =
+                await Api.PostAsync<MedicationRow>(
+
+                    "api/medications",
+
+                    new
+                    {
+                        name,
+
+                        unit = Form.Unit.Trim(),
+
+                        description =
+                            string.IsNullOrWhiteSpace(
+                                Form.Description)
+
+                                ? null
+
+                                : Form.Description.Trim(),
+
+                        price = Form.Price,
+
+                        // Không nhập tồn trực tiếp.
+
+                        stock = 0,
+
+                        lowStockThreshold =
+                            Form.LowStockThreshold
+                    },
+
+                    token);
+
+            if (created is null || created.Id <= 0)
+            {
+                throw new InvalidOperationException(
+                    "Chưa xác minh được thuốc vừa tạo.");
+            }
+
+            ClearFilters();
+
+            // Thuốc mới chưa có lô nên chưa khả dụng.
+
+            StockFilter = "unavailable";
+
+            SortBy = "newest";
+
+            Success =
+                $"Tạo thuốc {name} thành công.";
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // =====================================================
+    // THRESHOLD DRAFT
+    // =====================================================
+
+    private string ThresholdText(
+        MedicationRow med)
+    {
+        return _thresholdDrafts.TryGetValue(
+            med.Id,
+            out var draft)
+
+            ? draft.Text
+
+            : med.LowStockThreshold.ToString(
+                CultureInfo.InvariantCulture);
+    }
+
+    private void ChangeThreshold(
+        MedicationRow med,
+        string? text)
+    {
+        if (Saving)
+            return;
+
+        text ??= "";
+
+        if (_thresholdDrafts.TryGetValue(
+            med.Id,
+            out var existing))
+        {
+            // Giữ nguyên giá trị ban đầu để phát hiện
+            // cập nhật từ phiên làm việc khác.
+
+            if (!HasThresholdConflict(med) &&
+
+                TryThreshold(text, out var value) &&
+
+                value == med.LowStockThreshold)
+            {
+                _thresholdDrafts.Remove(med.Id);
+
+                return;
+            }
+
+            existing.Text = text;
+        }
+        else
+        {
+            if (TryThreshold(text, out var value) &&
+
+                value == med.LowStockThreshold)
+            {
+                return;
+            }
+
+            _thresholdDrafts[med.Id] =
+                new ThresholdDraft
+                {
+                    Text = text,
+
+                    OriginalValue =
+                        med.LowStockThreshold
+                };
+        }
+    }
+
+    private void ResetThreshold(int id)
+    {
+        if (!Saving)
+        {
+            _thresholdDrafts.Remove(id);
+        }
+    }
+
+    private static bool TryThreshold(
+        string? text,
+        out int threshold)
+    {
+        return int.TryParse(
+
+            text,
+
+            NumberStyles.Integer,
+
+            CultureInfo.InvariantCulture,
+
+            out threshold)
+
+            && threshold >= 0;
+    }
+
+    private bool HasInvalidThreshold(
+        MedicationRow med)
+    {
+        return _thresholdDrafts.TryGetValue(
+            med.Id,
+            out var draft)
+
+            && !TryThreshold(
+                draft.Text,
+                out _);
+    }
+
+    private bool HasThresholdConflict(
+        MedicationRow med)
+    {
+        return _thresholdDrafts.TryGetValue(
+            med.Id,
+            out var draft)
+
+            && draft.OriginalValue !=
+                med.LowStockThreshold;
+    }
+
+    private bool CanSaveThreshold(
+        MedicationRow med)
+    {
+        return Loaded &&
+
+               _thresholdDrafts.TryGetValue(
+                   med.Id,
+                   out var draft) &&
+
+               !HasThresholdConflict(med) &&
+
+               TryThreshold(
+                   draft.Text,
+                   out var value) &&
+
+               value != med.LowStockThreshold;
+    }
+
+    // =====================================================
+    // SAVE THRESHOLD
+    // =====================================================
+
+    private async Task SaveThresholdAsync(
+        MedicationRow med)
+    {
+        if (Saving || !CanSaveThreshold(med))
+            return;
+
+        ThresholdFeedbackMedicationId = med.Id;
+        ThresholdFeedbackError = null;
+        ThresholdFeedbackSuccess = null;
+
+        if (!_thresholdDrafts.TryGetValue(
+                med.Id,
+                out var draft) ||
+
+            !TryThreshold(
+                draft.Text,
+                out var threshold))
+        {
+            ThresholdFeedbackError =
+                "Ngưỡng cảnh báo không hợp lệ.";
+
+            return;
+        }
+
+        Saving = true;
+
+        SavingMedicationId = med.Id;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            // ==================== RECHECK CURRENT THRESHOLD ====================
+
+            var latest =
+                await Api.GetAsync<List<MedicationRow>>(
+                    "api/medications",
+                    token);
+
+            var current =
+                latest?.FirstOrDefault(
+                    m => m.Id == med.Id);
+
+            if (current is null)
+            {
+                ThresholdFeedbackError =
+                    "Không tìm thấy thuốc cần cập nhật.";
+
+                return;
+            }
+
+            if (current.LowStockThreshold !=
+                draft.OriginalValue)
+            {
+                ThresholdFeedbackError =
+                    "Ngưỡng cảnh báo đã thay đổi ở phiên khác. " +
+                    "Vui lòng hủy thay đổi và nhập lại.";
+
+                await LoadAsync();
+
+                return;
+            }
+
+            // ==================== SAVE ====================
+
+            await Api.PatchAsync<int>(
+
+                $"api/medication-stock/threshold/{med.Id}",
+
+                new
+                {
+                    threshold
+                },
+
+                token);
+
+            // Chỉ xóa draft khi API đã lưu thành công.
+
+            _thresholdDrafts.Remove(med.Id);
+
+            ThresholdFeedbackSuccess =
+                $"Đã cập nhật ngưỡng cảnh báo cho {med.Name}.";
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ThresholdFeedbackError = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+
+            SavingMedicationId = null;
+        }
+    }
+
+    // =====================================================
+    // BATCH DETAIL SUMMARY
+    // =====================================================
+
+    private long BatchTotalStock =>
+        BatchDetails.Sum(
+            b => (long)b.Stock);
+
+    private long BatchUsableStock =>
+        BatchDetails
+
+            .Where(IsBatchUsable)
+
+            .Sum(b => (long)b.Stock);
+
+    private bool BatchStockMismatch =>
+
+        SelectedMedication is null ||
+
+        SelectedMedication.Stock < 0 ||
+
+        SelectedMedication.ReservedStock < 0 ||
+
+        SelectedMedication.ReservedStock >
+            SelectedMedication.Stock ||
+
+        BatchDetails.Any(b => b.Stock < 0) ||
+
+        BatchTotalStock !=
+            SelectedMedication.Stock;
+
+    private long BatchUsableAvailableStock
+    {
+        get
+        {
+            if (SelectedMedication is null ||
+
+                !SelectedMedication.IsActive ||
+
+                BatchStockMismatch)
+            {
+                return 0;
+            }
+
+            return Math.Max(
+
+                0L,
+
+                BatchUsableStock -
+                SelectedMedication.ReservedStock);
+        }
+    }
+
+    private static bool IsBatchUsable(
+        MedicationBatchRow batch)
+    {
+        return batch.Stock > 0 &&
+
+               batch.IsUsable &&
+
+               !string.IsNullOrWhiteSpace(
+                   batch.BatchNumber) &&
+
+               batch.ExpiryDate.HasValue &&
+
+               batch.ExpiryDate.Value >= Today;
+    }
+
+    // =====================================================
+    // OPEN BATCH MODAL
+    // =====================================================
+
+    private async Task ViewBatchesAsync(
+        MedicationRow med)
+    {
+        if (Saving ||
+
+            LoadingBatchDetails ||
+
+            ShowBatchModal)
+        {
+            return;
+        }
+
+        SelectedMedication = med;
+
+        BatchDetails = [];
+
+        BatchError = null;
+
+        BatchDetailsLoaded = false;
+
+        ShowBatchModal = true;
+
+        await LoadBatchDetailsCoreAsync(
+            med.Id);
+    }
+
+    // =====================================================
+    // RELOAD BATCH DETAIL
+    // =====================================================
+
+    private async Task ReloadBatchDetailsAsync()
+    {
+        if (LoadingBatchDetails ||
+
+            SelectedMedication is null)
+        {
+            return;
+        }
+
+        // Làm mới cả tồn kho tổng và tồn theo lô,
+        // tránh sử dụng số lượng giữ chỗ cũ.
+
+        await LoadAsync();
+    }
+
+    // =====================================================
+    // GET BATCH DETAILS FROM API
+    // =====================================================
+
+    private async Task LoadBatchDetailsCoreAsync(
+        int medicationId)
+    {
+        if (LoadingBatchDetails)
+            return;
+
+        LoadingBatchDetails = true;
+
+        BatchDetailsLoaded = false;
+
+        BatchError = null;
+
+        BatchDetails = [];
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var batches =
+                await Api.GetAsync<List<MedicationBatchRow>>(
+
+                    $"api/medication-stock/batches/{medicationId}",
+
+                    token);
+
+            if (batches is null)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách lô thuốc.");
+            }
+
+            if (batches.Any(b =>
+                b.MedicationId != medicationId))
+            {
+                throw new InvalidOperationException(
+                    "Danh sách lô không thuộc thuốc đang chọn.");
+            }
+
+            // Kiểm tra modal vẫn đang xem đúng thuốc.
+
+            if (!ShowBatchModal ||
+
+                SelectedMedication?.Id != medicationId)
+            {
+                return;
+            }
+
+            BatchDetails = batches
+
+                .Where(b => b.Stock > 0)
+
+                .OrderBy(b => b.ExpiryDate == null)
+
+                .ThenBy(b => b.ExpiryDate)
+
+                .ThenBy(b => b.ReceivedAt)
+
+                .ThenBy(b => b.Id)
+
+                .ToList();
+
+            BatchDetailsLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            BatchError =
+                "Không tải được lô thuốc: " +
+                ex.Message;
+        }
+        finally
+        {
+            LoadingBatchDetails = false;
+        }
+    }
+
+    // =====================================================
+    // CLOSE BATCH MODAL
+    // =====================================================
+
+    private void CloseBatchModal()
+    {
+        if (LoadingBatchDetails)
+            return;
+
+        ShowBatchModal = false;
+
+        SelectedMedication = null;
+
+        BatchDetails = [];
+
+        BatchDetailsLoaded = false;
+
+        BatchError = null;
+    }
+
+    // =====================================================
+    // MEDICATION STATUS
+    // =====================================================
+
+    private static string StatusLabel(
+        MedicationRow med)
+    {
+        if (!med.IsActive)
+            return "Ngừng hoạt động";
+
+        if (!med.StockDataLoaded)
+            return "Chưa đồng bộ";
+
+        if (med.HasStockMismatch)
+            return "Lệch tồn kho";
+
+        if (med.UsableAvailableStock <= 0)
+            return "Hết khả dụng";
+
+        if (IsLowStock(med))
+            return "Sắp hết";
+
+        if (med.ExpiredBatchCount > 0 ||
+            med.UnverifiedBatchCount > 0 ||
+            med.ExpiringSoonBatchCount > 0)
+        {
+            return string.Empty; // Trả về rỗng để HTML bên dưới chỉ in đúng 1 dòng chi tiết lô
+        }
+
+        return "Bình thường";
+    }
+
+    private static string StatusClass(
+        MedicationRow med)
+    {
+        if (!med.IsActive ||
+
+            !med.StockDataLoaded)
+        {
+            return
+                "medication-status medication-status-inactive";
+        }
+
+        if (med.HasStockMismatch ||
+
+            med.UsableAvailableStock <= 0)
+        {
+            return
+                "medication-status medication-status-empty";
+        }
+
+        if (IsLowStock(med) ||
+
+            med.ExpiringSoonBatchCount > 0 ||
+
+            med.ExpiredBatchCount > 0 ||
+
+            med.UnverifiedBatchCount > 0)
+        {
+            return
+                "medication-status medication-status-low";
+        }
+
+        return
+            "medication-status medication-status-normal";
+    }
+
+    private static string AvailableStockClass(
+        MedicationRow med)
+    {
+        if (!med.IsActive ||
+
+            !med.StockDataLoaded)
+        {
+            return "medication-muted";
+        }
+
+        if (med.HasStockMismatch ||
+
+            med.UsableAvailableStock <= 0)
+        {
+            return "medication-red";
+        }
+
+        if (IsLowStock(med))
+        {
+            return "medication-orange";
+        }
+
+        return "medication-blue";
+    }
+
+    private static string RowClass(
+        MedicationRow med)
+    {
+        if (!med.IsActive ||
+            !med.StockDataLoaded)
+        {
+            return "";
+        }
+
+        if (med.HasStockMismatch ||
+
+            med.UsableAvailableStock <= 0 ||
+
+            med.ExpiredBatchCount > 0)
+        {
+            return "medication-row-empty";
+        }
+
+        if (IsLowStock(med) ||
+
+            med.ExpiringSoonBatchCount > 0 ||
+
+            med.UnverifiedBatchCount > 0)
+        {
+            return "medication-row-low";
+        }
+
+        return "";
+    }
+
+    // =====================================================
+    // BATCH STATUS
+    // =====================================================
+
+    private static string BatchStatusLabel(
+        string status)
+    {
+        return status switch
+        {
+            "Valid" =>
+                "Còn hạn",
+
+            "ExpiringSoon" =>
+                "Sắp hết hạn",
+
+            "Expired" =>
+                "Đã hết hạn",
+
+            "Unverified" =>
+                "Chưa xác minh",
+
+            _ =>
+                "Chưa xác định"
+        };
+    }
+
+    private static string BatchStatusClass(
+        string status)
+    {
+        return status switch
+        {
+            "Valid" =>
+                "medication-status medication-status-normal",
+
+            "ExpiringSoon" =>
+                "medication-status medication-status-low",
+
+            "Expired" =>
+                "medication-status medication-status-empty",
+
+            _ =>
+                "medication-status medication-status-inactive"
+        };
+    }
+
+    // =====================================================
+    // DISPLAY HELPERS
+    // =====================================================
+
+    private static string Money(decimal amount)
+    {
+        return amount.ToString(
+
+            "N0",
+
+            CultureInfo.GetCultureInfo("vi-VN"))
+
+            + " ₫";
+    }
+
+    private static string LocalDate(DateTime value)
+    {
+        if (value == default)
+            return "—";
+
+        var utc = value.Kind == DateTimeKind.Local
+
+            ? value.ToUniversalTime()
+
+            : DateTime.SpecifyKind(
+                value,
+                DateTimeKind.Utc);
+
+        return utc.AddHours(7)
+
+            .ToString(
+                "dd/MM/yyyy HH:mm",
+                CultureInfo.InvariantCulture);
+    }
+
+    private static string Normalize(
+        string? value)
+    {
+        var text = (value ?? "")
+
+            .ToLowerInvariant()
+
+            .Replace('đ', 'd')
+
+            .Normalize(NormalizationForm.FormD);
+
+        return string.Concat(
+
+            text.Where(c =>
+
+                CharUnicodeInfo.GetUnicodeCategory(c) !=
+                    UnicodeCategory.NonSpacingMark))
+
+            .Normalize(NormalizationForm.FormC);
+    }
+
+    // =====================================================
+    // MEDICATION MODEL
+    // =====================================================
+
+    private sealed class MedicationRow
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public string Unit { get; set; } = "";
+
+        public string? Description { get; set; }
+
+        public decimal Price { get; set; }
+
+        public int Stock { get; set; }
+
+        public int ReservedStock { get; set; }
+
+        // Tồn vật lý chưa giữ chỗ.
+
+        public int AvailableStock { get; set; }
+
+        public int LowStockThreshold { get; set; }
+
+        public bool IsActive { get; set; }
+
+        // ==================== STOCK DATA ====================
+
+        public bool StockDataLoaded { get; set; }
+
+        public long UsableStock { get; set; }
+
+        public long UsableAvailableStock { get; set; }
+
+        public long ReservationShortage { get; set; }
+
+        // ==================== EXPIRY ====================
+
+        public int ExpiringSoonBatchCount { get; set; }
+
+        public int ExpiredBatchCount { get; set; }
+
+        public int UnverifiedBatchCount { get; set; }
+
+        // ==================== CONSISTENCY ====================
+
+        public bool HasStockMismatch { get; set; }
+    }
+
+    // =====================================================
+    // STOCK ALERT MODEL
+    // =====================================================
+
+    private sealed class StockAlertRow
+    {
+        public int MedicationId { get; set; }
+
+        public string MedicationName { get; set; } = "";
+
+        public string Unit { get; set; } = "";
+
+        public int Stock { get; set; }
+
+        public int ReservedStock { get; set; }
+
+        public int AvailableStock { get; set; }
+
+        public int LowStockThreshold { get; set; }
+
+        // Nullable để phát hiện Backend chưa cập nhật DTO.
+
+        public long? UsableStock { get; set; }
+
+        public long? UsableAvailableStock { get; set; }
+
+        public long ReservationShortage { get; set; }
+
+        public int? ExpiringSoonBatchCount { get; set; }
+
+        public int? ExpiredBatchCount { get; set; }
+
+        public int? UnverifiedBatchCount { get; set; }
+
+        public long ExpiringSoonStock { get; set; }
+
+        public long ExpiredStock { get; set; }
+
+        public long UnverifiedStock { get; set; }
+
+        public int ExpiryWarningDays { get; set; } = 30;
+
+        public bool HasStockMismatch { get; set; }
+
+        public string AlertLevel { get; set; } = "";
+    }
+
+    // =====================================================
+    // MEDICATION BATCH MODEL
+    // =====================================================
+
+    private sealed class MedicationBatchRow
+    {
+        public int Id { get; set; }
+
+        public int MedicationId { get; set; }
+
+        public string? BatchNumber { get; set; }
+
+        public DateOnly? ExpiryDate { get; set; }
+
+        public int Stock { get; set; }
+
+        public DateTime ReceivedAt { get; set; }
+
+        public int? DaysUntilExpiry { get; set; }
+
+        public string ExpiryStatus { get; set; } = "";
+
+        public bool IsUsable { get; set; }
+    }
+
+    // =====================================================
+    // THRESHOLD DRAFT MODEL
+    // =====================================================
+
+    private sealed class ThresholdDraft
+    {
+        public string Text { get; set; } = "";
+
+        public int OriginalValue { get; set; }
+    }
+
+    // =====================================================
+    // CREATE FORM MODEL
+    // =====================================================
+
+    private sealed class CreateMedicationForm
+    {
+        [Required(ErrorMessage = "Nhập tên thuốc.")]
+        [StringLength(150)]
+        public string Name { get; set; } = "";
+
+        [Required(ErrorMessage = "Nhập đơn vị.")]
+        [StringLength(30)]
+        public string Unit { get; set; } = "";
+
+        [Range(0, 1000000000)]
+        public decimal Price { get; set; }
+
+        [Range(0, int.MaxValue)]
+        public int LowStockThreshold { get; set; } = 10;
+
+        [StringLength(500)]
+        public string? Description { get; set; }
+    }
+
+
+}

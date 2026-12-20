@@ -1,0 +1,76 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+<span class="clinic-pill @ResolveColorClass()">
+    @Text
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+
+    [Parameter]
+    public string? Tone { get; set; }
+
+    private string ResolveColorClass()
+    {
+        if (!string.IsNullOrWhiteSpace(Tone))
+        {
+            return Tone.Trim().ToLowerInvariant() switch
+            {
+                "blue" or "info" => "is-blue",
+                "green" or "success" => "is-green",
+                "amber" or "yellow" or "warning" => "is-amber",
+                "purple" => "is-purple",
+                "red" or "danger" => "is-red",
+                _ => "is-neutral"
+            };
+        }
+
+        var v = (Text ?? "").Trim().ToLowerInvariant();
+
+        // Xanh lá: Hoàn thành, Đã thanh toán, Đã cấp phát, Hoạt động
+        if (v.Contains("hoàn thành") || v.Contains("completed") ||
+            v.Contains("đã thanh toán") || v == "paid" ||
+            v.Contains("đã cấp phát") || v.Contains("dispensed") ||
+            v.Contains("đã duyệt") || v.Contains("hoạt động") ||
+            v.Contains("bình thường") || v.Contains("tái khám"))
+        {
+            return "is-green";
+        }
+
+        // Xanh dương: Đã đặt, Đã xác nhận, Online
+        if (v.Contains("đã đặt") || v == "booked" ||
+            v.Contains("đã xác nhận") || v.Contains("confirmed") ||
+            v.Contains("online"))
+        {
+            return "is-blue";
+        }
+
+        // Tím: Đang khám, Đang thực hiện
+        if (v.Contains("đang khám") || v.Contains("inprogress") ||
+            v.Contains("đang thực hiện"))
+        {
+            return "is-purple";
+        }
+
+        // Đỏ: Hủy, Vắng mặt, Báo bận, Quá hạn, Hết
+        if (v.Contains("hủy") || v.Contains("cancel") ||
+            v.Contains("vắng") || v.Contains("missed") ||
+            v.Contains("bất thường") || v.Contains("hết") ||
+            v.Contains("ngừng"))
+        {
+            return "is-red";
+        }
+
+        // Vàng cam: Chờ, Chưa thanh toán, Một phần, Cần xử lý, Sắp hết
+        if (v.Contains("chờ") || v.Contains("pending") || v.Contains("waiting") ||
+            v.Contains("chưa thanh toán") || v.Contains("một phần") ||
+            v.Contains("cần xử lý") || v.Contains("báo bận") ||
+            v.Contains("sắp hết") || v.Contains("tại quầy"))
+        {
+            return "is-amber";
+        }
+
+        return "is-neutral";
+    }
+}

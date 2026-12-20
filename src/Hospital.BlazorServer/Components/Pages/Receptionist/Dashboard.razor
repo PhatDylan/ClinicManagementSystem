@@ -1,0 +1,2365 @@
+@page "/receptionist/dashboard"
+
+@attribute [Authorize(Roles = "Receptionist")]
+
+@using System.Globalization
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject ClinicRealtimeClient Realtime
+
+@implements IAsyncDisposable
+
+<PageTitle>Tổng quan lễ tân – An Nhiên</PageTitle>
+
+<div id="receptionist-room-dashboard">
+
+    @* ==================== WELCOME ==================== *@
+
+    @* ==================== WELCOME ==================== *@
+
+    <section class="patient-welcome">
+
+        <div class="patient-welcome-content">
+
+            <div class="patient-welcome-eyebrow">
+
+                <span class="patient-welcome-dot"></span>
+
+                KHÔNG GIAN LỄ TÂN /
+
+                <span class="patient-welcome-date">
+
+                    @DateTitle.ToUpperInvariant()
+
+                </span>
+
+            </div>
+
+            <h1>
+                Xin chào, lễ tân <span>@Name</span>
+            </h1>
+
+            <p>
+                Tiếp nhận bệnh nhân, quản lý lịch hẹn
+                và hướng dẫn đến phòng khám.
+            </p>
+
+        </div>
+
+    </section>
+
+    @* ==================== NOTIFICATIONS ==================== *@
+
+    @* ==================== HERO ==================== *@
+
+    <section class="rd-hero">
+
+        <div>
+
+            <small>● BẮT ĐẦU NGÀY LÀM VIỆC</small>
+
+            <h2>
+                Đón tiếp chu đáo,<br />
+                chăm sóc an tâm.
+            </h2>
+
+            <p>
+                Theo dõi lịch hẹn và hỗ trợ bệnh nhân
+                ngay từ quầy tiếp đón.
+            </p>
+
+        </div>
+
+        <div class="rd-hero-summary">
+
+            <strong>@TodayAppointments.Count lịch hẹn</strong>
+
+            <small>Được ghi nhận hôm nay</small>
+
+        </div>
+
+    </section>
+
+    @* ==================== METRICS ==================== *@
+
+    <div class="metric-grid rd-metrics">
+
+        @foreach (var metric in Metrics)
+        {
+            <div class="metric-card clinic-ui-metric @metric.Tone">
+
+                <span class="clinic-stat-label">
+
+                    @metric.Label
+
+                </span>
+
+                <b>@metric.Count.ToString("D2")</b>
+
+                <small>@metric.Description</small>
+
+            </div>
+        }
+
+    </div>
+
+    @* =====================================================
+       CHECK-IN ROOM GUIDANCE
+       ===================================================== *@
+
+    @if (CheckInReceipt is { } receipt)
+    {
+        <section class="rd-guidance @(receipt.HasRoom ? "assigned" : "unknown")" role="status">
+
+            <div class="rd-guidance-icon">
+
+                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
+
+                    <circle cx="12" cy="12" r="9" />
+
+                    <path d="m8 12 3 3 5-6" />
+
+                </svg>
+
+            </div>
+
+            <div class="rd-guidance-body">
+
+                <strong>Check-in thành công</strong>
+
+                <p>
+
+                    @receipt.DisplayPatientName · Lịch #@receipt.Id
+
+                </p>
+
+                <div class="rd-guidance-grid">
+
+                    <div>
+
+                        <span>Bác sĩ phụ trách</span>
+
+                        <strong>@receipt.DisplayDoctorName</strong>
+
+                    </div>
+
+                    <div>
+
+                        <span>Giờ khám</span>
+
+                        <strong>@receipt.TimeText</strong>
+
+                    </div>
+
+                    <div class="rd-guidance-room">
+
+                        <span>Phòng khám đã ghi nhận</span>
+
+                        <strong>@receipt.RoomText</strong>
+
+                    </div>
+
+                </div>
+
+                @if (receipt.HasRoom)
+                {
+                    <p class="rd-guidance-message">
+
+                        Vui lòng hướng dẫn bệnh nhân đến khu vực chờ
+                        của phòng khám đã ghi nhận và đợi bác sĩ gọi.
+
+                    </p>
+                }
+                else
+                {
+                    <p class="rd-guidance-message">
+
+                        Lịch hẹn chưa có thông tin phòng được lưu.
+                        Vui lòng xác minh với Admin hoặc bác sĩ
+                        trước khi hướng dẫn bệnh nhân.
+
+                    </p>
+                }
+
+            </div>
+
+            <button type="button" class="rd-guidance-close" aria-label="Đóng thông báo Check-in" @onclick="CloseReceipt">
+
+                ×
+
+            </button>
+
+        </section>
+    }
+
+    @* ==================== MAIN CONTENT ==================== *@
+
+    <div class="rd-main">
+
+        <section class="panel">
+
+            @if (!string.IsNullOrWhiteSpace(ListError))
+            {
+                <div class="error-banner">@ListError</div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(LookupError))
+            {
+                <div class="error-banner">@LookupError</div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(RealtimeError))
+            {
+                <div class="error-banner">@RealtimeError</div>
+            }
+
+            <div class="panel-head">
+
+                <div>
+
+                    <small class="rd-eyebrow">
+
+                        LỊCH HẸN TRONG NGÀY
+
+                    </small>
+
+                    <h2>Danh sách tiếp đón</h2>
+
+                    <p>
+
+                        @(ActiveTab == "today"
+
+                            ? $"Lịch khám hôm nay ({VietnamToday:dd/MM/yyyy})"
+
+                            : "Các lịch khám đã đặt trong những ngày tiếp theo.")
+
+                    </p>
+
+                </div>
+
+                <a href="/receptionist/appointments" class="button-outline">
+
+                    Xem tất cả →
+
+                </a>
+
+            </div>
+
+            @* ==================== FILTER ==================== *@
+
+            <section class="clinic-ui-filter clinic-ui-workflow">
+
+                <div class="clinic-ui-filter-header">
+
+                    <div>
+
+                        <strong>Bộ lọc tiếp đón</strong>
+
+                        <small>Theo dõi lịch và phòng khám.</small>
+
+                    </div>
+
+                    <button type="button" class="button-outline" @onclick="ShowToday">
+
+                        Đặt lại
+
+                    </button>
+
+                </div>
+
+                <div class="clinic-ui-filter-options">
+
+                    <button type="button" class="clinic-ui-filter-option @(ActiveTab == "today" ? "active" : "")"
+                            @onclick="ShowToday">
+
+                        Hôm nay
+
+                        <span>@TodayAppointments.Count</span>
+
+                    </button>
+
+                    <button type="button" class="clinic-ui-filter-option @(ActiveTab == "upcoming" ? "active" : "")"
+                            @onclick="ShowUpcoming">
+
+                        Sắp tới
+
+                        <span>@UpcomingAppointments.Count</span>
+
+                    </button>
+
+                </div>
+
+                <div class="clinic-ui-filter-grid">
+
+                    <label>
+
+                        Tìm kiếm
+
+                        <input class="admin-input" placeholder="Tên bệnh nhân, bác sĩ, phòng..." @bind="Search"
+                               @bind:event="oninput" />
+
+                    </label>
+
+                    <label>
+
+                        Phòng khám
+
+                        <select class="admin-input" @bind="RoomFilter">
+
+                            <option value="">Tất cả phòng</option>
+
+                            <option value="__unknown__">
+
+                                Chưa lưu thông tin phòng
+
+                            </option>
+
+                            @foreach (var room in AvailableRooms)
+                            {
+                                <option value="@room">@room</option>
+                            }
+
+                        </select>
+
+                    </label>
+
+                    <div class="clinic-ui-filter-action">
+
+                        <button type="button" class="button-outline" disabled="@Loading" @onclick="RefreshAsync">
+
+                            @(Loading ? "Đang tải..." : "Làm mới")
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <p class="clinic-ui-result-count">
+
+                    @FilteredAppointments.Count lịch hẹn phù hợp
+
+                </p>
+
+            </section>
+
+            @* ==================== APPOINTMENTS ==================== *@
+
+            @if (Loading && Appointments.Count == 0)
+            {
+                <div class="skeleton-line">
+
+                    Đang tải danh sách lịch hẹn...
+
+                </div>
+            }
+            else if (FilteredAppointments.Count == 0)
+            {
+                <div class="empty-table">
+
+                    Không có lịch hẹn phù hợp.
+
+                </div>
+            }
+            else
+            {
+                @foreach (var item in FilteredAppointments)
+                {
+                    <article @key="item.Id" class="rd-appointment">
+
+                        <div class="rd-time">
+
+                            <strong>@item.TimeText</strong>
+
+                            <small>
+
+                                @(item.IsToday
+
+                                    ? "Hôm nay"
+
+                                    : item.LocalDate.ToString("dd/MM"))
+
+                            </small>
+
+                        </div>
+
+                        <div class="rd-avatar">
+
+                            @AppointmentWorkflowRow.Initials(
+                                item.DisplayPatientName)
+
+                        </div>
+
+                        <div class="rd-patient">
+
+                            <button type="button" class="rd-patient-name" title="Xem thông tin bệnh nhân"
+                                    @onclick="() => OpenDetail(item.Id)">
+
+                                @item.DisplayPatientName
+
+                            </button>
+
+                            <small>
+
+                                @item.DisplayDoctorName
+
+                                @if (!string.IsNullOrWhiteSpace(
+                                    item.DoctorSpecialty))
+                                {
+                                    <span> · @item.DoctorSpecialty</span>
+                                }
+
+                            </small>
+
+                            <small>@item.ServiceDescription</small>
+
+                            <div class="rd-room @(item.HasRoom ? "" : "unknown")">
+
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+
+                                    <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+
+                                    <circle cx="12" cy="10" r="2.5" />
+
+                                </svg>
+
+                                @item.RoomText
+
+                            </div>
+
+                            <div class="rd-meta">
+
+                                <span>Mã lịch #@item.Id</span>
+
+                                <span class="rd-source">
+
+                                    @item.SourceText
+
+                                </span>
+
+                            </div>
+
+                        </div>
+
+                        <div class="rd-row-actions">
+
+                            <span class="@item.StatusCss">
+
+                                @item.StatusText
+
+                            </span>
+
+                            @if (ActiveTab == "today" &&
+                                 item.CanCheckIn)
+                            {
+                                <button type="button" class="button-primary" disabled="@(Loading || BusyIds.Count > 0)"
+                                        @onclick="() => CheckInAsync(item.Id)">
+
+                                    @(BusyIds.Contains(item.Id)
+
+                                        ? "Đang xử lý..."
+
+                                        : "Check-in")
+
+                                </button>
+                            }
+                            else if (item.Status == "waiting")
+                            {
+                                <button type="button" class="button-outline" @onclick="() => OpenDetail(item.Id)">
+
+                                    Xem phòng
+
+                                </button>
+                            }
+
+                            @if (FeedbackAppointmentId == item.Id && !string.IsNullOrWhiteSpace(Error))
+                            {
+                                <div class="error-banner">@Error</div>
+                            }
+
+                            @if (FeedbackAppointmentId == item.Id && !string.IsNullOrWhiteSpace(Success))
+                            {
+                                <div class="success-banner">@Success</div>
+                            }
+
+                        </div>
+
+                    </article>
+                }
+            }
+
+        </section>
+
+                @* ==================== SHORTCUTS ==================== *@
+
+        <aside class="panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <small class="rd-eyebrow">LỐI TẮT</small>
+
+                    <h2>Thao tác nhanh</h2>
+
+                    <p>Công việc thường dùng tại quầy</p>
+
+                </div>
+
+            </div>
+
+            <div class="rd-shortcuts">
+
+                @foreach (var shortcut in Shortcuts)
+                {
+                    <a href="@shortcut.Href" class="rd-shortcut-card @shortcut.Tone">
+
+                        <div class="rd-shortcut-icon" aria-hidden="true">
+                            @if (shortcut.Icon == "user-plus")
+                            {
+                                <svg xmlns="http://w3.org" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                                    <circle cx="9" cy="7" r="4" />
+                                    <line x1="19" y1="8" x2="19" y2="14" />
+                                    <line x1="22" y1="11" x2="16" y2="11" />
+                                </svg>
+                            }
+                            else if (shortcut.Icon == "patients")
+                            {
+                                <svg xmlns="http://w3.org" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                                    <circle cx="9" cy="7" r="4" />
+                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                                    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                                </svg>
+                            }
+                            else if (shortcut.Icon == "calendar")
+                            {
+                                <svg xmlns="http://w3.org" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                                    <line x1="16" y1="2" x2="16" y2="6" />
+                                    <line x1="8" y1="2" x2="8" y2="6" />
+                                    <line x1="3" y1="10" x2="21" y2="10" />
+                                </svg>
+                            }
+                            else
+                            {
+                                <svg xmlns="http://w3.org" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="2" y="5" width="20" height="14" rx="2" />
+                                    <line x1="2" y1="10" x2="22" y2="10" />
+                                </svg>
+                            }
+                        </div>
+
+                        <div class="rd-shortcut-body">
+
+                            <strong>@shortcut.Label</strong>
+
+                            <small>@shortcut.Description</small>
+
+                        </div>
+
+                        <span class="rd-shortcut-arrow" aria-hidden="true">→</span>
+
+                    </a>
+                }
+
+            </div>
+
+            <div class="rd-realtime">
+
+                <span class="rd-realtime-dot @(Realtime.IsConnected ? "connected" : "")">
+
+                </span>
+
+                @(Realtime.IsConnected
+
+                    ? "Dữ liệu lịch hẹn đang đồng bộ"
+
+                    : "Realtime chưa kết nối")
+
+            </div>
+
+        </aside>
+
+
+    </div>
+
+</div>
+
+@* =====================================================
+   PATIENT DETAIL MODAL
+   ===================================================== *@
+
+@if (DetailTarget is { } detail)
+{
+    <ClinicDetailModal Title="@($"Thông tin bệnh nhân - Lịch #{detail.Id}")" ShowCloseButton="true"
+                       CanClose="@(!BusyIds.Contains(detail.Id))" OnClose="CloseDetail" ErrorMessage="@Error">
+
+        <section class="panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <h2>Thông tin tiếp đón bệnh nhân</h2>
+
+                    <p>
+
+                        Chi tiết lịch khám #@detail.Id
+
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="patient-detail-grid">
+
+                <div>
+
+                    <span>Mã bệnh nhân</span>
+
+                    <strong>#@detail.PatientId</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Họ và tên</span>
+
+                    <strong>@detail.DisplayPatientName</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Số điện thoại</span>
+
+                    <strong>
+
+                        @Display(PatientInfo(detail.PatientId)?.Phone)
+
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Ngày sinh</span>
+
+                    <strong>
+
+                        @Display(PatientInfo(detail.PatientId)?.DateOfBirth)
+
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Giới tính</span>
+
+                    <strong>
+
+                        @Display(PatientInfo(detail.PatientId)?.Gender)
+
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Địa chỉ</span>
+
+                    <strong>
+
+                        @Display(PatientInfo(detail.PatientId)?.Address)
+
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Bác sĩ phụ trách</span>
+
+                    <strong>@detail.DisplayDoctorName</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Chuyên khoa</span>
+
+                    <strong>@Display(detail.DoctorSpecialty)</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Ngày giờ khám</span>
+
+                    <strong>@detail.DateText</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Nguồn đặt lịch</span>
+
+                    <strong>@detail.SourceText</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Trạng thái</span>
+
+                    <strong>@detail.StatusText</strong>
+
+                </div>
+
+                <div>
+
+                    <span>Ghi chú / Lý do khám</span>
+
+                    <strong>@Display(detail.Notes)</strong>
+
+                </div>
+
+            </div>
+
+            @* ==================== ROOM SNAPSHOT ==================== *@
+
+            <div class="rd-detail-room @(detail.HasRoom ? "" : "unknown")">
+
+                <div class="rd-detail-room-icon">
+
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round">
+
+                        <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+
+                        <circle cx="12" cy="10" r="2.5" />
+
+                    </svg>
+
+                </div>
+
+                <div class="rd-detail-room-info">
+
+                    <span>PHÒNG KHÁM ĐÃ GHI NHẬN</span>
+
+                    <strong>@detail.RoomText</strong>
+
+                    @if (detail.DoctorScheduleId.HasValue)
+                    {
+                        <small>
+
+                            Mã ca làm việc #@detail.DoctorScheduleId.Value
+
+                        </small>
+                    }
+
+                    @if (!detail.HasRoom)
+                    {
+                        <small>
+                            Cần xác minh phòng trước khi
+                            hướng dẫn bệnh nhân.
+                        </small>
+                    }
+                    else if (detail.Status == "waiting")
+                    {
+                        <small>
+                            Bệnh nhân đã Check-in.
+                            Hướng dẫn đến khu vực chờ của phòng khám.
+                        </small>
+                    }
+
+                </div>
+
+            </div>
+
+            @* ==================== SERVICES ==================== *@
+
+            <div style="margin-top:20px">
+
+                <h3>Dịch vụ đã đăng ký</h3>
+
+                @if (detail.RegisteredServices.Count == 0)
+                {
+                    <p class="small-muted">
+
+                        Không có dịch vụ đăng ký trước.
+
+                    </p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+
+                        <table class="data-table">
+
+                            <thead>
+                                <tr>
+                                    <th>Dịch vụ</th>
+                                    <th>Giá tham khảo</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                @foreach (var service in detail.RegisteredServices)
+                                {
+                                    <tr>
+
+                                        <td>@service.Name</td>
+
+                                        <td>
+
+                                            @(service.Price.HasValue
+
+                                                ? service.Price.Value.ToString(
+                                                    "N0",
+                                                    CultureInfo.GetCultureInfo("vi-VN"))
+                                                    + " đ"
+
+                                                : "Chưa có giá")
+
+                                        </td>
+
+                                    </tr>
+                                }
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+                }
+
+            </div>
+
+            @* ==================== MODAL ACTIONS ==================== *@
+
+            <div class="doctor-actions rd-modal-actions">
+
+                <button type="button" class="button-outline" disabled="@BusyIds.Contains(detail.Id)" @onclick="CloseDetail">
+
+                    Đóng
+
+                </button>
+
+                @* <button type="button" class="button-outline" disabled="@BusyIds.Contains(detail.Id)"
+                        @onclick="() => OpenHistory(detail.Id)">
+
+                    Lịch sử phòng
+
+                </button> *@
+
+                @if (detail.CanCheckIn)
+                {
+                    <button type="button" class="button-primary" disabled="@(Loading || BusyIds.Count > 0)"
+                            @onclick="() => CheckInAsync(detail.Id)">
+
+                        @(BusyIds.Contains(detail.Id)
+
+                            ? "Đang xử lý..."
+
+                            : "Check-in bệnh nhân")
+
+                    </button>
+                }
+
+                @if (FeedbackAppointmentId == detail.Id && !string.IsNullOrWhiteSpace(Error))
+                {
+                    <div class="error-banner">@Error</div>
+                }
+
+                @if (FeedbackAppointmentId == detail.Id && !string.IsNullOrWhiteSpace(Success))
+                {
+                    <div class="success-banner">@Success</div>
+                }
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* ==================== ROOM HISTORY MODAL ==================== *@
+
+@if (HistoryId > 0)
+{
+    <AppointmentRoomHistory @key="HistoryId" AppointmentId="@HistoryId" OnClose="CloseHistory" />
+}
+
+<style>
+
+    .rd-shortcuts {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .rd-shortcut-card {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 16px 18px;
+        border: 1px solid #e1ebf5;
+        border-radius: 12px;
+        background: #ffffff;
+        text-decoration: none;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .rd-shortcut-card:hover {
+        transform: translateX(3px);
+        background: #f8fbff;
+        border-color: #b8d6f3;
+        box-shadow: 0 6px 16px rgba(23, 105, 170, 0.08);
+    }
+
+    .rd-shortcut-icon {
+        width: 42px;
+        height: 42px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        border-radius: 11px;
+        transition: transform 0.18s ease;
+    }
+
+    .rd-shortcut-card:hover .rd-shortcut-icon {
+        transform: scale(1.05);
+    }
+
+    .rd-shortcut-card.tone-blue .rd-shortcut-icon {
+        background: #e8f2fd;
+        color: #1769aa;
+    }
+
+    .rd-shortcut-card.tone-green .rd-shortcut-icon {
+        background: #e6f6ee;
+        color: #1f8a62;
+    }
+
+    .rd-shortcut-card.tone-purple .rd-shortcut-icon {
+        background: #f2ebfe;
+        color: #7848c7;
+    }
+
+    .rd-shortcut-card.tone-orange .rd-shortcut-icon {
+        background: #fff3e2;
+        color: #c7741a;
+    }
+
+    .rd-shortcut-body {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .rd-shortcut-body strong {
+        color: #153a60;
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    .rd-shortcut-body small {
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    .rd-shortcut-arrow {
+        color: #9ab0c6;
+        font-size: 16px;
+        font-weight: 600;
+        transition: transform 0.18s ease, color 0.18s ease;
+    }
+
+    .rd-shortcut-card:hover .rd-shortcut-arrow {
+        color: #1769aa;
+        transform: translateX(3px);
+    }
+
+    .patient-welcome {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        margin-bottom: 25px;
+        padding: 5px 0;
+    }
+
+    .patient-welcome-content {
+        max-width: 900px;
+    }
+
+    .patient-welcome-eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+
+        color: #5482ad;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1.5px;
+    }
+
+    .patient-welcome-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+
+        background: #2180c7;
+    }
+
+    .patient-welcome h1 {
+        margin: 14px 0 10px;
+
+        color: #143d68;
+        font-size: clamp(25px, 2.4vw, 34px);
+        font-weight: 750;
+        line-height: 1.35;
+        letter-spacing: -0.6px;
+    }
+
+    .patient-welcome h1 span {
+        color: #176db4;
+    }
+
+    .patient-welcome p {
+        max-width: 750px;
+        margin: 0;
+
+        color: #7a91a8;
+        font-size: 13px;
+        line-height: 1.8;
+    }
+
+
+    .patient-welcome-date {
+        color: #7394b3;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1.3px;
+    }
+
+    @@media (max-width: 600px) {
+        .patient-welcome-eyebrow {
+            flex-wrap: wrap;
+            line-height: 1.7;
+        }
+    }
+
+
+    .rd-hero {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 22px;
+        margin-bottom: 20px;
+        padding: 27px;
+        border-radius: 16px;
+        background: linear-gradient(115deg, #165b97, #2486c7);
+        color: white;
+    }
+
+    .rd-hero h2 {
+        font-size: 29px;
+        line-height: 1.4;
+        color: white;
+        margin: 10px 0;
+    }
+
+    .rd-hero p {
+        color: #e3f1ff;
+        line-height: 1.7;
+        font-size: 13px;
+    }
+
+    .rd-hero-summary {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 18px;
+        border: 1px solid #ffffff40;
+        background: #ffffff18;
+        border-radius: 12px;
+    }
+
+    .rd-hero-summary strong {
+        font-size: 23px;
+    }
+
+    .rd-metrics {
+        margin: 20px 0;
+    }
+
+    .rd-main {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+        align-items: start;
+        gap: 20px;
+    }
+
+    .rd-main .panel {
+        min-width: 0;
+    }
+
+    .rd-eyebrow {
+        color: #5482ad;
+        font-size: 10px;
+        font-weight: 750;
+        letter-spacing: 1px;
+    }
+
+    .rd-appointment {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 17px 0;
+        border-bottom: 1px solid #e7edf3;
+    }
+
+    .rd-time {
+        min-width: 53px;
+        color: #1769aa;
+    }
+
+    .rd-time strong {
+        display: block;
+        font-size: 18px;
+    }
+
+    .rd-time small {
+        color: #8193a6;
+        font-size: 11px;
+    }
+
+    .rd-avatar {
+        width: 40px;
+        height: 40px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: #e6f1fc;
+        color: #1769aa;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .rd-patient {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .rd-patient-name {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #1769aa;
+        font-size: 14px;
+        font-weight: 700;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .rd-patient-name:hover {
+        text-decoration: underline;
+    }
+
+    .rd-patient small {
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .rd-room {
+        display: flex;
+        align-items: flex-start;
+        gap: 5px;
+        color: #1769aa;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+    }
+
+    .rd-room svg {
+        flex-shrink: 0;
+    }
+
+    .rd-room.unknown {
+        color: #a46b14;
+    }
+
+    .rd-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 7px;
+        color: #8193a6;
+        font-size: 11px;
+    }
+
+    .rd-source {
+        padding: 3px 7px;
+        background: #edf5fd;
+        color: #1769aa;
+        border-radius: 5px;
+    }
+
+    .rd-row-actions {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 7px;
+    }
+
+    #receptionist-room-dashboard .wf-status {
+        display: inline-flex;
+        padding: 6px 10px;
+        border-radius: 20px;
+        background: #eaf3fc;
+        color: #1769aa;
+        font-size: 11px;
+        font-weight: 650;
+        white-space: nowrap;
+    }
+
+    #receptionist-room-dashboard .wf-waiting {
+        background: #fff3df;
+        color: #a46b14;
+    }
+
+    #receptionist-room-dashboard .wf-completed {
+        background: #e5f4ed;
+        color: #25805f;
+    }
+
+    #receptionist-room-dashboard .wf-cancelled,
+    #receptionist-room-dashboard .wf-missed {
+        background: #fcecec;
+        color: #b34f4f;
+    }
+
+    .rd-shortcuts {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      
+    }
+
+    .rd-shortcuts a {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px;
+        border: 1px solid #dce8f4;
+        border-radius: 10px;
+        background: #f5f9fd;
+        color: #1769aa;
+        text-decoration: none;
+    }
+
+    .rd-shortcut-icon {
+        width: 37px;
+        height: 37px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        background: #e5f0fb;
+        border-radius: 9px;
+        font-size: 20px;
+    }
+
+    .rd-shortcuts a>div:nth-child(2) {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+    }
+
+    .rd-shortcuts small {
+        color: #71869b;
+        font-size: 11px;
+    }
+
+    .rd-realtime {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid #e7edf3;
+        color: #71869b;
+        font-size: 12px;
+    }
+    .rd-realtime-dot {
+        width: 8px;
+        height: 8px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: #9aabbc;
+    }
+
+    .rd-realtime-dot.connected {
+        background: #25805f;
+    }
+
+    /* ==================== CHECK-IN GUIDANCE ==================== */
+
+    .rd-guidance {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 15px;
+        padding: 20px;
+        margin: 20px 0;
+        border: 1px solid #c3e3d2;
+        background: #eff9f3;
+        border-radius: 13px;
+        color: #25805f;
+    }
+
+    .rd-guidance.unknown {
+        border-color: #f1e2c9;
+        background: #fff8ed;
+        color: #a46b14;
+    }
+
+    .rd-guidance-icon {
+        width: 48px;
+        height: 48px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        border-radius: 12px;
+        background: #dcefe4;
+    }
+
+    .rd-guidance.unknown .rd-guidance-icon {
+        background: #f5e8d0;
+    }
+
+    .rd-guidance-body {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .rd-guidance-body>strong {
+        font-size: 17px;
+    }
+
+    .rd-guidance-body p {
+        margin: 8px 0;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    .rd-guidance-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        padding: 15px;
+        margin: 12px 0;
+        background: #ffffffb8;
+        border: 1px solid #dce8df;
+        border-radius: 9px;
+    }
+
+    .rd-guidance-grid>div {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+    }
+
+    .rd-guidance-grid span {
+        color: #71869b;
+        font-size: 11px;
+    }
+
+    .rd-guidance-grid strong {
+        color: #365d7d;
+        font-size: 13px;
+    }
+
+    .rd-guidance-room {
+        grid-column: 1 / -1;
+    }
+
+    .rd-guidance-room strong {
+        font-size: 18px;
+        color: #1769aa;
+        overflow-wrap: anywhere;
+    }
+
+    .rd-guidance-close {
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font-size: 24px;
+        cursor: pointer;
+    }
+
+    /* ==================== DETAIL ROOM ==================== */
+
+    .rd-detail-room {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        margin-top: 18px;
+        padding: 17px;
+        border-radius: 11px;
+        background: #f0f7fd;
+        border: 1px solid #d6e7f7;
+    }
+
+    .rd-detail-room.unknown {
+        background: #fff8ed;
+        border-color: #f1e2c9;
+    }
+
+    .rd-detail-room-icon {
+        width: 46px;
+        height: 46px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        color: #1769aa;
+        background: #dcecfb;
+        border-radius: 10px;
+    }
+
+    .rd-detail-room-info {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        min-width: 0;
+    }
+
+    .rd-detail-room-info>span {
+        color: #71869b;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .rd-detail-room-info strong {
+        color: #1769aa;
+        font-size: 16px;
+        overflow-wrap: anywhere;
+    }
+
+    .rd-detail-room-info small {
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .rd-modal-actions {
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 20px;
+    }
+
+    @@media(max-width:1050px) {
+        .rd-main {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @@media(max-width:600px) {
+        .rd-hero {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+
+        .rd-appointment {
+            flex-wrap: wrap;
+        }
+
+        .rd-row-actions {
+            width: 100%;
+            flex-direction: row;
+            justify-content: flex-end;
+        }
+
+        .rd-guidance-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@code {
+
+    // ==================== API ====================
+
+    private const string AppointmentsUrl =
+        "api/appointments/all";
+
+    private const string CommandsUrl =
+        "api/appointments";
+
+    // ==================== DATA ====================
+
+    private List<AppointmentWorkflowRow> Appointments = [];
+
+    private List<PatientLookup> Patients = [];
+
+    private List<DoctorLookup> Doctors = [];
+
+    private AppointmentWorkflowRow? CheckInReceipt;
+
+    private readonly HashSet<int> BusyIds = [];
+
+    // ==================== STATE ====================
+
+    private string Name = "Lễ tân";
+
+    private bool Loading = true;
+
+    private bool Disposed;
+
+    private int LoadVersion;
+
+    private string? Error;
+    private int? FeedbackAppointmentId;
+
+    private string? ListError;
+
+    private string? LookupError;
+
+    private string? Success;
+
+    private string? RealtimeError;
+
+    // ==================== TIME ====================
+
+    private static DateTimeOffset VietnamNow =>
+        DateTimeOffset.UtcNow
+            .ToOffset(ClinicRoomUi.VietnamOffset);
+
+    private static DateTime VietnamToday =>
+        VietnamNow.Date;
+
+    private static string DateTitle =>
+        VietnamNow.ToString(
+            "dddd, dd 'tháng' MM, yyyy",
+            CultureInfo.GetCultureInfo("vi-VN"));
+
+    // ==================== DETAILS ====================
+
+    private int? DetailId;
+
+    private int HistoryId;
+
+    private int? ReturnDetailId;
+
+    private AppointmentWorkflowRow? DetailTarget =>
+        Appointments.FirstOrDefault(x => x.Id == DetailId);
+
+    private void OpenDetail(int id)
+    {
+        if (BusyIds.Count > 0)
+            return;
+
+        Error = null;
+
+        HistoryId = 0;
+
+        DetailId = id;
+    }
+
+    private void CloseDetail()
+    {
+        if (DetailId.HasValue &&
+            BusyIds.Contains(DetailId.Value))
+        {
+            return;
+        }
+
+        DetailId = null;
+
+        Error = null;
+    }
+
+    private void OpenHistory(int id)
+    {
+        if (BusyIds.Count > 0 || id <= 0)
+            return;
+
+        // Không mở hai dialog cùng lúc.
+
+        ReturnDetailId = DetailId;
+
+        DetailId = null;
+
+        HistoryId = id;
+    }
+
+    private void CloseHistory()
+    {
+        HistoryId = 0;
+
+        if (ReturnDetailId.HasValue &&
+            Appointments.Any(x =>
+                x.Id == ReturnDetailId.Value))
+        {
+            DetailId = ReturnDetailId;
+        }
+
+        ReturnDetailId = null;
+    }
+
+    private void CloseReceipt()
+    {
+        CheckInReceipt = null;
+    }
+
+    // ==================== TODAY / UPCOMING ====================
+
+    private List<AppointmentWorkflowRow> TodayAppointments =>
+        Appointments
+
+            .Where(x => x.IsToday)
+
+            .ToList();
+
+    private List<AppointmentWorkflowRow> UpcomingAppointments =>
+        Appointments
+
+            .Where(x =>
+
+                !x.IsPendingFollowUp &&
+
+                x.Status == "booked" &&
+
+                x.LocalDate > VietnamToday)
+
+            .OrderBy(x => x.AppointmentDate)
+
+            .ThenBy(x => x.Id)
+
+            .ToList();
+
+    private int WaitingCount =>
+        TodayAppointments.Count(x => x.Status == "waiting");
+
+    private int InProgressCount =>
+        TodayAppointments.Count(x => x.Status == "inprogress");
+
+    private int CompletedCount =>
+        TodayAppointments.Count(x => x.Status == "completed");
+
+    private (string Label, int Count,
+        string Description, string Tone)[] Metrics =>
+    [
+        ("Lịch hẹn hôm nay",
+            TodayAppointments.Count,
+            "Tất cả lịch trong ngày",
+            "clinic-ui-tone-blue"),
+
+        ("Chờ khám",
+            WaitingCount,
+            "Bệnh nhân đã Check-in",
+            "clinic-ui-tone-orange"),
+
+        ("Đang khám",
+            InProgressCount,
+            "Lượt khám đang thực hiện",
+            "clinic-ui-tone-blue"),
+
+        ("Hoàn thành",
+            CompletedCount,
+            "Lượt khám đã hoàn tất",
+            "clinic-ui-tone-green")
+    ];
+
+    // ==================== FILTER ====================
+
+    private string ActiveTab = "today";
+
+    private string Search = "";
+
+    private string RoomFilter = "";
+
+    private List<AppointmentWorkflowRow> CurrentTabRows =>
+        ActiveTab == "upcoming"
+
+            ? UpcomingAppointments
+
+            : TodayAppointments;
+
+    private List<string> AvailableRooms =>
+        CurrentTabRows
+
+            .Where(x => x.HasRoom)
+
+            .Select(x => x.ClinicRoomSnapshot!)
+
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+
+            .OrderBy(x => x)
+
+            .ToList();
+
+    private void ShowToday()
+    {
+        if (BusyIds.Count > 0)
+            return;
+
+        ActiveTab = "today";
+
+        Search = "";
+
+        RoomFilter = "";
+
+        CloseDetail();
+    }
+
+    private void ShowUpcoming()
+    {
+        if (BusyIds.Count > 0)
+            return;
+
+        ActiveTab = "upcoming";
+
+        Search = "";
+
+        RoomFilter = "";
+
+        CloseDetail();
+    }
+
+    private bool MatchesRoom(AppointmentWorkflowRow item)
+    {
+        return RoomFilter switch
+        {
+            "" => true,
+
+            "__unknown__" => !item.HasRoom,
+
+            _ => string.Equals(
+                item.ClinicRoomSnapshot,
+                RoomFilter,
+                StringComparison.OrdinalIgnoreCase)
+        };
+    }
+
+    private bool MatchesSearch(AppointmentWorkflowRow item)
+    {
+        var keyword = Search.Trim();
+
+        if (keyword.Length == 0)
+            return true;
+
+        return item.DisplayPatientName.Contains(
+                keyword,
+                StringComparison.OrdinalIgnoreCase)
+
+            || item.DisplayDoctorName.Contains(
+                keyword,
+                StringComparison.OrdinalIgnoreCase)
+
+            || item.DoctorSpecialty.Contains(
+                keyword,
+                StringComparison.OrdinalIgnoreCase)
+
+            || item.RoomText.Contains(
+                keyword,
+                StringComparison.OrdinalIgnoreCase)
+
+            || $"#{item.Id}".Contains(keyword)
+
+            || item.RegisteredServices.Any(x =>
+                x.Name.Contains(
+                    keyword,
+                    StringComparison.OrdinalIgnoreCase));
+    }
+
+    private List<AppointmentWorkflowRow> FilteredAppointments =>
+        CurrentTabRows
+
+            .Where(x =>
+                MatchesRoom(x) && MatchesSearch(x))
+
+            .OrderBy(x =>
+                ActiveTab == "today"
+                    ? SortPriority(x.Status)
+                    : 0)
+
+            .ThenBy(x => x.AppointmentDate)
+
+            .ThenBy(x => x.Id)
+
+            .ToList();
+
+    private static int SortPriority(string status) =>
+        status switch
+        {
+            "waiting" => 0,
+
+            "booked" => 1,
+
+            "inprogress" => 2,
+
+            "completed" => 3,
+
+            "cancelled" => 4,
+
+            _ => 5
+        };
+
+    // ==================== SHORTCUTS ====================
+
+    private readonly
+        (string Icon, string Label,
+         string Href, string Description, string Tone)[] Shortcuts =
+    [
+        ("user-plus",
+            "Thêm bệnh nhân",
+            "/receptionist/patients?action=create",
+            "Tạo hồ sơ bệnh nhân",
+            "tone-blue"),
+
+        ("patients",
+            "Danh sách bệnh nhân",
+            "/receptionist/patients",
+            "Tra cứu và quản lý hồ sơ",
+            "tone-green"),
+
+        ("calendar",
+            "Đặt lịch khám",
+            "/receptionist/appointments",
+            "Tạo và tiếp nhận lịch hẹn",
+            "tone-purple"),
+
+        ("payment",
+            "Thu ngân",
+            "/receptionist/payments",
+            "Kiểm tra hóa đơn và thu tiền",
+            "tone-orange")
+    ];
+
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        Name = state.User.Identity?.Name ?? "Lễ tân";
+    }
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender || Disposed)
+            return;
+
+        Realtime.AppointmentsChanged +=
+            OnAppointmentsChangedAsync;
+
+        await RefreshAsync();
+
+        try
+        {
+            var token = await TokenAsync();
+
+            if (Disposed)
+                return;
+
+            await Realtime.ConnectAsync(token);
+
+            RealtimeError = null;
+
+            // Đồng bộ lại dữ liệu sau khi kết nối.
+
+            await LoadAppointmentsAsync();
+        }
+        catch (Exception ex)
+        {
+            RealtimeError =
+                "Không kết nối được SignalR: " + ex.Message;
+        }
+
+        if (!Disposed)
+            await InvokeAsync(StateHasChanged);
+    }
+
+    // ==================== AUTHENTICATION ====================
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    // ==================== REFRESH ====================
+
+    private async Task RefreshAsync()
+    {
+        if (Disposed)
+            return;
+
+        Loading = true;
+
+        await LoadLookupsAsync();
+
+        await LoadAppointmentsAsync();
+    }
+
+    // ==================== PATIENT / DOCTOR LOOKUPS ====================
+
+    private async Task LoadLookupsAsync()
+    {
+        LookupError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var patientJson =
+                await Api.GetAsync<JsonElement>(
+                    "api/patients", token);
+
+            var doctorJson =
+                await Api.GetAsync<JsonElement>(
+                    "api/doctors", token);
+
+            if (Disposed)
+                return;
+
+            var patients =
+                AppointmentWorkflowRow.FindArray(patientJson);
+
+            var doctors =
+                AppointmentWorkflowRow.FindArray(doctorJson);
+
+            if (patients.ValueKind != JsonValueKind.Array ||
+                doctors.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách bệnh nhân/bác sĩ hợp lệ.");
+            }
+
+            Patients = patients.EnumerateArray()
+
+                .Select(x => new PatientLookup
+                {
+                    Id = AppointmentWorkflowRow.ReadInt(
+                        x, "id", "patientId"),
+
+                    Name = AppointmentWorkflowRow.ReadString(
+                        x, "fullName", "name"),
+
+                    Phone = AppointmentWorkflowRow.ReadString(
+                        x, "phone", "phoneNumber", "mobile"),
+
+                    Gender = AppointmentWorkflowRow.ReadString(
+                        x, "gender"),
+
+                    Address = AppointmentWorkflowRow.ReadString(
+                        x, "address"),
+
+                    DateOfBirth = FormatBirthDate(
+                        AppointmentWorkflowRow.ReadString(
+                            x, "dateOfBirth", "dob"))
+                })
+
+                .Where(x => x.Id > 0)
+
+                .ToList();
+
+            Doctors = doctors.EnumerateArray()
+
+                .Select(x => new DoctorLookup
+                {
+                    Id = AppointmentWorkflowRow.ReadInt(
+                        x, "id", "doctorId"),
+
+                    Name = AppointmentWorkflowRow.ReadString(
+                        x, "fullName", "name"),
+
+                    Specialty = AppointmentWorkflowRow.ReadString(
+                        x, "specialty")
+                })
+
+                .Where(x => x.Id > 0)
+
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            LookupError =
+                "Không tải được thông tin bệnh nhân/bác sĩ: "
+                + ex.Message;
+        }
+    }
+
+    private PatientLookup? PatientInfo(int id) =>
+        Patients.FirstOrDefault(x => x.Id == id);
+
+    private void ApplyLookup(AppointmentWorkflowRow item)
+    {
+        var patient = PatientInfo(item.PatientId);
+
+        var doctor = Doctors.FirstOrDefault(x =>
+            x.Id == item.DoctorId);
+
+        if (string.IsNullOrWhiteSpace(item.PatientName))
+            item.PatientName = patient?.Name ?? "";
+
+        if (string.IsNullOrWhiteSpace(item.DoctorName))
+            item.DoctorName = doctor?.Name ?? "";
+
+        if (string.IsNullOrWhiteSpace(item.DoctorSpecialty))
+            item.DoctorSpecialty = doctor?.Specialty ?? "";
+
+        // Tuyệt đối không lấy phòng từ lookup Doctor.
+    }
+
+    // ==================== LOAD APPOINTMENTS ====================
+
+    private async Task LoadAppointmentsAsync()
+    {
+        if (Disposed)
+            return;
+
+        var version = ++LoadVersion;
+
+        Loading = true;
+
+        ListError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                AppointmentsUrl,
+                token);
+
+            if (Disposed || version != LoadVersion)
+                return;
+
+            var rows = AppointmentWorkflowRow.FromList(json);
+
+            foreach (var item in rows)
+                ApplyLookup(item);
+
+            Appointments = rows;
+
+            if (DetailId.HasValue &&
+                !Appointments.Any(x =>
+                    x.Id == DetailId.Value))
+            {
+                DetailId = null;
+            }
+
+            if (RoomFilter != "" &&
+                RoomFilter != "__unknown__" &&
+                !AvailableRooms.Contains(
+                    RoomFilter,
+                    StringComparer.OrdinalIgnoreCase))
+            {
+                RoomFilter = "";
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!Disposed && version == LoadVersion)
+            {
+                ListError =
+                    "Không tải được lịch hẹn: " + ex.Message;
+            }
+        }
+        finally
+        {
+            if (!Disposed && version == LoadVersion)
+                Loading = false;
+        }
+    }
+
+    // =====================================================
+    // CHECK-IN AND ROOM GUIDANCE
+    // =====================================================
+
+    private async Task CheckInAsync(int appointmentId)
+    {
+        if (Disposed || Loading || BusyIds.Count > 0)
+            return;
+
+        FeedbackAppointmentId = appointmentId;
+        Error = null;
+
+        Success = null;
+
+        CheckInReceipt = null;
+
+        // Kiểm tra trạng thái mới nhất đang có.
+
+        var current = Appointments.FirstOrDefault(x =>
+            x.Id == appointmentId);
+
+        if (current is null || !current.CanCheckIn)
+        {
+            Error =
+                "Chỉ được Check-in lịch đang ở trạng thái " +
+                "Đã đặt và đúng ngày khám.";
+
+            return;
+        }
+
+        if (!BusyIds.Add(appointmentId))
+            return;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var response = await Api.PatchAsync<JsonElement>(
+                $"{CommandsUrl}/{appointmentId}/checkin",
+                null,
+                token,
+                sessionKey: Realtime.SessionKey);
+
+            if (Disposed)
+                return;
+
+            AppointmentWorkflowRow? saved = null;
+
+            // Ưu tiên response Backend trả về sau Check-in.
+            // Không tự lấy phòng từ ca làm việc hiện tại.
+
+            try
+            {
+                var responseData =
+                    AppointmentWorkflowRow.Property(
+                        response, "data");
+
+                var payload =
+                    responseData.ValueKind == JsonValueKind.Object
+
+                        ? responseData
+
+                        : response;
+
+                if (payload.ValueKind == JsonValueKind.Object)
+                {
+                    var parsed =
+                        AppointmentWorkflowRow.FromJson(payload);
+
+                    if (parsed.Id == appointmentId &&
+                        parsed.Status == "waiting")
+                    {
+                        ApplyLookup(parsed);
+
+                        saved = parsed;
+                    }
+                }
+            }
+            catch
+            {
+                // Nếu response không chứa đầy đủ DTO,
+                // tiếp tục đọc lại danh sách từ Backend.
+            }
+
+            await LoadAppointmentsAsync();
+
+            if (Disposed)
+                return;
+
+            // Ưu tiên dữ liệu mới nhất vừa tải thành công.
+
+            var refreshed = ListError is null
+
+                ? Appointments.FirstOrDefault(x =>
+                    x.Id == appointmentId)
+
+                : null;
+
+            if (refreshed is not null)
+            {
+                saved = refreshed.Status == "waiting"
+
+                    ? refreshed
+
+                    : null;
+            }
+
+            // Chỉ hiển thị hướng dẫn phòng khi đã
+            // xác nhận được dữ liệu lịch sau Check-in.
+
+            CheckInReceipt = saved;
+
+            DetailId = null;
+
+            Success =
+                $"Đã Check-in bệnh nhân " +
+                $"{current.DisplayPatientName} thành công.";
+
+            if (CheckInReceipt is null)
+            {
+                Success +=
+                    " Vui lòng kiểm tra trạng thái và phòng khám " +
+                    "trong danh sách lịch hẹn.";
+            }
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                "Không thể Check-in: " + ex.Message;
+
+            if (ex.StatusCode == 409)
+            {
+                await LoadAppointmentsAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không thể xác nhận kết quả Check-in: " +
+                ex.Message;
+
+            await LoadAppointmentsAsync();
+        }
+        finally
+        {
+            BusyIds.Remove(appointmentId);
+        }
+    }
+
+    // ==================== SIGNALR ====================
+
+    private async Task OnAppointmentsChangedAsync()
+    {
+        if (Disposed)
+            return;
+
+        await InvokeAsync(async () =>
+        {
+            if (Disposed)
+                return;
+
+            await LoadAppointmentsAsync();
+
+            // Nếu bác sĩ đã bắt đầu khám, không tiếp tục
+            // hiển thị hướng dẫn bệnh nhân chờ khám.
+
+            if (ListError is null &&
+                CheckInReceipt is not null)
+            {
+                var current = Appointments.FirstOrDefault(x =>
+                    x.Id == CheckInReceipt.Id);
+
+                if (current is null ||
+                    current.Status != "waiting")
+                {
+                    CheckInReceipt = null;
+                }
+                else
+                {
+                    CheckInReceipt = current;
+                }
+            }
+
+            if (!Disposed)
+                StateHasChanged();
+        });
+    }
+
+    // ==================== HELPERS ====================
+
+    private static string Display(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? "Chưa cập nhật"
+            : value;
+
+    private static string FormatBirthDate(string value)
+    {
+        return DateTime.TryParse(
+            value,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date)
+
+            ? date.ToString("dd/MM/yyyy")
+
+            : Display(value);
+    }
+
+    // ==================== DISPOSE ====================
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Disposed)
+            return;
+
+        Disposed = true;
+
+        LoadVersion++;
+
+        Realtime.AppointmentsChanged -=
+            OnAppointmentsChangedAsync;
+
+        await Realtime.DisposeAsync();
+    }
+
+    // ==================== LOOKUP MODELS ====================
+
+    private sealed class PatientLookup
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public string Phone { get; set; } = "";
+
+        public string DateOfBirth { get; set; } = "";
+
+        public string Gender { get; set; } = "";
+
+        public string Address { get; set; } = "";
+    }
+
+    private sealed class DoctorLookup
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public string Specialty { get; set; } = "";
+    }
+}

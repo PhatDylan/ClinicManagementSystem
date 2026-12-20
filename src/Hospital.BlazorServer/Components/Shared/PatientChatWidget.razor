@@ -1,0 +1,212 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<ChatRefresh OnRefresh="RefreshAsync" />
+
+<div class="cc-widget">
+
+    @if (Opened)
+    {
+        <section class="cc-widget-window"
+                 aria-label="Hỗ trợ trực tuyến">
+
+            <header class="cc-widget-header">
+
+                <div class="cc-support-icon">
+
+                    <svg width="24" height="24"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.7"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        <path d="M3 14v-3a9 9 0 0 1 18 0v3" />
+
+                        <path d="M3 13h3v6H5a2 2 0 0 1-2-2Z" />
+
+                        <path d="M21 13h-3v6h1a2 2 0 0 0 2-2Z" />
+
+                        <path d="M18 19c0 2-2 3-5 3" />
+
+                    </svg>
+
+                </div>
+
+                <div class="cc-widget-title">
+
+                    <strong>Tư vấn & Hỗ trợ trực tuyến</strong>
+
+                    <small>
+
+                        <span class="cc-presence-dot @(Online == true ? "online" : "")"></span>
+
+                        @PresenceText
+
+                    </small>
+
+                </div>
+
+                <button type="button"
+                        class="cc-header-button"
+                        aria-label="Thu nhỏ Chatbox"
+                        title="Thu nhỏ"
+                        @onclick="Close">
+
+                    −
+
+                </button>
+
+                <button type="button"
+                        class="cc-header-button"
+                        aria-label="Đóng Chatbox"
+                        title="Đóng"
+                        @onclick="Close">
+
+                    ×
+
+                </button>
+
+            </header>
+
+            <div class="cc-widget-notice">
+
+                Hỗ trợ lịch khám và thông tin phòng khám.
+                Không sử dụng chat cho trường hợp cấp cứu.
+
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <div class="cc-error">@Error</div>
+            }
+
+            <ChatThread
+                Revision="@Revision"
+                OnChanged="RefreshAsync" />
+
+        </section>
+    }
+    else
+    {
+        <button type="button"
+                class="cc-launcher"
+                title="Hỗ trợ trực tuyến"
+                aria-label="@($"Mở hỗ trợ trực tuyến, {UnreadCount} tin chưa đọc")"
+                @onclick="OpenAsync">
+
+            <svg width="29" height="29"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.8"
+                 stroke-linecap="round"
+                 stroke-linejoin="round">
+
+                <path d="M21 11.5a9 9 0 0 1-9.5 9L3 22l1.5-5A9 9 0 1 1 21 11.5Z" />
+
+                <path d="m7 14 4-5 3 3 4-4" />
+
+            </svg>
+
+            @if (UnreadCount > 0)
+            {
+                <span class="cc-launcher-badge">
+
+                    @ClinicChatUi.Badge(UnreadCount)
+
+                </span>
+            }
+
+        </button>
+    }
+
+</div>
+
+@code {
+
+    private ClinicChatClient Chat =>
+        new(Api, Authentication);
+
+    private bool Opened;
+
+    private bool? Online;
+
+    private bool Refreshing;
+
+    private int Revision;
+
+    private int UnreadCount;
+
+    private string? Error;
+
+    private string PresenceText =>
+        Online switch
+        {
+            true => "Quầy lễ tân đang trực tuyến",
+
+            false => "Có thể để lại tin nhắn",
+
+            null => "Quầy lễ tân An Nhiên"
+        };
+
+    private async Task OpenAsync()
+    {
+        Opened = true;
+
+        await RefreshAsync();
+    }
+
+    private void Close()
+    {
+        Opened = false;
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (Refreshing)
+            return;
+
+        Refreshing = true;
+
+        try
+        {
+            Error = null;
+
+            var unread = await Chat.GetUnreadAsync(false);
+
+            UnreadCount = unread.Count;
+
+            if (Opened)
+                Revision++;
+        }
+        catch (Exception ex)
+        {
+            Error = "Chưa cập nhật được tin nhắn: " +
+                ex.Message;
+
+            if (Opened)
+                Revision++;
+        }
+        finally
+        {
+            try
+            {
+                Online = await Chat.GetPresenceAsync();
+            }
+            catch
+            {
+                Online = null;
+            }
+
+            Refreshing = false;
+        }
+    }
+}

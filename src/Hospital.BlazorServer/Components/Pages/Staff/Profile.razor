@@ -1,0 +1,2600 @@
+@page "/staff/profile"
+
+@attribute [Authorize(Roles = "Admin,Doctor,Receptionist,Pharmacist,Technician")]
+
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Text.RegularExpressions
+@using Hospital.BlazorServer.Components.Shared
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.JSInterop
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+@inject IJSRuntime JS
+
+<PageTitle>Hồ sơ cá nhân – An Nhiên</PageTitle>
+
+<ProfileStyles />
+
+@if (IsDoctor && Profiles is not null && !MustSignInAgain)
+{
+    <RealTimeRefresh Events="AppointmentsChanged,DoctorsChanged, NotificationsChanged" OnChanged="LoadSchedulesAsync" />
+}
+
+<div id="staff-profile-page" class="personal-profile">
+
+    @* ==================== HEADING ==================== *@
+
+    <div class="pp-heading">
+
+        <h1>Hồ sơ cá nhân</h1>
+
+        <p>
+
+            @(IsDoctor
+
+                ? "Xem thông tin cá nhân, chuyên môn, lịch phân phòng và bảo mật tài khoản."
+
+                : "Xem và cập nhật thông tin cá nhân và bảo mật tài khoản.")
+
+        </p>
+
+    </div>
+
+    @if (MustSignInAgain)
+    {
+        <section class="pp-panel">
+
+            <div class="pp-body">
+
+                <p>
+
+                    Vui lòng đăng nhập lại bằng mật khẩu mới.
+
+                </p>
+
+                <a href="/signin" class="button-primary" data-enhance-nav="false">
+
+                    Đăng nhập lại
+
+                </a>
+
+                @if (!string.IsNullOrWhiteSpace(PasswordSuccess))
+                {
+                    <div class="success-banner">@PasswordSuccess</div>
+                }
+
+            </div>
+
+        </section>
+    }
+    else if (Loading)
+    {
+        <div class="skeleton-line">
+
+            Đang tải hồ sơ cá nhân...
+
+        </div>
+    }
+    else if (Profiles is null)
+    {
+        <section class="pp-panel">
+
+            <div class="pp-body">
+
+                <p>Không tải được hồ sơ cá nhân.</p>
+
+                <button type="button" class="pp-secondary" @onclick="LoadAsync">
+
+                    Tải lại
+
+                </button>
+
+                @if (!string.IsNullOrWhiteSpace(LoadError))
+                {
+                    <div class="error-banner">@LoadError</div>
+                }
+
+            </div>
+
+        </section>
+    }
+    else
+    {
+        @* =====================================================
+           STAFF INFORMATION
+           ===================================================== *@
+
+        <section class="pp-panel">
+
+            <div class="pp-panel-head">
+
+                <div class="pp-panel-title">
+
+                    <span class="pp-icon">
+
+                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                             stroke-linecap="round" stroke-linejoin="round">
+
+                            <rect x="3" y="5" width="18" height="16" rx="2" />
+
+                            <path d="M9 5V3h6v2" />
+
+                            <circle cx="9" cy="11" r="2" />
+
+                            <path d="M5 18a4 4 0 0 1 8 0M15 11h3M15 15h3" />
+
+                        </svg>
+
+                    </span>
+
+                    <div class="pp-title-row">
+
+                        <h2>
+
+                            @(IsAdmin
+
+                                ? "Thông tin tài khoản"
+
+                                : "Thông tin nhân sự")
+
+                        </h2>
+
+                        <span class="pp-readonly">
+
+                            Chỉ đọc
+
+                        </span>
+
+                    </div>
+
+                </div>
+
+                <button type="button" class="pp-secondary" disabled="@Saving" @onclick="OpenPassword">
+
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                         stroke-linecap="round" stroke-linejoin="round">
+
+                        <circle cx="16" cy="8" r="5" />
+
+                        <path d="m12 12-8 8H2v-3l8-8" />
+
+                    </svg>
+
+                    Đổi mật khẩu
+
+                </button>
+
+            </div>
+
+            <div class="pp-body">
+
+                <div class="pp-info-grid">
+
+                    <div class="pp-info-item">
+
+                        <span>
+
+                            @(IsDoctor
+
+                                ? "Mã bác sĩ"
+
+                                : IsAdmin
+
+                                    ? "Mã tài khoản"
+
+                                    : "Mã nhân viên")
+
+                        </span>
+
+                        <strong>@ProfileCode</strong>
+
+                    </div>
+
+                    <div class="pp-info-item">
+
+                        <span>
+
+                            @(IsAdmin
+
+                                ? "Tên đăng nhập"
+
+                                : "Họ và tên")
+
+                        </span>
+
+                        <strong>
+
+                            @(IsAdmin
+
+                                ? Profiles.Username
+
+                                : DisplayValue(Profiles.FullName))
+
+                        </strong>
+
+                    </div>
+
+                    <div class="pp-info-item">
+
+                        <span>Chức vụ / Vai trò</span>
+
+                        <strong>@RoleLabel</strong>
+
+                    </div>
+
+                    <div class="pp-info-item">
+
+                        <span>Trạng thái hoạt động</span>
+
+                        <div class="pp-status @(Profiles.IsActive ? "" : "inactive")">
+
+                            @(Profiles.IsActive
+
+                                ? "Đang hoạt động"
+
+                                : "Ngừng hoạt động")
+
+                        </div>
+
+                    </div>
+
+                    @if (!IsAdmin && !IsDoctor)
+                    {
+                        <div class="pp-info-item">
+
+                            <span>Bộ phận</span>
+
+                            <strong>
+
+                                @DisplayValue(Profiles.Department)
+
+                            </strong>
+
+                        </div>
+                    }
+
+                </div>
+
+            </div>
+
+        </section>
+
+        @* =====================================================
+           DOCTOR PROFESSIONAL INFORMATION
+           ===================================================== *@
+
+        @if (IsDoctor)
+        {
+            <section class="pp-panel">
+
+                <div class="pp-panel-head">
+
+                    <div class="pp-panel-title">
+
+                        <span class="pp-icon">
+
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                                 stroke-linecap="round" stroke-linejoin="round">
+
+                                <path d="M6 3v2M10 3v2M4 5v5a4 4 0 0 0 8 0V5" />
+
+                                <path d="M8 14v2a5 5 0 0 0 10 0v-2" />
+
+                                <circle cx="18" cy="12" r="2" />
+
+                            </svg>
+
+                        </span>
+
+                        <div>
+
+                            <h2>Thông tin chuyên môn</h2>
+
+                            <p>Dành riêng cho bác sĩ</p>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="pp-body">
+
+                    <div class="pp-form-grid">
+
+                        <div class="pp-field">
+
+                            <label for="staff-specialty">
+
+                                Chuyên khoa
+
+                            </label>
+
+                            <input id="staff-specialty" class="admin-input" readonly
+                                   value="@DisplayValue(Profiles.Specialty)" />
+
+                        </div>
+
+                        <div class="pp-field">
+
+                            <label for="staff-qualification">
+
+                                Học vị / Học hàm
+
+                            </label>
+
+                            <input id="staff-qualification" class="admin-input" readonly
+                                   value="@DisplayValue(Profiles.Qualification)" />
+
+                        </div>
+
+                        <div class="pp-field">
+
+                            <label for="staff-experience">
+
+                                Số năm kinh nghiệm
+
+                            </label>
+
+                            <input id="staff-experience" class="admin-input" readonly value="@(Profiles.YearsOfExperience.HasValue
+                                       ? $"{Profiles.YearsOfExperience.Value} năm"
+                                       : "Chưa cập nhật")" />
+
+                        </div>
+
+                        <div class="pp-field pp-full">
+
+                            <label for="staff-biography">
+
+                                Mô tả / Giới thiệu bản thân
+
+                            </label>
+
+                            <textarea id="staff-biography" class="admin-input" maxlength="2000" rows="3" disabled="@Saving"
+                                      placeholder="Giới thiệu kinh nghiệm và lĩnh vực chuyên môn..." @bind="Biography"
+                                      @bind:event="oninput"></textarea>
+
+                            <small>
+
+                                @Biography.Length / 2000 ký tự
+
+                            </small>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            @* =====================================================
+               DOCTOR WEEKLY ROOM ASSIGNMENT - NEW
+               ===================================================== *@
+
+            <section class="pp-panel">
+
+                <div class="pp-panel-head">
+
+                    <div class="pp-panel-title">
+
+                        <span class="pp-icon">
+
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                                 stroke-linecap="round" stroke-linejoin="round">
+
+                                <rect x="3" y="5" width="18" height="16" rx="2" />
+
+                                <path d="M16 3v4M8 3v4M3 10h18" />
+
+                                <path d="M8 14h2M14 14h2M8 17h2M14 17h2" />
+
+                            </svg>
+
+                        </span>
+
+                        <div>
+
+                            <div class="pp-title-row">
+
+                                <h2>Lịch phân phòng hằng tuần</h2>
+
+                                <span class="pp-readonly">
+
+                                    Chỉ đọc
+
+                                </span>
+
+                            </div>
+
+                            <p>
+
+                                Ca làm việc và phòng khám do Admin phân công
+
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <button type="button" class="pp-secondary" disabled="@LoadingSchedules" @onclick="LoadSchedulesAsync">
+
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                             stroke-linecap="round" stroke-linejoin="round">
+
+                            <path d="M20 11a8 8 0 0 0-14-5L3 9" />
+
+                            <path d="M3 3v6h6" />
+
+                            <path d="M4 13a8 8 0 0 0 14 5l3-3" />
+
+                            <path d="M21 21v-6h-6" />
+
+                        </svg>
+
+                        @(LoadingSchedules
+
+                            ? "Đang tải..."
+
+                            : "Làm mới")
+
+                    </button>
+
+                </div>
+
+                <div class="pp-body">
+
+                    @if (LoadingSchedules && !SchedulesLoaded)
+                    {
+                        <div class="skeleton-line">
+
+                            Đang tải lịch phân phòng...
+
+                        </div>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(ScheduleError))
+                    {
+                        <div class="pp-schedule-message error">
+
+                            <strong>
+
+                                Không tải được lịch phân phòng
+
+                            </strong>
+
+                            <p>@ScheduleError</p>
+
+                        </div>
+                    }
+                    else if (SchedulesLoaded && Schedules.Count == 0)
+                    {
+                        <div class="pp-schedule-message">
+
+                            <strong>
+
+                                Chưa có ca làm việc
+
+                            </strong>
+
+                            <p>
+                                Admin chưa phân công ca làm việc
+                                đang hoạt động cho bạn.
+                            </p>
+
+                        </div>
+                    }
+                    else if (SchedulesLoaded)
+                    {
+                        @if (!string.IsNullOrWhiteSpace(AbsenceSuccess))
+                        {
+                            <div class="success-banner" style="margin-bottom: 16px;">
+                                ✓ @AbsenceSuccess
+                            </div>
+                        }
+
+                        @if (ApprovedAbsenceBanner is not null)
+                        {
+                            <div class="pp-approved-banner">
+                                <div>
+                                    <strong>✓ Yêu cầu báo bận đã được Admin duyệt điều phối</strong>
+                                    <p>@ApprovedAbsenceBanner.Message</p>
+                                </div>
+                                <button type="button" class="button-outline" @onclick="DismissApprovedAbsenceAsync">
+                                    Đã hiểu & Xóa khỏi ca
+                                </button>
+                            </div>
+                        }
+
+                        @* ==================== SUMMARY ==================== *@
+
+                        <div class="pp-schedule-metrics">
+
+                            <div class="pp-schedule-metric blue">
+
+                                <span>Ca làm việc</span>
+
+                                <strong>@Schedules.Count</strong>
+
+                                <small>Ca hoạt động hằng tuần</small>
+
+                            </div>
+
+                            <div class="pp-schedule-metric green">
+
+                                <span>Đã phân phòng</span>
+
+                                <strong>@AssignedScheduleCount</strong>
+
+                                <small>Ca đã có phòng khám</small>
+
+                            </div>
+
+                            <div class="pp-schedule-metric orange">
+
+                                <span>Chưa phân phòng</span>
+
+                                <strong>@UnassignedScheduleCount</strong>
+
+                                <small>Ca chưa nhận đặt lịch mới</small>
+
+                            </div>
+
+                        </div>
+
+                        @* ==================== WEEKLY SCHEDULE TABLE ==================== *@
+
+                        <div class="table-scroll">
+
+                            <table class="data-table pp-schedule-table">
+
+                                <thead>
+
+                                    <tr>
+
+                                        <th>Thứ</th>
+
+                                        <th>Ngày</th>
+
+                                        <th>Ca làm việc</th>
+
+                                        <th>Phòng khám / Khu vực</th>
+
+                                        <th>Trạng thái</th>
+
+                                        <th>Thao tác</th>
+
+                                    </tr>
+
+                                </thead>
+
+                                <tbody>
+
+                                    @foreach (var schedule in Schedules)
+                                    {
+                                        var isToday =
+                                            schedule.DayOfWeek ==
+                                            VietnamToday.DayOfWeek;
+
+                                        <tr @key="schedule.Id" class="@(isToday ? "pp-schedule-today" : "")">
+
+                                            <td>
+
+                                                <strong>
+
+                                                    @ClinicRoomUi.DayLabel(
+                                                        schedule.DayOfWeek)
+
+                                                </strong>
+
+                                                @if (isToday)
+                                                {
+                                                    <div>
+
+                                                        <span class="pp-today-badge">
+
+                                                            Hôm nay
+
+                                                        </span>
+
+                                                    </div>
+                                                }
+
+                                            </td>
+
+                                            <td>
+
+                                                <strong>
+
+                                                    @(NextScheduledDate(
+                                                        schedule.DayOfWeek)
+                                                        .ToString(
+                                                            "dd/MM/yyyy",
+                                                            CultureInfo.InvariantCulture))
+
+                                                </strong>
+
+                                                <div>
+
+                                                    <small>Ca gần nhất</small>
+
+                                                </div>
+
+                                            </td>
+
+                                            <td>
+
+                                                <span class="pp-shift-time">
+
+                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+
+                                                        <circle cx="12" cy="12" r="9" />
+
+                                                        <path d="M12 7v5l4 2" />
+
+                                                    </svg>
+
+                                                    @FormatShift(schedule)
+
+                                                </span>
+
+                                            </td>
+
+                                            <td>
+
+                                                @if (HasRoom(schedule))
+                                                {
+                                                    <div class="pp-assigned-room">
+
+                                                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+
+                                                            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+
+                                                            <circle cx="12" cy="10" r="2.5" />
+
+                                                        </svg>
+
+                                                        <strong>
+
+                                                            @schedule.ClinicRoom
+
+                                                        </strong>
+
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <span class="small-muted">
+
+                                                        Chưa phân phòng
+
+                                                    </span>
+                                                }
+
+                                            </td>
+
+                                            <td>
+
+                                                <span class="pp-schedule-badge @(HasRoom(schedule) ? "assigned" : "pending")">
+
+                                                    @(HasRoom(schedule)
+
+                                                        ? "Đã phân phòng"
+
+                                                        : "Chưa phân phòng")
+
+                                                </span>
+
+                                            </td>
+
+                                            <td>
+                                                @{
+                                                    var absenceState = GetScheduleAbsenceState(schedule);
+                                                }
+
+                                                @if (absenceState.Status == "approved")
+                                                {
+                                                    <span class="pp-absence-done-badge" title="Admin đã điều phối bác sĩ trực thay">
+                                                        ✓ Đã duyệt (@absenceState.DateLabel)
+                                                    </span>
+                                                }
+                                                else if (absenceState.Status == "pending")
+                                                {
+                                                    <button type="button" class="pp-absence-button is-pending" disabled
+                                                            title="Đã gửi yêu cầu báo bận, đang chờ Admin điều phối">
+                                                        ⏳ Chờ duyệt (@absenceState.DateLabel)
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="pp-absence-button"
+                                                            @onclick="() => OpenAbsenceDialog(schedule)">
+
+                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                                             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                                                             aria-hidden="true">
+                                                            <rect x="4" y="5" width="16" height="16" rx="2" />
+                                                            <path d="M8 3v4M16 3v4M4 10h11" />
+                                                            <circle cx="17.5" cy="17.5" r="3" />
+                                                            <path d="M17.5 16v1.5l1 0.6" />
+                                                        </svg>
+
+                                                        Báo bận
+
+                                                    </button>
+                                                }
+
+                                            </td>
+
+
+                                        </tr>
+                                    }
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                        @if (UnassignedScheduleCount > 0)
+                        {
+                            <div class="pp-schedule-message warning">
+
+                                <strong>
+
+                                    Còn @UnassignedScheduleCount ca chưa được phân phòng.
+
+                                </strong>
+
+                                <p>
+                                    Những ca này chưa thể nhận lịch
+                                    đặt khám mới. Vui lòng liên hệ Admin
+                                    để được phân phòng phù hợp.
+                                </p>
+
+                            </div>
+                        }
+                    }
+
+                    <div class="pp-room-policy">
+
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                             stroke-linecap="round" stroke-linejoin="round">
+
+                            <rect x="4" y="11" width="16" height="10" rx="2" />
+
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+
+                        </svg>
+
+                        <span>
+                            Bác sĩ chỉ được xem thông tin phân phòng.
+                            Việc thay đổi ca và phòng khám thuộc
+                            quyền quản lý của Admin.
+                        </span>
+
+                    </div>
+
+                    <div class="pp-schedule-footer">
+
+                        <small>
+
+                            Đây là lịch phân công hiện tại,
+                            không phải lịch sử phòng của bệnh nhân.
+
+                        </small>
+
+                        <a href="/doctor/appointments" class="pp-schedule-link">
+
+                            Xem lịch khám bệnh nhân →
+
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </section>
+        }
+
+        @* =====================================================
+           CONTACT INFORMATION
+           ===================================================== *@
+
+        @if (!IsAdmin)
+        {
+            <section class="pp-panel">
+
+                <div class="pp-panel-head">
+
+                    <div class="pp-panel-title">
+
+                        <span class="pp-icon">
+
+                            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                                 stroke-linecap="round" stroke-linejoin="round">
+
+                                <path d="M6 3h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a3 3 0 0 1-3 3C9 20 4 15 3 6a3 3 0 0 1 3-3Z" />
+
+                            </svg>
+
+                        </span>
+
+                        <div>
+
+                            <h2>Thông tin liên hệ</h2>
+
+                            <p>Có thể chỉnh sửa</p>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="pp-body">
+
+                    <div class="pp-form-grid">
+
+                        <div class="pp-field">
+
+                            <label for="staff-phone">
+
+                                Số điện thoại
+
+                            </label>
+
+                            <input id="staff-phone" type="tel" class="admin-input" maxlength="16" autocomplete="tel"
+                                   placeholder="Nhập số điện thoại" disabled="@Saving" @bind="Phone" @bind:event="oninput" />
+
+                        </div>
+
+                        <div class="pp-field">
+
+                            <label for="staff-email">
+
+                                Email
+
+                            </label>
+
+                            <input id="staff-email" type="email" class="admin-input" maxlength="100" autocomplete="email"
+                                   placeholder="Nhập Email" disabled="@Saving" @bind="Email" @bind:event="oninput" />
+
+                            <small>
+
+                                Thay đổi Email liên hệ không làm
+                                thay đổi Email khôi phục đã xác minh.
+
+                            </small>
+
+                        </div>
+
+                        <div class="pp-field">
+
+                            <label for="staff-address">
+
+                                Địa chỉ
+
+                            </label>
+
+                            @if (IsDoctor)
+                            {
+                                <input id="staff-address" class="admin-input" readonly value="@DisplayValue(Profiles.Address)" />
+                            }
+                            else
+                            {
+                                <input id="staff-address" class="admin-input" maxlength="250" autocomplete="street-address"
+                                       placeholder="Nhập địa chỉ" disabled="@Saving" @bind="Address" @bind:event="oninput" />
+                            }
+
+                        </div>
+
+                    </div>
+
+                    <div class="pp-actions">
+
+                        <button type="button" class="pp-cancel" disabled="@(Saving || !HasChanges)" @onclick="ResetForm">
+
+                            Hủy thay đổi
+
+                        </button>
+
+                        <button type="button" class="pp-primary" disabled="@(Saving || !HasChanges)" @onclick="SaveAsync">
+
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                                 stroke-linecap="round" stroke-linejoin="round">
+
+                                <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z" />
+
+                                <path d="M7 3v6h10V3M7 21v-8h10v8" />
+
+                            </svg>
+
+                            @(Saving
+
+                                ? "Đang lưu..."
+
+                                : "Lưu thay đổi")
+
+                        </button>
+
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(Error))
+                    {
+                        <div class="error-banner">@Error</div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(ProfileSuccess))
+                    {
+                        <div class="success-banner">@ProfileSuccess</div>
+                    }
+
+                </div>
+
+            </section>
+        }
+
+        @* =====================================================
+           ACCOUNT SECURITY
+           ===================================================== *@
+
+        <section class="pp-panel">
+
+            <div class="pp-panel-head">
+
+                <div class="pp-panel-title">
+
+                    <span class="pp-icon">
+
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                             stroke-linecap="round" stroke-linejoin="round">
+
+                            <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+
+                            <path d="m9 12 2 2 4-4" />
+
+                        </svg>
+
+                    </span>
+
+                    <div>
+
+                        <h2>Bảo mật tài khoản</h2>
+
+                        <p>
+
+                            Quản lý thông tin khôi phục mật khẩu
+
+                        </p>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="pp-body">
+
+                @if (!IsAdmin &&
+
+                     !string.Equals(
+
+                         Email.Trim(),
+
+                         (Profiles.Email ?? "").Trim(),
+
+                         StringComparison.Ordinal))
+                {
+                    <p class="pp-note" style="margin-top:0;margin-bottom:14px">
+
+                        Vui lòng lưu Email liên hệ mới
+                        trước khi yêu cầu xác minh.
+
+                    </p>
+                }
+                else if (!Saving)
+                {
+                    <RecoveryEmailVerification @key="(Profiles.UserId, Profiles.Email)" />
+                }
+
+            </div>
+
+        </section>
+    }
+
+    @* ==================== CHANGE PASSWORD ==================== *@
+
+    @if (ShowPasswordModal)
+    {
+        <ProfilePasswordDialog PasswordUrl="api/staff-profile/change-password" AllowForgotPassword="true"
+                               OnClose="ClosePassword" OnChanged="OnPasswordChanged" />
+    }
+
+    @if (AbsenceSchedule is not null)
+    {
+        <div class="pp-absence-backdrop" role="presentation" @onclick="CloseAbsenceDialog">
+
+            <section class="pp-absence-dialog" role="dialog" aria-modal="true" aria-labelledby="pp-absence-title"
+                     @onclick:stopPropagation="true">
+
+                <header class="pp-absence-head">
+
+                    <h2 id="pp-absence-title">
+                        Gửi thông báo báo bận / Xin nghỉ ca
+                    </h2>
+
+                    <button type="button" class="pp-absence-close" aria-label="Đóng" disabled="@SendingAbsence"
+                            @onclick="CloseAbsenceDialog">
+                        ×
+                    </button>
+
+                </header>
+
+                <div class="pp-absence-body">
+
+                    <div class="pp-absence-schedule">
+                        <strong>
+                            Ca làm việc:
+                            @ClinicRoomUi.DayLabel(AbsenceSchedule.DayOfWeek)
+                            (@FormatShift(AbsenceSchedule))
+                        </strong>
+                        <span>
+                            @(AbsenceSchedule.ClinicRoom ?? "Chưa phân phòng")
+                        </span>
+                    </div>
+
+                    <label class="pp-absence-field">
+                        <span>Ngày xin nghỉ cụ thể <b>*</b></span>
+                        <input type="date" min="@VietnamToday.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
+                               @bind="AbsenceDate" disabled="@SendingAbsence" />
+                        @if (!string.IsNullOrWhiteSpace(AbsenceDateLabel))
+                        {
+                            <small>@AbsenceDateLabel</small>
+                        }
+                    </label>
+
+                    <label class="pp-absence-field">
+                        <span>Lý do báo bận <b>*</b></span>
+                        <textarea maxlength="500" rows="4" placeholder="Nhập lý do báo bận..." @bind="AbsenceReason"
+                                  @bind:event="oninput" disabled="@SendingAbsence"></textarea>
+                    </label>
+
+                    <p class="pp-absence-note">
+                        Thông báo sẽ được gửi đến Admin và Lễ tân để điều phối.
+                        Ca làm việc định kỳ không bị thay đổi tự động.
+                    </p>
+
+                </div>
+
+                <footer class="pp-absence-actions">
+
+                    <button type="button" class="pp-absence-cancel" disabled="@SendingAbsence"
+                            @onclick="CloseAbsenceDialog">
+                        Hủy
+                    </button>
+
+                    <button type="button" class="pp-absence-submit" disabled="@SendingAbsence"
+                            @onclick="SubmitAbsenceAsync">
+                        @(SendingAbsence
+                            ? "Đang gửi..."
+                            : "Gửi báo bận cho Admin")
+                    </button>
+
+                </footer>
+
+                @if (!string.IsNullOrWhiteSpace(AbsenceError))
+                {
+                    <div class="pp-absence-error" role="alert">
+                        @AbsenceError
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(AbsenceSuccess))
+                {
+                    <div class="success-banner">@AbsenceSuccess</div>
+                }
+
+            </section>
+
+        </div>
+    }
+
+</div>
+
+<style>
+    /* ==================== SCHEDULE METRICS ==================== */
+    #staff-profile-page .pp-absence-done-badge {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 11px !important;
+        border-radius: 6px !important;
+        background: #e5f4ed !important;
+        border: 1px solid #9ad8bc !important;
+        color: #157347 !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        white-space: nowrap;
+    }
+
+
+    #staff-profile-page .pp-absence-button.is-pending {
+        background: #fff4da !important;
+        border: 1px solid #e6bd52 !important;
+        color: #8a5d13 !important;
+        cursor: not-allowed !important;
+        opacity: 1 !important;
+    }
+        /* ==================== SCHEDULE METRICS ==================== */
+
+    #staff-profile-page .pp-schedule-metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+
+    @@media(max-width: 650px) {
+        #staff-profile-page .pp-schedule-metrics {
+            grid-template-columns: 1fr;
+        }
+    }
+
+
+
+    #staff-profile-page .pp-schedule-metric {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        padding: 16px;
+        border: 1px solid #dce8f4;
+        border-radius: 10px;
+        background: #f2f7fd;
+    }
+
+    #staff-profile-page .pp-schedule-metric>span {
+        font-size: 12px;
+        font-weight: 600;
+        color: #60778e;
+    }
+
+    #staff-profile-page .pp-schedule-metric strong {
+        font-size: 27px;
+        color: #1769aa;
+        line-height: 1.2;
+    }
+
+    #staff-profile-page .pp-schedule-metric small {
+        color: #8193a6;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    #staff-profile-page .pp-schedule-metric.green {
+        background: #f0f8f4;
+        border-color: #d7e9df;
+    }
+
+    #staff-profile-page .pp-schedule-metric.green strong {
+        color: #25805f;
+    }
+
+    #staff-profile-page .pp-schedule-metric.orange {
+        background: #fff8ed;
+        border-color: #f1e2c9;
+    }
+
+    #staff-profile-page .pp-schedule-metric.orange strong {
+        color: #a46b14;
+    }
+
+    /* ==================== WEEKLY SCHEDULE ==================== */
+
+    #staff-profile-page .pp-schedule-table {
+        width: 100%;
+        min-width: 570px;
+    }
+
+    #staff-profile-page .pp-schedule-table td {
+        vertical-align: middle;
+    }
+
+    #staff-profile-page .pp-schedule-today {
+        background: #edf6ff;
+    }
+
+    #staff-profile-page .pp-today-badge {
+        display: inline-flex;
+        margin-top: 5px;
+        padding: 3px 7px;
+        border-radius: 5px;
+        background: #dcecfb;
+        color: #1769aa;
+        font-size: 10px;
+        font-weight: 650;
+    }
+
+    #staff-profile-page .pp-shift-time {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: #365d7d;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+
+    #staff-profile-page .pp-shift-time svg {
+        color: #8193a6;
+        flex-shrink: 0;
+    }
+
+    #staff-profile-page .pp-assigned-room {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        color: #1769aa;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    #staff-profile-page .pp-assigned-room svg {
+        flex-shrink: 0;
+    }
+
+    #staff-profile-page .pp-assigned-room strong {
+        overflow-wrap: anywhere;
+    }
+
+    #staff-profile-page .pp-schedule-badge {
+        display: inline-flex;
+        padding: 5px 9px;
+        border-radius: 15px;
+        font-weight: 600;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    #staff-profile-page .pp-schedule-badge.assigned {
+        background: #e5f4ed;
+        color: #25805f;
+    }
+
+    #staff-profile-page .pp-schedule-badge.pending {
+        background: #fff3df;
+        color: #a46b14;
+    }
+
+    #staff-profile-page .pp-absence-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 5px 9px;
+        border: 1px solid #e4ad7e;
+        border-radius: 6px;
+        background: #fff8f2;
+        color: #a75e27;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    #staff-profile-page .pp-absence-button:hover {
+        background: #fff0e3;
+        border-color: #d7945c;
+    }
+
+    #staff-profile-page .pp-absence-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1200;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: rgb(17 35 54 / 42%);
+    }
+
+    #staff-profile-page .pp-absence-dialog {
+        width: min(560px, 100%);
+        overflow: hidden;
+        border: 1px solid #e1e8ef;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 20px 55px rgb(22 43 65 / 24%);
+    }
+
+    #staff-profile-page .pp-absence-head,
+    #staff-profile-page .pp-absence-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px 20px;
+    }
+
+    #staff-profile-page .pp-absence-head {
+        border-bottom: 1px solid #e7edf2;
+    }
+
+    #staff-profile-page .pp-absence-head h2 {
+        margin: 0;
+        color: #193550;
+        font-size: 17px;
+    }
+
+    #staff-profile-page .pp-absence-close {
+        border: 0;
+        background: transparent;
+        color: #71869b;
+        font-size: 24px;
+        cursor: pointer;
+    }
+
+    #staff-profile-page .pp-absence-body {
+        display: grid;
+        gap: 16px;
+        padding: 20px;
+    }
+
+    #staff-profile-page .pp-absence-schedule {
+        display: grid;
+        gap: 5px;
+        padding: 12px;
+        border-left: 3px solid #2876ad;
+        border-radius: 7px;
+        background: #f1f7fd;
+        color: #29445d;
+        font-size: 13px;
+        line-height: 1.5;
+    }
+
+    #staff-profile-page .pp-absence-schedule span {
+        color: #60778e;
+    }
+
+    #staff-profile-page .pp-absence-field {
+        display: grid;
+        gap: 7px;
+        color: #29445d;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    #staff-profile-page .pp-absence-field b {
+        color: #c45e5e;
+    }
+
+    #staff-profile-page .pp-absence-field input,
+    #staff-profile-page .pp-absence-field textarea {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #d5dfe8;
+        border-radius: 7px;
+        background: #fff;
+        color: #29445d;
+        font: inherit;
+        font-weight: 400;
+    }
+
+    #staff-profile-page .pp-absence-field textarea {
+        resize: vertical;
+    }
+
+    #staff-profile-page .pp-absence-field small,
+    #staff-profile-page .pp-absence-note {
+        margin: 0;
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.6;
+        font-weight: 400;
+    }
+
+    #staff-profile-page .pp-absence-error {
+        padding: 10px 12px;
+        border: 1px solid #efd5d5;
+        border-radius: 7px;
+        background: #fff4f4;
+        color: #b54b53;
+        font-size: 12px;
+    }
+
+    #staff-profile-page .pp-absence-actions {
+        justify-content: flex-end;
+        border-top: 1px solid #e7edf2;
+    }
+
+    #staff-profile-page .pp-absence-cancel,
+    #staff-profile-page .pp-absence-submit {
+        padding: 9px 14px;
+        border: 1px solid #d5dfe8;
+        border-radius: 7px;
+        background: #fff;
+        color: #526a80;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    #staff-profile-page .pp-absence-submit {
+        border-color: #1769aa;
+        background: #1769aa;
+        color: #fff;
+    }
+
+    #staff-profile-page .pp-absence-cancel:disabled,
+    #staff-profile-page .pp-absence-submit:disabled {
+        cursor: wait;
+        opacity: .7;
+    }
+
+    /* ==================== MESSAGE ==================== */
+
+    #staff-profile-page .pp-schedule-message {
+        padding: 18px;
+        margin: 14px 0;
+        background: #f5f8fb;
+        border: 1px solid #e1e8ef;
+        border-radius: 9px;
+        color: #365d7d;
+        font-size: 13px;
+    }
+
+    #staff-profile-page .pp-schedule-message p {
+        margin: 7px 0 0;
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    #staff-profile-page .pp-schedule-message.warning {
+        background: #fff8ed;
+        border-color: #f1e2c9;
+        color: #a46b14;
+    }
+
+    #staff-profile-page .pp-schedule-message.error {
+        background: #fff4f4;
+        border-color: #efd5d5;
+        color: #b54b53;
+    }
+
+    /* ==================== ROOM POLICY ==================== */
+
+    #staff-profile-page .pp-room-policy {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin-top: 18px;
+        padding: 12px 14px;
+        background: #f1f7fd;
+        border: 1px solid #dce8f4;
+        border-radius: 9px;
+        color: #60778e;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    #staff-profile-page .pp-room-policy svg {
+        color: #1769aa;
+        flex-shrink: 0;
+    }
+
+    #staff-profile-page .pp-schedule-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 14px;
+    }
+
+    #staff-profile-page .pp-schedule-footer small {
+        color: #8496a8;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    #staff-profile-page .pp-schedule-link {
+        color: #1769aa;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    #staff-profile-page .pp-schedule-link:hover {
+        text-decoration: underline;
+    }
+
+    @@media(max-width:650px) {
+
+        #staff-profile-page .pp-schedule-metrics {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    #staff-profile-page .pp-absence-button.is-pending {
+        background: #fff4da;
+        border-color: #e6bd52;
+        color: #8a5d13;
+        cursor: not-allowed;
+        opacity: 1;
+    }
+
+    #staff-profile-page .pp-absence-done-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 10px;
+        border-radius: 6px;
+        background: #e5f4ed;
+        border: 1px solid #bde0cf;
+        color: #25805f;
+        font-size: 11.5px;
+        font-weight: 650;
+        white-space: nowrap;
+    }
+
+    #staff-profile-page .pp-approved-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 14px 16px;
+        margin-bottom: 18px;
+        border-radius: 10px;
+        background: #eaf7f0;
+        border: 1px solid #bfe3d1;
+        color: #1e6b4f;
+    }
+
+    #staff-profile-page .pp-approved-banner strong {
+        display: block;
+        font-size: 13.5px;
+        margin-bottom: 4px;
+    }
+
+    #staff-profile-page .pp-approved-banner p {
+        margin: 0;
+        font-size: 12.5px;
+        color: #2c5e4b;
+    }
+</style>
+
+@code {
+
+    // ==================== API ====================
+
+    private const string ProfileUrl =
+        "api/staff-profile/me";
+
+    private const string SchedulesUrl =
+        "api/doctorschedules";
+
+    // ==================== PROFILE DATA ====================
+
+    private StaffProfileModel? Profiles;
+
+    private string Role = "";
+
+    private string Phone = "";
+
+    private string Email = "";
+
+    private string Address = "";
+
+    private string Biography = "";
+
+    // ==================== STATE ====================
+
+    private bool Loading = true;
+
+    private bool Saving;
+
+    private bool ShowPasswordModal;
+
+    private bool MustSignInAgain;
+
+    private string? Error;
+    private string? LoadError;
+
+    private string? ProfileSuccess;
+    private string? AbsenceSuccess;
+    private string? PasswordSuccess;
+
+    // ==================== DOCTOR SCHEDULE STATE ====================
+
+    private List<ClinicScheduleRow> Schedules = [];
+
+    private bool LoadingSchedules;
+
+    private bool SchedulesLoaded;
+
+    private string? ScheduleError;
+
+    private readonly SemaphoreSlim ScheduleGate = new(1, 1);
+
+    private ClinicScheduleRow? AbsenceSchedule;
+
+    private DateTime? AbsenceDate;
+
+    private string AbsenceReason = "";
+
+    private string? AbsenceError;
+
+    private bool SendingAbsence;
+
+    private static DateTime VietnamToday =>
+        DateTimeOffset.UtcNow
+
+            .ToOffset(ClinicRoomUi.VietnamOffset)
+
+            .Date;
+
+    private int AssignedScheduleCount =>
+        Schedules.Count(HasRoom);
+
+    private int UnassignedScheduleCount =>
+        Schedules.Count(x => !HasRoom(x));
+
+    // ==================== ROLE ====================
+
+    private bool IsDoctor =>
+        Role == "Doctor";
+
+    private bool IsAdmin =>
+        Role == "Admin";
+
+    private string RoleLabel =>
+        Role switch
+        {
+            "Admin" => "Quản trị viên",
+
+            "Doctor" => "Bác sĩ",
+
+            "Receptionist" => "Lễ tân",
+
+            "Pharmacist" => "Dược sĩ",
+
+            "Technician" => "Kỹ thuật viên",
+
+            _ => "Nhân viên"
+        };
+
+    private string ProfileCode
+    {
+        get
+        {
+            if (Profiles is null)
+                return "—";
+
+            if (IsAdmin)
+                return $"#{Profiles.UserId}";
+
+            return Profiles.ProfileId.HasValue
+
+                ? $"#{Profiles.ProfileId.Value}"
+
+                : "Chưa liên kết hồ sơ";
+        }
+    }
+
+    // ==================== ABSENCE TRACKING ====================
+
+    private readonly Dictionary<int, DateOnly> LocalPendingAbsences = new();
+    private readonly HashSet<string> DismissedNoticeIds = new();
+    private List<DoctorNotificationItem> DoctorNotifications = [];
+
+    private sealed class DoctorInboxModel
+    {
+        public List<DoctorNotificationItem> Information { get; set; } = [];
+    }
+
+    private sealed class DoctorNotificationItem
+    {
+        public string Id { get; set; } = "";
+        public string Kind { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string Message { get; set; } = "";
+        public int TargetId { get; set; }
+        public DateTime? TimeUtc { get; set; }
+        public bool IsRead { get; set; }
+    }
+
+    private DoctorNotificationItem? ApprovedAbsenceBanner =>
+        DoctorNotifications
+            .Where(n => !DismissedNoticeIds.Contains(n.Id) && IsAbsenceApprovedNotice(n))
+            .OrderByDescending(n => n.TimeUtc)
+            .FirstOrDefault();
+
+    private static bool IsAbsenceApprovedNotice(DoctorNotificationItem n)
+    {
+        var text = $"{n.Kind} {n.Title} {n.Message}".ToLowerInvariant();
+        return text.Contains("điều phối") ||
+               text.Contains("trực thay") ||
+               text.Contains("dispatch") ||
+               (text.Contains("báo bận") && (text.Contains("duyệt") || text.Contains("xác nhận")));
+    }
+
+    private async Task DismissApprovedAbsenceAsync()
+    {
+        if (ApprovedAbsenceBanner is { } banner)
+        {
+            DismissedNoticeIds.Add(banner.Id);
+            LocalPendingAbsences.Remove(banner.TargetId);
+            await SavePendingAbsencesToStorageAsync();
+
+
+            try
+            {
+                var token = await GetTokenAsync();
+                await Api.PatchAsync<bool>($"api/notifications/{banner.Id}/read", null, token);
+            }
+            catch
+            {
+                // Bỏ qua nếu endpoint đánh dấu đã đọc khác tên, UI vẫn ẩn ngay lập tức
+            }
+        }
+    }
+
+    private (string Status, string DateLabel) GetScheduleAbsenceState(ClinicScheduleRow schedule)
+    {
+        var today = DateOnly.FromDateTime(VietnamToday);
+
+        // 1. Kiểm tra xem có thông báo Admin đã duyệt / điều phối cho ca này không
+        var approvedNotice = DoctorNotifications
+            .Where(n => !DismissedNoticeIds.Contains(n.Id) && IsAbsenceApprovedNotice(n))
+            .FirstOrDefault(n =>
+                n.TargetId == schedule.Id ||
+                n.Message.Contains($"#{schedule.Id}") ||
+                n.Message.Contains($"{schedule.StartTime:HH:mm}"));
+
+        if (approvedNotice is not null)
+        {
+            var d = ExtractDateFromText(approvedNotice.Message) ?? NextScheduledDate(schedule.DayOfWeek);
+            return ("approved", d.ToString("dd/MM"));
+        }
+
+        // 2. Kiểm tra trạng thái chờ duyệt vừa gửi hoặc từ thông báo chưa xử lý
+        if (LocalPendingAbsences.TryGetValue(schedule.Id, out var pendingDate) && pendingDate >= today)
+        {
+            return ("pending", pendingDate.ToString("dd/MM"));
+        }
+
+        var pendingNotice = DoctorNotifications
+            .Where(n => !DismissedNoticeIds.Contains(n.Id) && !IsAbsenceApprovedNotice(n))
+            .FirstOrDefault(n =>
+                (n.TargetId == schedule.Id || n.Message.Contains($"#{schedule.Id}")) &&
+                (n.Kind.Contains("absence", StringComparison.OrdinalIgnoreCase) ||
+                 n.Message.Contains("báo bận", StringComparison.OrdinalIgnoreCase)));
+
+        if (pendingNotice is not null)
+        {
+            var d = ExtractDateFromText(pendingNotice.Message);
+            if (d.HasValue && d.Value >= today)
+            {
+                return ("pending", d.Value.ToString("dd/MM"));
+            }
+        }
+
+        return ("none", "");
+    }
+
+    private static DateOnly? ExtractDateFromText(string text)
+    {
+        var match = Regex.Match(text, @"\b(\d{2}/\d{2}/\d{4})\b");
+        if (match.Success &&
+            DateOnly.TryParseExact(match.Groups[1].Value, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var
+d))
+        {
+            return d;
+        }
+        return null;
+    }
+
+    private string PendingStorageKey =>
+    $"annhien_doctor_pending_absences_{Profiles?.ProfileId ?? 0}";
+
+    private async Task LoadPendingAbsencesFromStorageAsync()
+    {
+        if (Profiles?.ProfileId is not > 0)
+            return;
+
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", PendingStorageKey);
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                var saved = JsonSerializer.Deserialize<Dictionary<int, string>>(json);
+                if (saved is not null)
+                {
+                    var today = DateOnly.FromDateTime(VietnamToday);
+                    LocalPendingAbsences.Clear();
+
+                    foreach (var kv in saved)
+                    {
+                        if (DateOnly.TryParseExact(kv.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) && d >=
+today)
+                        {
+                            LocalPendingAbsences[kv.Key] = d;
+                        }
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Bỏ qua nếu trình duyệt chặn storage
+        }
+    }
+
+    private async Task SavePendingAbsencesToStorageAsync()
+    {
+        if (Profiles?.ProfileId is not > 0)
+            return;
+
+        try
+        {
+            var dict = LocalPendingAbsences.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+            var json = JsonSerializer.Serialize(dict);
+            await JS.InvokeVoidAsync("localStorage.setItem", PendingStorageKey, json);
+        }
+        catch
+        {
+            // Bỏ qua nếu trình duyệt chặn storage
+        }
+    }
+
+
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ==================== AUTHENTICATION ====================
+
+    private async Task<string> GetTokenAsync()
+    {
+        var state = await Authentication
+            .GetAuthenticationStateAsync();
+
+        var roles = new[]
+        {
+            "Admin",
+            "Doctor",
+            "Receptionist",
+            "Pharmacist",
+            "Technician"
+        };
+
+        Role = roles.FirstOrDefault(
+            state.User.IsInRole) ?? "";
+
+        if (state.User.Identity?.IsAuthenticated != true ||
+
+            string.IsNullOrWhiteSpace(Role))
+        {
+            throw new InvalidOperationException(
+                "Bạn không có quyền truy cập hồ sơ nhân sự.");
+        }
+
+        return state.User.FindFirst("access_token")?.Value
+
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập đã hết hạn.");
+    }
+
+    // ==================== LOAD PROFILE ====================
+
+    private async Task LoadAsync()
+    {
+        if (Saving || MustSignInAgain)
+            return;
+
+        Loading = true;
+
+        LoadError = null;
+
+        ProfileSuccess = null;
+        AbsenceSuccess = null;
+        PasswordSuccess = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            Profiles =
+                await Api.GetAsync<StaffProfileModel>(
+                    ProfileUrl,
+                    token);
+
+            if (Profiles is null)
+            {
+                LoadError =
+                    "Không tìm thấy hồ sơ cá nhân.";
+
+                ClearSchedules();
+
+                return;
+            }
+
+            ResetForm();
+
+            if (IsDoctor)
+            {
+                await LoadSchedulesAsync();
+            }
+            else
+            {
+                ClearSchedules();
+            }
+        }
+        catch (ApiException ex)
+        {
+            Profiles = null;
+
+            ClearSchedules();
+
+            LoadError = ex.StatusCode == 404
+
+                ? "Chưa tìm thấy API hoặc hồ sơ nhân sự."
+
+                : $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch
+        {
+            Profiles = null;
+
+            ClearSchedules();
+
+            LoadError =
+                "Không tải được hồ sơ cá nhân.";
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // =====================================================
+    // LOAD DOCTOR WEEKLY SCHEDULES - NEW
+    // =====================================================
+
+    private async Task LoadSchedulesAsync()
+    {
+        if (!IsDoctor ||
+
+            MustSignInAgain ||
+
+            Profiles is null)
+        {
+            return;
+        }
+
+        await ScheduleGate.WaitAsync();
+
+        try
+        {
+            if (!IsDoctor ||
+
+                MustSignInAgain ||
+
+                Profiles is null)
+            {
+                return;
+            }
+
+            // ProfileId ở đây là DoctorId.
+            // Không sử dụng UserId làm DoctorId.
+
+            if (Profiles.ProfileId is not int doctorId ||
+
+                doctorId <= 0)
+            {
+                Schedules = [];
+
+                SchedulesLoaded = false;
+
+                ScheduleError =
+                    "Tài khoản chưa được liên kết hồ sơ bác sĩ.";
+
+                return;
+            }
+
+            var userId = Profiles.UserId;
+
+            LoadingSchedules = true;
+
+            ScheduleError = null;
+
+            var token = await GetTokenAsync();
+
+            if (!IsDoctor || MustSignInAgain)
+                return;
+
+            var result =
+                await Api.GetAsync<List<ClinicScheduleRow>>(
+
+                    $"{SchedulesUrl}/{doctorId}",
+
+                    token);
+
+            if (MustSignInAgain ||
+
+                Profiles?.UserId != userId ||
+
+                Profiles.ProfileId != doctorId)
+            {
+                return;
+            }
+
+            if (result is null)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách ca làm việc.");
+            }
+
+            Schedules = result
+
+                .Where(x =>
+
+                    x.DoctorId == doctorId &&
+
+                    x.IsActive)
+
+                .OrderBy(x => DaySort(x.DayOfWeek))
+
+                .ThenBy(x => x.StartTime)
+
+                .ToList();
+
+            try
+            {
+                await LoadPendingAbsencesFromStorageAsync();
+
+                var inbox = await Api.GetAsync<DoctorInboxModel>("api/notifications/me", token);
+                DoctorNotifications = inbox?.Information ?? [];
+
+                var changed = false;
+                foreach (var s in Schedules)
+                {
+                    if (GetScheduleAbsenceState(s).Status == "approved" && LocalPendingAbsences.Remove(s.Id))
+                        changed = true;
+                }
+                if (changed)
+                    await SavePendingAbsencesToStorageAsync();
+
+            }
+            catch
+            {
+                // Giữ nguyên danh sách hiện tại nếu lỗi mạng tạm thời
+            }
+
+
+
+            SchedulesLoaded = true;
+        }
+        catch (ApiException ex)
+        {
+            Schedules = [];
+
+            SchedulesLoaded = false;
+
+            ScheduleError = ex.StatusCode == 404
+
+                ? "Không tìm thấy bác sĩ đang hoạt động."
+
+                : $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Schedules = [];
+
+            SchedulesLoaded = false;
+
+            ScheduleError = ex.Message;
+        }
+        finally
+        {
+            LoadingSchedules = false;
+
+            ScheduleGate.Release();
+        }
+
+        await InvokeAsync(StateHasChanged);
+
+        // Chỉ cập nhật lịch phân phòng.
+        // Không ResetForm để tránh mất dữ liệu đang nhập.
+    }
+
+    private void ClearSchedules()
+    {
+        Schedules = [];
+
+        SchedulesLoaded = false;
+
+        ScheduleError = null;
+    }
+
+    // ==================== SCHEDULE HELPERS ====================
+
+    private static int DaySort(DayOfWeek day)
+    {
+        return day == DayOfWeek.Sunday
+
+            ? 7
+
+            : (int)day;
+    }
+
+    private static bool HasRoom(
+        ClinicScheduleRow schedule)
+    {
+        return schedule.ConsultationRoomId is > 0 &&
+
+               !string.IsNullOrWhiteSpace(
+                   schedule.ClinicRoom);
+    }
+
+    private static string FormatShift(
+        ClinicScheduleRow schedule)
+    {
+        return $"{schedule.StartTime:HH:mm} - " +
+
+               $"{schedule.EndTime:HH:mm}";
+    }
+
+    private DateOnly NextScheduledDate(DayOfWeek day)
+    {
+        var today = DateOnly.FromDateTime(VietnamToday);
+        var daysUntilShift =
+            ((int)day - (int)today.DayOfWeek + 7) % 7;
+
+        return today.AddDays(
+            daysUntilShift == 0 ? 7 : daysUntilShift);
+    }
+
+    private string AbsenceDateLabel
+    {
+        get
+        {
+            if (AbsenceDate is not DateTime selectedDate)
+            {
+                return "";
+            }
+
+            var date = DateOnly.FromDateTime(selectedDate);
+            return $"{ClinicRoomUi.DayLabel(date.DayOfWeek)}, " +
+                   $"{date:dd/MM/yyyy}";
+        }
+    }
+
+    private void OpenAbsenceDialog(
+        ClinicScheduleRow schedule)
+    {
+        AbsenceSchedule = schedule;
+        AbsenceDate = NextScheduledDate(schedule.DayOfWeek)
+            .ToDateTime(TimeOnly.MinValue);
+        AbsenceReason = "";
+        AbsenceError = null;
+    }
+
+    private void CloseAbsenceDialog()
+    {
+        if (SendingAbsence)
+            return;
+
+        AbsenceSchedule = null;
+        AbsenceError = null;
+    }
+
+    private async Task SubmitAbsenceAsync()
+    {
+        if (SendingAbsence ||
+            AbsenceSchedule is null)
+        {
+            return;
+        }
+
+        if (AbsenceDate is not DateTime selectedDate)
+        {
+            AbsenceError = "Vui lòng chọn ngày xin nghỉ.";
+            return;
+        }
+
+        var requestedDate = DateOnly.FromDateTime(selectedDate);
+
+        if (requestedDate < DateOnly.FromDateTime(VietnamToday))
+        {
+            AbsenceError = "Ngày xin nghỉ không thể ở trong quá khứ.";
+            return;
+        }
+
+        if (requestedDate.DayOfWeek != AbsenceSchedule.DayOfWeek)
+        {
+            AbsenceError =
+                "Ngày đã chọn không trùng với thứ của ca làm việc.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(AbsenceReason))
+        {
+            AbsenceError = "Vui lòng nhập lý do báo bận.";
+            return;
+        }
+
+        SendingAbsence = true;
+        AbsenceError = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+            var sent = await Api.PostAsync<bool>(
+                "api/notifications/doctor-schedule-absence",
+                new
+                {
+                    DoctorScheduleId = AbsenceSchedule.Id,
+                    RequestedDate = requestedDate,
+                    Reason = AbsenceReason.Trim()
+                },
+                token);
+
+            if (sent != true)
+            {
+                AbsenceError =
+                    "Hệ thống chưa xác nhận đã gửi thông báo.";
+                return;
+            }
+
+            LocalPendingAbsences[AbsenceSchedule.Id] = requestedDate;
+            await SavePendingAbsencesToStorageAsync();
+            AbsenceSchedule = null;
+            AbsenceSuccess =
+                $"Đã gửi thông báo báo bận ngày {requestedDate:dd/MM/yyyy} đến Admin và Lễ tân (Đang chờ duyệt).";
+        }
+        catch (ApiException ex)
+        {
+            AbsenceError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            AbsenceError = $"Không gửi được thông báo: {ex.Message}";
+        }
+        finally
+        {
+            SendingAbsence = false;
+        }
+
+    }
+
+
+    
+    
+
+    // ==================== CHECK PROFILE CHANGES ====================
+
+    private bool HasChanges
+    {
+        get
+        {
+            if (Profiles is null || IsAdmin)
+                return false;
+
+            var contactChanged =
+
+                Phone.Trim() !=
+
+                    (Profiles.Phone ?? "").Trim()
+
+                ||
+
+                Email.Trim() !=
+
+                    (Profiles.Email ?? "").Trim();
+
+            if (IsDoctor)
+            {
+                return contactChanged
+
+                    ||
+
+                    Biography.Trim() !=
+
+                        (Profiles.Biography ?? "").Trim();
+            }
+
+            return contactChanged
+
+                ||
+
+                Address.Trim() !=
+
+                    (Profiles.Address ?? "").Trim();
+        }
+    }
+
+    // ==================== RESET FORM ====================
+
+    private void ResetForm()
+    {
+        if (Profiles is null)
+            return;
+
+        Phone = Profiles.Phone ?? "";
+
+        Email = Profiles.Email ?? "";
+
+        Address = Profiles.Address ?? "";
+
+        Biography = Profiles.Biography ?? "";
+
+        Error = null;
+    }
+
+    // ==================== SAVE PROFILE ====================
+
+    private async Task SaveAsync()
+    {
+        if (Saving ||
+
+            Loading ||
+
+            MustSignInAgain ||
+
+            IsAdmin ||
+
+            Profiles is null ||
+
+            !HasChanges)
+        {
+            return;
+        }
+
+        Error = null;
+
+        ProfileSuccess = null;
+        AbsenceSuccess = null;
+        PasswordSuccess = null;
+
+        var phone = Phone.Trim();
+
+        var email = Email.Trim();
+
+        var address = Address.Trim();
+
+        var biography = Biography.Trim();
+
+        // ==================== VALIDATION ====================
+
+        if (phone.Length > 0 &&
+
+            !Regex.IsMatch(
+                phone,
+                @"^\+?[0-9]{9,15}$"))
+        {
+            Error =
+                "Số điện thoại phải gồm 9 đến 15 chữ số.";
+
+            return;
+        }
+
+        if (email.Length > 100 ||
+
+            (email.Length > 0 &&
+
+             !new EmailAddressAttribute().IsValid(email)))
+        {
+            Error =
+                "Địa chỉ Email không hợp lệ.";
+
+            return;
+        }
+
+        if (!IsDoctor && address.Length > 250)
+        {
+            Error =
+                "Địa chỉ tối đa 250 ký tự.";
+
+            return;
+        }
+
+        if (IsDoctor && biography.Length > 2000)
+        {
+            Error =
+                "Giới thiệu chuyên môn tối đa 2000 ký tự.";
+
+            return;
+        }
+
+        Saving = true;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            var payload = new Dictionary<string, string?>
+            {
+                ["phone"] = NullIfEmpty(phone),
+
+                ["email"] = NullIfEmpty(email)
+            };
+
+            if (IsDoctor)
+            {
+                payload["biography"] =
+                    NullIfEmpty(biography);
+            }
+            else
+            {
+                payload["address"] =
+                    NullIfEmpty(address);
+            }
+
+            // Không gửi ClinicRoom, ConsultationRoomId
+            // hoặc DoctorScheduleId trong payload hồ sơ.
+            //
+            // Doctor không được tự thay đổi phân phòng.
+
+            var updated =
+                await Api.PutAsync<StaffProfileModel>(
+
+                    ProfileUrl,
+
+                    payload,
+
+                    token);
+
+            updated ??=
+                await Api.GetAsync<StaffProfileModel>(
+
+                    ProfileUrl,
+
+                    token);
+
+            if (updated is null)
+            {
+                throw new InvalidOperationException(
+                    "Chưa xác nhận được hồ sơ sau khi lưu.");
+            }
+
+            Profiles = updated;
+
+            ResetForm();
+
+            ProfileSuccess =
+                "Cập nhật hồ sơ cá nhân thành công.";
+
+            if (IsDoctor)
+            {
+                await LoadSchedulesAsync();
+            }
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch
+        {
+            Error =
+                "Không thể xác nhận kết quả cập nhật.";
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== CHANGE PASSWORD ====================
+
+    private void OpenPassword()
+    {
+        if (Saving || MustSignInAgain)
+            return;
+
+        ShowPasswordModal = true;
+    }
+
+    private void ClosePassword()
+    {
+        ShowPasswordModal = false;
+    }
+
+    private void OnPasswordChanged()
+    {
+        ShowPasswordModal = false;
+
+        MustSignInAgain = true;
+
+        Profiles = null;
+
+        Phone = "";
+
+        Email = "";
+
+        Address = "";
+
+        Biography = "";
+
+        ClearSchedules();
+
+        Error = null;
+
+        PasswordSuccess =
+            "Đổi mật khẩu thành công.";
+    }
+
+    // ==================== HELPERS ====================
+
+    private static string DisplayValue(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+
+            ? "Chưa cập nhật"
+
+            : value;
+    }
+
+    private static string? NullIfEmpty(string value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+
+            ? null
+
+            : value;
+    }
+
+    // ==================== PROFILE MODEL ====================
+
+    private sealed class StaffProfileModel
+    {
+        public StaffProfileModel() { }
+
+        public int UserId { get; set; }
+
+        public int? ProfileId { get; set; }
+
+        public string Username { get; set; } = "";
+
+        public string FullName { get; set; } = "";
+
+        public bool IsActive { get; set; }
+
+        public string? Department { get; set; }
+
+        public string? Phone { get; set; }
+
+        public string? Email { get; set; }
+
+        public string? Address { get; set; }
+
+        public string? Specialty { get; set; }
+
+        public string? Qualification { get; set; }
+
+        public int? YearsOfExperience { get; set; }
+
+        public string? Biography { get; set; }
+    }
+}

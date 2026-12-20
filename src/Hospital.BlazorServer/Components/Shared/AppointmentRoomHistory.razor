@@ -1,0 +1,376 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+@if (!AutoOpen)
+{
+    <button type="button"
+            class="button-outline ar-history-button"
+            disabled="@(AppointmentId <= 0)"
+            @onclick="OpenAsync">
+
+        Lịch sử phòng
+
+    </button>
+}
+
+
+
+@if (ShowHistory)
+{
+    <ClinicDetailModal
+        Title="@($"Lịch sử phòng khám #{AppointmentId}")"
+        ShowCloseButton="true"
+        OnClose="Close"
+        ErrorMessage="@Error">
+
+        <section class="panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <h2>Lịch sử phòng khám</h2>
+
+                    <p>Thông tin phòng được lưu tại mỗi lần xác nhận lịch.</p>
+
+                </div>
+
+            </div>
+
+            @if (Loading)
+            {
+                <div class="skeleton-line">
+
+                    Đang tải lịch sử phòng khám...
+
+                </div>
+            }
+            else if (Error is not null)
+            {
+                <button class="button-outline"
+                        @onclick="LoadAsync">
+                    Tải lại
+                </button>
+            }
+            else if (Histories.Count == 0)
+            {
+                <div class="ar-history-empty">
+
+                    <strong>Chưa có lịch sử phòng khám</strong>
+
+                    <p>
+                        Lịch này có thể được tạo trước khi triển khai
+                        chức năng phân phòng hoặc chưa được xác nhận.
+                    </p>
+
+                </div>
+            }
+            else
+            {
+                <div class="ar-history-list">
+
+                    @foreach (var item in Histories)
+                    {
+                        <article class="ar-history-item"
+                                 @key="item.Id">
+
+                            <span class="ar-history-dot"></span>
+
+                            <div class="ar-history-content">
+
+                                <div class="ar-history-title">
+
+                                    <strong>
+                                        @ChangeLabel(item.ChangeType)
+                                    </strong>
+
+                                    @if (item.Id == Histories.Last().Id)
+                                    {
+                                        <span class="admin-tag success">
+                                            Bản ghi gần nhất
+                                        </span>
+                                    }
+
+                                </div>
+
+                                <div class="ar-history-room">
+
+                                    @item.ClinicRoomSnapshot
+
+                                </div>
+
+                                <div class="ar-history-info">
+
+                                    <div>
+
+                                        <span>Ngày giờ khám</span>
+
+                                        <strong>
+                                            @ClinicRoomUi.FormatDate(
+                                                item.AppointmentDateUtc)
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <span>Thời điểm ghi nhận</span>
+
+                                        <strong>
+                                            @ClinicRoomUi.FormatDate(
+                                                item.RecordedAtUtc)
+                                        </strong>
+
+                                    </div>
+
+                                    <div>
+
+                                        <span>Mã ca làm việc</span>
+
+                                        <strong>#@item.DoctorScheduleId</strong>
+
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </article>
+                    }
+
+                </div>
+            }
+
+            <div class="doctor-actions"
+                 style="justify-content:flex-end;margin-top:18px">
+
+                <button class="button-outline"
+                        @onclick="Close">
+                    Đóng
+                </button>
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+<style>
+
+    .ar-history-button {
+        white-space: nowrap;
+    }
+
+    .ar-history-list {
+        display: flex;
+        flex-direction: column;
+        margin-top: 18px;
+    }
+
+    .ar-history-item {
+        position: relative;
+        margin-left: 8px;
+        padding: 0 0 20px 24px;
+        border-left: 2px solid #dce8f5;
+    }
+
+    .ar-history-item:last-child {
+        padding-bottom: 0;
+        border-left-color: transparent;
+    }
+
+    .ar-history-dot {
+        position: absolute;
+        left: -7px;
+        top: 14px;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #1769aa;
+        border: 2px solid white;
+    }
+
+    .ar-history-content {
+        padding: 16px;
+        border: 1px solid #dce8f5;
+        border-radius: 10px;
+        background: #f8fbff;
+    }
+
+    .ar-history-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        color: #173e65;
+    }
+
+    .ar-history-room {
+        margin: 12px 0;
+        color: #1769aa;
+        font-size: 14px;
+        font-weight: 650;
+    }
+
+    .ar-history-info {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 12px;
+    }
+
+    .ar-history-info span {
+        display: block;
+        margin-bottom: 5px;
+        color: #71869b;
+        font-size: 11px;
+    }
+
+    .ar-history-info strong {
+        font-size: 12px;
+        color: #365d7d;
+    }
+
+    .ar-history-empty {
+        padding: 22px;
+        text-align: center;
+        border-radius: 10px;
+        background: #f5f9fd;
+        color: #64748b;
+    }
+
+    .ar-history-empty p {
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+</style>
+
+@code {
+
+    [Parameter]
+    public int AppointmentId { get; set; }
+
+    [Parameter]
+    public bool AutoOpen { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private bool ShowHistory;
+    private bool Loading;
+    private int RequestVersion;
+    private int LoadedId;
+    private string? Error;
+    private List<ClinicRoomHistoryRow> Histories = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AutoOpen && AppointmentId > 0 && LoadedId != AppointmentId)
+        {
+            LoadedId = AppointmentId;
+            await OpenAsync();
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        if (AppointmentId <= 0)
+            return;
+
+        ShowHistory = true;
+
+        StateHasChanged();
+        
+        await LoadAsync();
+    }
+
+    // ... giữ nguyên hàm LoadAsync() của bạn ...
+
+    private async Task Close()
+    {
+        RequestVersion++;
+        ShowHistory = false;
+        Loading = false;
+        LoadedId = 0;
+        Error = null;
+        Histories = [];
+
+        if (OnClose.HasDelegate)
+        {
+            await OnClose.InvokeAsync();
+        }
+    }
+
+
+    private async Task LoadAsync()
+    {
+        var version = ++RequestVersion;
+
+        var appointmentId = AppointmentId;
+
+        Loading = true;
+        Error = null;
+        Histories = [];
+
+        try
+        {
+            var auth =
+                await Authentication.GetAuthenticationStateAsync();
+
+            var token = auth.User.FindFirst("access_token")?.Value
+                ?? throw new InvalidOperationException(
+                    "Phiên đăng nhập không hợp lệ.");
+
+            var rows =
+                await Api.GetAsync<List<ClinicRoomHistoryRow>>(
+                    $"api/appointments/{appointmentId}/room-history",
+                    token) ?? [];
+
+            if (version != RequestVersion ||
+                !ShowHistory ||
+                appointmentId != AppointmentId)
+            {
+                return;
+            }
+
+            Histories = rows
+                .OrderBy(x => x.RecordedAtUtc)
+                .ThenBy(x => x.Id)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            if (version == RequestVersion)
+                Error = "Không tải được lịch sử: " + ex.Message;
+        }
+        finally
+        {
+            if (version == RequestVersion)
+                Loading = false;
+        }
+    }
+
+    private static string ChangeLabel(ClinicRoomHistoryType type) =>
+        type switch
+        {
+            ClinicRoomHistoryType.Booking =>
+                "Đặt lịch khám",
+
+            ClinicRoomHistoryType.FollowUpConfirmed =>
+                "Xác nhận lịch tái khám",
+
+            ClinicRoomHistoryType.Rescheduled =>
+                "Đổi lịch tái khám",
+
+            _ => "Cập nhật lịch khám"
+        };
+}

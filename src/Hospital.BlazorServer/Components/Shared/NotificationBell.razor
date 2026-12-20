@@ -1,0 +1,2233 @@
+@rendermode InteractiveServer
+
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Models
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
+@inject IConfiguration Configuration
+@inject ILogger<ClinicRealtimeClient> RealtimeLogger
+@inject ILoggerFactory LoggerFactory
+
+@implements IAsyncDisposable
+
+<div class="notification-bell-container">
+
+    @* ==================== BELL BUTTON ==================== *@
+
+    <button type="button"
+            class="notification-bell-button @(Open ? "active" : "")"
+            title="Thông báo"
+            aria-label="@($"Thông báo: {UnreadNotificationCount} thông báo chưa đọc")"
+            aria-expanded="@(Open ? "true" : "false")"
+            @onclick="ToggleAsync">
+
+        <svg width="23"
+             height="23"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="1.7"
+             stroke-linecap="round"
+             stroke-linejoin="round"
+             aria-hidden="true">
+
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+
+            <path d="M10 21h4" />
+
+        </svg>
+
+        @if (UnreadNotificationCount > 0)
+        {
+            <span class="notification-count">
+
+                @(UnreadNotificationCount > 99
+                    ? "99+"
+                    : UnreadNotificationCount.ToString())
+
+            </span>
+        }
+
+    </button>
+
+    @if (Open)
+    {
+        <div class="notification-backdrop"
+             @onclick="Close">
+        </div>
+
+        <section class="notification-dropdown">
+
+            @* ==================== HEADER ==================== *@
+
+            <div class="notification-header">
+
+                <div>
+
+                    <h3>Thông báo</h3>
+
+                    <p>
+                        @(Loaded
+                            ? HeaderSummary
+                            : "Danh sách thông báo của bạn")
+                    </p>
+
+                </div>
+
+                <div class="notification-header-actions">
+
+                    <button type="button"
+                            class="notification-icon-button"
+                            disabled="@Loading"
+                            title="Làm mới"
+                            aria-label="Làm mới thông báo"
+                            @onclick="RefreshAsync">
+
+                        ↻
+
+                    </button>
+
+                    <button type="button"
+                            class="notification-icon-button"
+                            title="Đóng"
+                            aria-label="Đóng thông báo"
+                            @onclick="Close">
+
+                        ×
+
+                    </button>
+
+                </div>
+
+            </div>
+
+            @* ==================== TABS ==================== *@
+
+            <div class="notification-tabs">
+
+                <button type="button"
+                        class="notification-tab @(ActiveTab == "pending" ? "active" : "")"
+                        @onclick='() => ChangeTab("pending")'>
+
+                    Chờ xử lý
+
+                    <span>@PendingCount</span>
+
+                </button>
+
+                <button type="button"
+                        class="notification-tab @(ActiveTab == "information" ? "active" : "")"
+                        @onclick='() => ChangeTab("information")'>
+
+                    Thông tin
+
+                    <span>@Inbox.Information.Count</span>
+
+                </button>
+
+            </div>
+
+            @* ==================== MARK REMINDERS READ ==================== *@
+
+            @if (UnreadReminderCount > 0)
+            {
+                <div class="notification-read-toolbar">
+
+                    <small>
+
+                        @UnreadReminderCount nhắc lịch chưa đọc
+
+                    </small>
+
+                    <button type="button"
+                            disabled="@Reading"
+                            @onclick="MarkAllRemindersReadAsync">
+
+                        @(Reading
+                            ? "Đang cập nhật..."
+                            : "Đánh dấu đã đọc")
+
+                    </button>
+
+                </div>
+            }
+
+            @if (UnreadPersistentCount > 0)
+            {
+                <div class="notification-read-toolbar">
+
+                    <small>
+
+                        @UnreadPersistentCount thông báo chưa đọc
+
+                    </small>
+
+                    <button type="button"
+                            disabled="@Reading"
+                            @onclick="MarkAllNotificationsReadAsync">
+
+                        @(Reading
+                            ? "Đang cập nhật..."
+                            : "Đánh dấu đã đọc")
+
+                    </button>
+
+                </div>
+            }
+
+            @* ==================== ERROR ==================== *@
+
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <div class="notification-error"
+                     role="alert">
+
+                    @Error
+
+                </div>
+            }
+
+            @* ==================== NOTIFICATIONS ==================== *@
+
+            <div class="notification-list"
+                 aria-live="polite">
+
+                @if (Loading && !Loaded)
+                {
+                    <div class="notification-empty">
+
+                        <span class="notification-spinner"></span>
+
+                        <p>Đang tải thông báo...</p>
+
+                    </div>
+                }
+                else if (!Loaded)
+                {
+                    <div class="notification-empty">
+
+                        <strong>Chưa tải được thông báo</strong>
+
+                        <p>Vui lòng thử tải lại dữ liệu.</p>
+
+                    </div>
+                }
+                else if (CurrentNotifications.Count == 0)
+                {
+                    <div class="notification-empty">
+
+                        <div class="notification-empty-icon">
+                            ✓
+                        </div>
+
+                        <strong>
+
+                            @(ActiveTab == "pending"
+                                ? "Không có thông báo đang chờ"
+                                : "Chưa có thông báo thông tin")
+
+                        </strong>
+
+                        <p>
+
+                            @(ActiveTab == "pending"
+                                ? "Bạn đã xem hoặc xử lý các mục cần thiết."
+                                : "Thông tin mới sẽ xuất hiện tại đây.")
+
+                        </p>
+
+                    </div>
+                }
+                else
+                {
+                    @foreach (var item in CurrentNotifications)
+                    {
+                        var isReminder = IsReminder(item);
+
+                        var unreadReminder =
+                            isReminder && item.IsTask;
+
+                        var unreadNotification =
+                            item.NotificationId.HasValue &&
+                            !item.IsRead &&
+                            !isReminder;
+
+                        <button type="button"
+                                @key="item.Id"
+                                disabled="@Reading"
+                                class="notification-item @(item.IsTask ? "pending" : "information") @(unreadReminder ? "reminder-unread" : "") @(unreadNotification ? "persistent-unread" : "")"
+                                @onclick="() => OpenNotificationAsync(item)">
+
+                            <div class="@IconClass(item.Kind)">
+
+                                @if (isReminder)
+                                {
+                                    <svg width="23"
+                                         height="23"
+                                         viewBox="0 0 24 24"
+                                         fill="none"
+                                         stroke="currentColor"
+                                         stroke-width="1.6"
+                                         stroke-linecap="round"
+                                         stroke-linejoin="round">
+
+                                        <rect x="3"
+                                              y="5"
+                                              width="18"
+                                              height="16"
+                                              rx="3" />
+
+                                        <path d="M16 3v4M8 3v4M3 10h18" />
+
+                                        <circle cx="15"
+                                                cy="15"
+                                                r="3" />
+
+                                        <path d="M15 13.5V15l1 1" />
+
+                                    </svg>
+                                }
+                                else
+                                {
+                                    @IconText(item.Kind)
+                                }
+
+                            </div>
+
+                            <div class="notification-item-content">
+
+                                <strong>@item.Title</strong>
+
+                                @if (isReminder)
+                                {
+                                    @foreach (var line in ReminderLines(item))
+                                    {
+                                        @if (line.StartsWith(
+                                            "Lời dặn của bác sĩ:",
+                                            StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <div class="notification-reminder-note">
+
+                                                <span class="notification-note-icon">
+
+                                                    !
+
+                                                </span>
+
+                                                <span>@line</span>
+
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <p>@line</p>
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    <p>@item.Message</p>
+                                }
+
+                                @if (item.TimeUtc.HasValue)
+                                {
+                                    <div class="notification-time">
+
+                                        <svg width="12"
+                                             height="12"
+                                             viewBox="0 0 24 24"
+                                             fill="none"
+                                             stroke="currentColor"
+                                             stroke-width="1.8"
+                                             stroke-linecap="round">
+
+                                            <circle cx="12"
+                                                    cy="12"
+                                                    r="9" />
+
+                                            <path d="M12 7v5l3 2" />
+
+                                        </svg>
+
+                                        <span>
+                                            @FormatTime(item)
+                                        </span>
+
+                                    </div>
+                                }
+
+                                <div class="notification-item-meta">
+
+                                    @if (unreadReminder)
+                                    {
+                                        <span class="notification-reminder-status">
+
+                                            <span></span>
+
+                                            Chưa đọc
+
+                                        </span>
+                                    }
+                                    else if (isReminder)
+                                    {
+                                        <span class="notification-info-status">
+
+                                            ✓ Đã đọc
+
+                                        </span>
+                                    }
+                                    else if (item.IsTask)
+                                    {
+                                        <span class="notification-task-status">
+
+                                            <span></span>
+
+                                            Chờ xử lý
+
+                                        </span>
+
+                                        @if (unreadNotification)
+                                        {
+                                            <span class="notification-reminder-status">
+
+                                                <span></span>
+
+                                                Chưa đọc
+
+                                            </span>
+                                        }
+                                    }
+                                    else if (unreadNotification)
+                                    {
+                                        <span class="notification-reminder-status">
+
+                                            <span></span>
+
+                                            Chưa đọc
+
+                                        </span>
+                                    }
+                                    else if (isReminder ||
+                                             IsDoctorScheduleNotification(item))
+                                    {
+                                        <span class="notification-info-status">
+
+                                            ✓ Đã đọc
+
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="notification-info-status">
+
+                                            Cập nhật thông tin
+
+                                        </span>
+                                    }
+
+                                </div>
+
+                                @if (isReminder)
+                                {
+                                    <span class="notification-detail-link">
+
+                                        Xem chi tiết lịch tái khám →
+
+                                    </span>
+                                }
+                                else if (item.Kind ==
+                                         "receptionist-doctor-schedule-absence")
+                                {
+                                    <span class="notification-detail-link">
+
+                                        Lọc danh sách bị ảnh hưởng →
+
+                                    </span>
+                                }
+
+                            </div>
+
+                            @if (unreadReminder || unreadNotification)
+                            {
+                                <span class="notification-unread-dot"></span>
+                            }
+                            else
+                            {
+                                <svg class="notification-chevron"
+                                     width="17"
+                                     height="17"
+                                     viewBox="0 0 24 24"
+                                     fill="none"
+                                     stroke="currentColor"
+                                     stroke-width="1.7"
+                                     stroke-linecap="round">
+
+                                    <path d="m9 18 6-6-6-6" />
+
+                                </svg>
+                            }
+
+                        </button>
+                    }
+                }
+
+            </div>
+
+            @* ==================== FOOTER ==================== *@
+
+            <div class="notification-footer">
+
+                <div class="notification-connection">
+
+                    <span class="notification-connection-dot @(RealtimeConnected ? "online" : "offline")">
+                    </span>
+
+                    <span>
+
+                        @(RealtimeConnected
+                            ? "Đang cập nhật tự động"
+                            : "Đang đồng bộ định kỳ")
+
+                    </span>
+
+                </div>
+
+                @if (LastUpdated.HasValue)
+                {
+                    <small>
+
+                        @FormatVietnamTime(
+                            LastUpdated.Value,
+                            "HH:mm:ss")
+
+                    </small>
+                }
+
+            </div>
+
+            @if (ActiveTab == "pending")
+            {
+                <div class="notification-note">
+
+                    Đọc thông báo nhắc lịch không thay đổi
+                    trạng thái lịch hẹn hoặc công việc đang chờ.
+
+                </div>
+            }
+
+        </section>
+    }
+
+</div>
+
+<style>
+
+    /* ==================== BELL ==================== */
+
+    .notification-bell-container {
+        position: relative;
+        flex-shrink: 0;
+    }
+
+    .notification-bell-button {
+        position: relative;
+        z-index: 1002;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        background: #ffffff;
+        color: #52718d;
+        border: 1px solid #dce6f0;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: .18s ease;
+    }
+
+    .notification-bell-button:hover,
+    .notification-bell-button.active {
+        background: #edf5ff;
+        border-color: #b6d3ee;
+        color: #1762a6;
+    }
+
+    .notification-bell-button:focus-visible {
+        outline: 3px solid #b1d0ed;
+        outline-offset: 3px;
+    }
+
+    .notification-count {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 21px;
+        height: 21px;
+        padding: 0 5px;
+        border: 2px solid #ffffff;
+        border-radius: 20px;
+        background: #df5353;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 800;
+        line-height: 1;
+        box-sizing: border-box;
+    }
+
+    /* ==================== DROPDOWN ==================== */
+
+    .notification-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: transparent;
+    }
+
+    .notification-dropdown {
+        position: absolute;
+        top: calc(100% + 15px);
+        right: 0;
+        z-index: 1001;
+        width: 410px;
+        max-width: calc(100vw - 24px);
+        background: #ffffff;
+        border: 1px solid #dce6f0;
+        border-radius: 15px;
+        box-shadow:
+            0 15px 45px rgba(17, 47, 83, .16),
+            0 3px 12px rgba(17, 47, 83, .06);
+        overflow: hidden;
+        animation: notification-appear .18s ease-out;
+    }
+
+    @@keyframes notification-appear {
+        from {
+            opacity: 0;
+            transform: translateY(-5px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    /* ==================== HEADER ==================== */
+
+    .notification-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 20px 18px 16px;
+    }
+
+    .notification-header h3 {
+        margin: 0;
+        color: #18365a;
+        font-size: 17px;
+        font-weight: 800;
+    }
+
+    .notification-header p {
+        margin: 8px 0 0;
+        color: #7b91a7;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    .notification-header-actions {
+        display: flex;
+        gap: 6px;
+    }
+
+    .notification-icon-button {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border: 1px solid #e3eaf2;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #70869b;
+        font-size: 19px;
+        cursor: pointer;
+    }
+
+    .notification-icon-button:hover {
+        color: #1762a6;
+        background: #edf5ff;
+    }
+
+    .notification-icon-button:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+
+    /* ==================== TABS ==================== */
+
+    .notification-tabs {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 18px 14px;
+        border-bottom: 1px solid #e7edf4;
+    }
+
+    .notification-tab {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 9px 12px;
+        background: #f3f7fb;
+        color: #657f98;
+        border: 1px solid #e2eaf3;
+        border-radius: 8px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .notification-tab span {
+        min-width: 19px;
+        padding: 3px 5px;
+        background: #e3edf8;
+        border-radius: 5px;
+        text-align: center;
+        font-size: 10px;
+    }
+
+    .notification-tab.active {
+        background: #1762a6;
+        border-color: #1762a6;
+        color: #ffffff;
+    }
+
+    .notification-tab.active span {
+        background: #ffffff33;
+    }
+
+    /* ==================== MARK AS READ ==================== */
+
+    .notification-read-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 18px;
+        background: #f7fafd;
+        border-bottom: 1px solid #e2ebf4;
+    }
+
+    .notification-read-toolbar small {
+        color: #71869b;
+        font-size: 11px;
+    }
+
+    .notification-read-toolbar button {
+        border: 0;
+        padding: 3px 0;
+        background: transparent;
+        color: #1762a6;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .notification-read-toolbar button:disabled {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+
+    /* ==================== NOTIFICATION LIST ==================== */
+
+    .notification-list {
+        max-height: min(460px, 55vh);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+    }
+
+    .notification-item {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        width: 100%;
+        padding: 15px 16px;
+        border: 0;
+        border-bottom: 1px solid #e8edf3;
+        border-left: 3px solid transparent;
+        background: #ffffff;
+        text-align: left;
+        cursor: pointer;
+        box-sizing: border-box;
+        color: #18365a;
+    }
+
+    .notification-item:hover {
+        background: #f4f8fc;
+    }
+
+    .notification-item:focus-visible {
+        outline: 2px solid #1762a6;
+        outline-offset: -2px;
+    }
+
+    .notification-item.pending {
+        background: #f8fbff;
+    }
+
+    .notification-item.reminder-unread {
+        background: #eaf4ff;
+        border-left-color: #1762a6;
+    }
+
+    .notification-item.reminder-unread:hover {
+        background: #e2effd;
+    }
+
+    .notification-item.persistent-unread {
+        background: #eaf4ff;
+        border-left-color: #1762a6;
+    }
+
+    .notification-item.persistent-unread:hover {
+        background: #e2effd;
+    }
+
+    .notification-item:disabled {
+        cursor: wait;
+    }
+
+    .notification-item-icon {
+        width: 39px;
+        height: 39px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        border-radius: 12px;
+        background: #e7f0fa;
+        color: #1762a6;
+        font-size: 19px;
+        font-weight: 700;
+    }
+
+    .notification-item-icon.reminder {
+        border-radius: 50%;
+        background: #1769aa;
+        color: #ffffff;
+    }
+
+    .notification-item-icon.stock {
+        background: #fff1db;
+        color: #a8792a;
+    }
+
+    .notification-item-icon.payment {
+        background: #e7f2ff;
+        color: #1769aa;
+    }
+
+    .notification-item-icon.completed {
+        background: #e6f4eb;
+        color: #25805f;
+    }
+
+    .notification-item-icon.schedule {
+        background: #e3f7f3;
+        color: #168a78;
+    }
+
+    .notification-item-icon.absence {
+        background: #fff1db;
+        color: #a8792a;
+    }
+
+    .notification-item-content {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .notification-item-content strong {
+        display: block;
+        margin-bottom: 6px;
+        color: #173e65;
+        font-size: 13px;
+        line-height: 1.55;
+        font-weight: 750;
+    }
+
+    .notification-item-content p {
+        margin: 4px 0;
+        color: #516b85;
+        font-size: 12px;
+        line-height: 1.65;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    /* ==================== REMINDER NOTE ==================== */
+
+    .notification-reminder-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        margin: 10px 0;
+        padding: 9px 10px;
+        border: 1px solid #ebdfbb;
+        border-radius: 7px;
+        background: #fff9e9;
+        color: #8d6c27;
+        font-size: 11px;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+    }
+
+    .notification-note-icon {
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #d6a445;
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 800;
+    }
+
+    .notification-time {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        margin-top: 9px;
+        color: #8193a6;
+        font-size: 10px;
+        line-height: 1.5;
+    }
+
+    .notification-item-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+    }
+
+    .notification-task-status,
+    .notification-reminder-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: #1762a6;
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    .notification-task-status span,
+    .notification-reminder-status span {
+        width: 6px;
+        height: 6px;
+        background: #1762a6;
+        border-radius: 50%;
+    }
+
+    .notification-info-status {
+        color: #8294a8;
+        font-size: 10px;
+    }
+
+    .notification-detail-link {
+        display: block;
+        margin-top: 10px;
+        color: #1762a6;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .notification-unread-dot {
+        width: 8px;
+        height: 8px;
+        margin-top: 7px;
+        border-radius: 50%;
+        background: #1762a6;
+        flex-shrink: 0;
+    }
+
+    .notification-chevron {
+        flex-shrink: 0;
+        color: #9aabbd;
+        align-self: center;
+    }
+
+    /* ==================== EMPTY / LOADING ==================== */
+
+    .notification-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 35px 20px;
+        text-align: center;
+        color: #8193a6;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .notification-empty strong {
+        color: #365d7d;
+        font-size: 13px;
+    }
+
+    .notification-empty p {
+        margin: 0;
+    }
+
+    .notification-empty-icon {
+        display: grid;
+        place-items: center;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: #edf5fd;
+        color: #1769aa;
+        font-size: 25px;
+    }
+
+    .notification-spinner {
+        width: 25px;
+        height: 25px;
+        border-radius: 50%;
+        border: 3px solid #dce8f4;
+        border-top-color: #1769aa;
+        animation: notification-spin .8s linear infinite;
+    }
+
+    @@keyframes notification-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    .notification-error {
+        padding: 12px 18px;
+        color: #a94442;
+        background: #fff1f1;
+        font-size: 11px;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+    }
+
+    /* ==================== FOOTER ==================== */
+
+    .notification-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 13px 18px;
+        color: #8397ab;
+        border-top: 1px solid #e5edf5;
+        font-size: 10px;
+    }
+
+    .notification-connection {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+
+    .notification-connection-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+    }
+
+    .notification-connection-dot.online {
+        background: #32b67a;
+        box-shadow: 0 0 0 3px #e6f6ed;
+    }
+
+    .notification-connection-dot.offline {
+        background: #d69b3e;
+        box-shadow: 0 0 0 3px #fff0d9;
+    }
+
+    .notification-note {
+        padding: 10px 18px 12px;
+        background: #f5f9fd;
+        color: #8294a8;
+        text-align: center;
+        font-size: 10px;
+        line-height: 1.7;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @@media (max-width: 600px) {
+
+        .notification-dropdown {
+            position: fixed;
+            top: 75px;
+            left: 12px;
+            right: 12px;
+            width: auto;
+            max-width: none;
+        }
+
+        .notification-list {
+            max-height: 50vh;
+        }
+
+        .notification-bell-button {
+            width: 40px;
+            height: 40px;
+        }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+
+        .notification-dropdown,
+        .notification-spinner {
+            animation: none;
+        }
+    }
+
+</style>
+
+@code {
+
+    // ==================== STATE ====================
+
+    private bool Open;
+
+    private bool Loading;
+
+    private bool Loaded;
+
+    private bool Connecting;
+
+    private bool Reading;
+
+    private bool _disposed;
+
+    private bool _refreshRunning;
+
+    private bool _refreshPending;
+
+    private bool _sessionInvalid;
+
+    private string ActiveTab = "pending";
+
+    private string? Error;
+
+    private DateTime? LastUpdated;
+
+    private NotificationInbox Inbox = new();
+
+    private ClinicRealtimeClient? _realtime;
+
+    private Task? _syncTask;
+
+    private readonly CancellationTokenSource
+        _lifetime = new();
+
+    private ILogger Logger =>
+        LoggerFactory.CreateLogger(
+            "NotificationBell");
+
+    // ==================== COMPUTED ====================
+
+    private int PendingCount =>
+        Inbox.Pending.Count;
+
+    private int UnreadNotificationCount =>
+        Inbox.UnreadNotificationCount;
+
+    private int UnreadPersistentCount =>
+        Inbox.UnreadPersistentCount;
+
+    private string HeaderSummary =>
+        $"{PendingCount} mục đang chờ · " +
+        $"{UnreadNotificationCount} thông báo chưa đọc";
+
+    private int UnreadReminderCount =>
+        Inbox.Pending.Count(IsReminder);
+
+    private bool RealtimeConnected =>
+        _realtime?.IsConnected == true;
+
+    private List<NotificationItem>
+        CurrentNotifications =>
+
+            ActiveTab == "pending"
+
+                ? Inbox.Pending
+
+                : Inbox.Information;
+
+    private static bool IsReminder(
+        NotificationItem item) =>
+
+        item.Kind == "patient-followup-reminder";
+
+    private static bool IsDoctorScheduleNotification(
+        NotificationItem item) =>
+
+        item.Kind == "doctor-schedule-change";
+
+    private static string[] ReminderLines(
+        NotificationItem item) =>
+
+        item.Message.Split(
+            '\n',
+
+            StringSplitOptions.RemoveEmptyEntries |
+
+            StringSplitOptions.TrimEntries);
+
+    private async Task<bool> MarkNotificationReadAsync(
+        NotificationItem item)
+    {
+        if (!item.NotificationId.HasValue ||
+            item.IsRead)
+        {
+            return true;
+        }
+
+        var token = await GetTokenAsync();
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            InvalidateSession(
+                "Phiên đăng nhập đã hết hạn.");
+
+            return false;
+        }
+
+        var path = IsDoctorScheduleNotification(item)
+            ? $"api/notifications/doctor-schedules/{item.NotificationId.Value}/read"
+            : $"api/notifications/{item.NotificationId.Value}/read";
+
+        var updated = await Api.PatchAsync<bool>(
+            path,
+            null,
+            token,
+            ct: _lifetime.Token);
+
+        return updated == true;
+    }
+
+    private async Task MarkAllNotificationsReadAsync()
+    {
+        if (Reading ||
+            _disposed ||
+            _sessionInvalid ||
+            UnreadPersistentCount == 0)
+        {
+            return;
+        }
+
+        Reading = true;
+        Error = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                InvalidateSession(
+                    "Phiên đăng nhập đã hết hạn.");
+
+                return;
+            }
+
+            await Api.PatchAsync<int>(
+                "api/notifications/read-all",
+                null,
+                token,
+                ct: _lifetime.Token);
+
+            await RefreshAsync();
+        }
+        catch (OperationCanceledException)
+            when (_disposed)
+        {
+        }
+        catch (ApiException ex)
+            when (ex.StatusCode is 401 or 403)
+        {
+            InvalidateSession(
+                "Phiên đăng nhập hoặc quyền truy cập " +
+                "không còn hợp lệ.");
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Error =
+                    "Không cập nhật được trạng thái thông báo. " +
+                    "Vui lòng thử lại.";
+
+                Logger.LogWarning(
+                    ex,
+                    "Could not mark all persistent notifications as read.");
+            }
+        }
+        finally
+        {
+            Reading = false;
+        }
+    }
+
+    // =====================================================
+    // INITIALIZATION
+    // =====================================================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender || _disposed)
+            return;
+
+        // Kết nối riêng của chuông.
+        // Giữ nguyên SessionKey độc lập.
+
+        _realtime = new ClinicRealtimeClient(
+            Configuration,
+
+            new ClinicSessionContext(),
+
+            RealtimeLogger);
+
+        _realtime.DataChanged +=
+            HandleDataChangedAsync;
+
+        _realtime.ConnectionStateChanged +=
+            HandleConnectionStateChangedAsync;
+
+        await RefreshAsync();
+
+        if (_disposed)
+            return;
+
+        await ConnectRealtimeAsync();
+
+        if (!_disposed)
+        {
+            _syncTask = SyncLoopAsync();
+        }
+    }
+
+    // ==================== TOKEN ====================
+
+    private async Task<string?> GetTokenAsync()
+    {
+        var state =
+            await Authentication
+                .GetAuthenticationStateAsync();
+
+        if (state.User.Identity?.IsAuthenticated != true)
+            return null;
+
+        var expiresValue = state.User
+            .FindFirst("jwt_expires_at")?.Value;
+
+        if (DateTimeOffset.TryParse(
+                expiresValue,
+                out var expiresAt) &&
+
+            expiresAt <= DateTimeOffset.UtcNow)
+        {
+            return null;
+        }
+
+        return state.User
+            .FindFirst("access_token")?.Value;
+    }
+
+    // =====================================================
+    // CONNECT REALTIME
+    // =====================================================
+
+    private async Task ConnectRealtimeAsync()
+    {
+        if (_disposed ||
+
+            _sessionInvalid ||
+
+            Connecting ||
+
+            _realtime is null ||
+
+            _realtime.IsConnected ||
+
+            _realtime.IsReconnecting)
+        {
+            return;
+        }
+
+        Connecting = true;
+
+        var ct = _lifetime.Token;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                InvalidateSession(
+                    "Phiên đăng nhập đã hết hạn.");
+
+                return;
+            }
+
+            await _realtime.ConnectAsync(
+                token,
+                ct);
+
+            if (_realtime.IsConnected &&
+                !_disposed)
+            {
+                await RefreshAsync();
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Logger.LogWarning(
+                    ex,
+                    "Không kết nối được SignalR cho chuông.");
+            }
+        }
+        finally
+        {
+            Connecting = false;
+
+            if (!_disposed)
+                await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    // =====================================================
+    // LOAD NOTIFICATIONS
+    // =====================================================
+
+    private async Task RefreshAsync()
+    {
+        if (_disposed || _sessionInvalid)
+            return;
+
+        _refreshPending = true;
+
+        if (_refreshRunning)
+            return;
+
+        _refreshRunning = true;
+
+        var ct = _lifetime.Token;
+
+        try
+        {
+            while (_refreshPending &&
+                   !_disposed &&
+                   !_sessionInvalid)
+            {
+                _refreshPending = false;
+
+                Loading = true;
+
+                Error = null;
+
+                StateHasChanged();
+
+                var token = await GetTokenAsync();
+
+                if (string.IsNullOrWhiteSpace(token))
+                {
+                    InvalidateSession(
+                        "Phiên đăng nhập đã hết hạn.");
+
+                    return;
+                }
+
+                var result =
+                    await Api.GetAsync<NotificationInbox>(
+                        "api/notifications/me",
+                        token,
+                        ct);
+
+                if (_disposed)
+                    return;
+
+                Inbox = result ??
+
+                    throw new InvalidOperationException(
+                        "API không trả dữ liệu thông báo.");
+
+                DeduplicateInbox(Inbox);
+
+                Loaded = true;
+
+                LastUpdated = DateTime.UtcNow;
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+
+        }
+        catch (ApiException ex)
+            when (ex.StatusCode is 401 or 403)
+        {
+            if (!_disposed)
+            {
+                InvalidateSession(
+                    "Phiên đăng nhập hoặc quyền truy cập " +
+                    "không còn hợp lệ.");
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Error =
+                    "Chưa đồng bộ được thông báo mới. " +
+                    "Vui lòng thử lại.";
+
+                Logger.LogWarning(
+                    ex,
+                    "Không tải được thông báo.");
+            }
+        }
+        finally
+        {
+            Loading = false;
+
+            _refreshRunning = false;
+
+            if (!_disposed)
+                await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private static void DeduplicateInbox(NotificationInbox inbox)
+    {
+        inbox.Pending = DeduplicateList(inbox.Pending);
+        inbox.Information = DeduplicateList(inbox.Information);
+    }
+
+    private static List<NotificationItem> DeduplicateList(List<NotificationItem> items)
+    {
+        if (items.Count <= 1)
+            return items;
+
+        return items
+            .OrderByDescending(x => x.TimeUtc ?? DateTime.MinValue)
+            .DistinctBy(x =>
+            {
+                if (x.Kind is "admin-doctor-schedule-absence" or "receptionist-doctor-schedule-absence")
+                {
+                    return $"{x.Kind}|{x.TargetId}|{ExtractDatePart(x.Message)}";
+                }
+
+                return x.Id;
+            })
+            .ToList();
+    }
+
+    private static string ExtractDatePart(string message)
+    {
+        var openIdx = message.IndexOf('(');
+        var commaIdx = openIdx >= 0 ? message.IndexOf(',', openIdx + 1) : -1;
+        return openIdx >= 0 && commaIdx > openIdx
+            ? message[(openIdx + 1)..commaIdx].Trim()
+            : "";
+    }
+
+
+    private void InvalidateSession(
+        string message)
+    {
+        _sessionInvalid = true;
+
+        Inbox = new NotificationInbox();
+
+        Loaded = false;
+
+        Error = message;
+    }
+
+    // =====================================================
+    // MARK SINGLE REMINDER READ
+    // =====================================================
+
+    private async Task<bool> MarkReminderReadAsync(
+        NotificationItem item)
+    {
+        if (!IsReminder(item) ||
+            !item.IsTask)
+        {
+            return true;
+        }
+
+        if (!item.TimeUtc.HasValue)
+            return false;
+
+        var token = await GetTokenAsync();
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            InvalidateSession(
+                "Phiên đăng nhập đã hết hạn.");
+
+            return false;
+        }
+
+        var reminderAtUtc =
+            NormalizeUtc(
+                item.TimeUtc.Value);
+
+        var result = await Api.PatchAsync<bool>(
+
+            $"api/follow-up-reminders/{item.TargetId}/read",
+
+            new
+            {
+                reminderAtUtc =
+                    new DateTimeOffset(reminderAtUtc)
+            },
+
+            token,
+
+            ct: _lifetime.Token);
+
+        return result == true;
+    }
+
+    // =====================================================
+    // MARK ALL REMINDERS READ
+    // =====================================================
+
+    private async Task MarkAllRemindersReadAsync()
+    {
+        if (Reading ||
+            _disposed ||
+            _sessionInvalid)
+        {
+            return;
+        }
+
+        // Chỉ đánh dấu các thông báo nhắc tái khám.
+        // Không xử lý những task nghiệp vụ khác.
+
+        var reminders = Inbox.Pending
+
+            .Where(IsReminder)
+
+            .ToArray();
+
+        if (reminders.Length == 0)
+            return;
+
+        Reading = true;
+
+        Error = null;
+
+        var failed = 0;
+
+        try
+        {
+            foreach (var item in reminders)
+            {
+                if (_disposed || _sessionInvalid)
+                    break;
+
+                try
+                {
+                    if (!await MarkReminderReadAsync(item))
+                        failed++;
+                }
+                catch (OperationCanceledException)
+                    when (_disposed)
+                {
+                    return;
+                }
+                catch (ApiException ex)
+                    when (ex.StatusCode is 401 or 403)
+                {
+                    InvalidateSession(
+                        "Phiên đăng nhập không còn hợp lệ.");
+
+                    break;
+                }
+                catch
+                {
+                    failed++;
+                }
+            }
+
+            await RefreshAsync();
+
+            if (failed > 0 && !_sessionInvalid)
+            {
+                Error =
+                    "Một số thông báo chưa cập nhật được " +
+                    "hoặc đã thay đổi. Vui lòng thử lại.";
+            }
+            else if (PendingCount == 0)
+            {
+                ActiveTab = "information";
+            }
+        }
+        finally
+        {
+            Reading = false;
+        }
+    }
+
+    // =====================================================
+    // OPEN NOTIFICATION
+    // =====================================================
+
+    private async Task OpenNotificationAsync(
+        NotificationItem item)
+    {
+        if (_disposed ||
+            Reading ||
+            _sessionInvalid)
+        {
+            return;
+        }
+
+        // Chỉ điều hướng trong hệ thống.
+
+        if (string.IsNullOrWhiteSpace(item.Url) ||
+
+            !item.Url.StartsWith("/") ||
+
+            item.Url.StartsWith("//") ||
+
+            item.Url.Contains('\\'))
+        {
+            return;
+        }
+
+        if (IsReminder(item) && item.IsTask)
+        {
+            Reading = true;
+
+            try
+            {
+                if (!await MarkReminderReadAsync(item))
+                {
+                    await RefreshAsync();
+
+                    Error =
+                        "Không cập nhật được trạng thái đọc.";
+
+                    return;
+                }
+            }
+            catch (OperationCanceledException)
+                when (_disposed)
+            {
+                return;
+            }
+            catch (ApiException ex)
+                when (ex.StatusCode is 401 or 403)
+            {
+                InvalidateSession(
+                    "Phiên đăng nhập không còn hợp lệ.");
+
+                return;
+            }
+            catch
+            {
+                await RefreshAsync();
+
+                Error =
+                    "Thông báo có thể đã thay đổi. " +
+                    "Vui lòng kiểm tra lại.";
+
+                return;
+            }
+            finally
+            {
+                Reading = false;
+            }
+        }
+
+        if (item.NotificationId.HasValue &&
+            !item.IsRead)
+        {
+            Reading = true;
+
+            try
+            {
+                if (!await MarkNotificationReadAsync(item))
+                {
+                    await RefreshAsync();
+
+                    Error =
+                        "Không cập nhật được trạng thái đọc.";
+
+                    return;
+                }
+
+                await RefreshAsync();
+            }
+            catch (OperationCanceledException)
+                when (_disposed)
+            {
+                return;
+            }
+            catch (ApiException ex)
+                when (ex.StatusCode is 401 or 403)
+            {
+                InvalidateSession(
+                    "Phiên đăng nhập không còn hợp lệ.");
+
+                return;
+            }
+            catch (Exception ex)
+            {
+                await RefreshAsync();
+
+                Error =
+                    "Thông báo có thể đã thay đổi. " +
+                    "Vui lòng kiểm tra lại.";
+
+                Logger.LogWarning(
+                    ex,
+                    "Could not mark notification {NotificationId} as read.",
+                    item.NotificationId);
+
+                return;
+            }
+            finally
+            {
+                Reading = false;
+            }
+        }
+
+        if (_disposed)
+            return;
+
+        Open = false;
+
+        // Đọc thông báo không thay đổi
+        // trạng thái nghiệp vụ lịch hẹn.
+
+        Navigation.NavigateTo(
+            item.Url,
+            forceLoad: true);
+    }
+
+    // =====================================================
+    // RECEIVE SIGNALR
+    // =====================================================
+
+    private Task HandleDataChangedAsync(
+        string eventName)
+    {
+        if (_disposed || _sessionInvalid)
+            return Task.CompletedTask;
+
+        // Tin nhắn Chatbox có badge riêng.
+        // Không cần tải lại chuông khi gửi chat.
+
+        if (eventName == "ChatChanged")
+            return Task.CompletedTask;
+
+        _ = RefreshFromRealtimeAsync();
+
+        return Task.CompletedTask;
+    }
+
+    private async Task RefreshFromRealtimeAsync()
+    {
+        try
+        {
+            await InvokeAsync(RefreshAsync);
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Logger.LogDebug(
+                    ex,
+                    "Không cập nhật được chuông realtime.");
+            }
+        }
+    }
+
+    private async Task HandleConnectionStateChangedAsync()
+    {
+        if (_disposed)
+            return;
+
+        try
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+        catch
+        {
+            // Component có thể đang được Dispose.
+        }
+    }
+
+    // =====================================================
+    // FALLBACK POLLING
+    // =====================================================
+
+    private async Task SyncLoopAsync()
+    {
+        var ct = _lifetime.Token;
+
+        using var timer =
+            new PeriodicTimer(
+                TimeSpan.FromSeconds(30));
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (_disposed || _sessionInvalid)
+                    break;
+
+                await InvokeAsync(async () =>
+                {
+                    if (_disposed || _sessionInvalid)
+                        return;
+
+                    if (!RealtimeConnected &&
+                        _realtime?.IsReconnecting != true)
+                    {
+                        await ConnectRealtimeAsync();
+                    }
+
+                    await RefreshAsync();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Logger.LogWarning(
+                    ex,
+                    "Notification sync loop stopped.");
+            }
+        }
+    }
+
+    // ==================== DROPDOWN ====================
+
+    private async Task ToggleAsync()
+    {
+        Open = !Open;
+
+        if (Open)
+        {
+            await RefreshAsync();
+
+            ActiveTab = PendingCount > 0
+
+                ? "pending"
+
+                : "information";
+        }
+    }
+
+    private void Close()
+    {
+        Open = false;
+    }
+
+    private void ChangeTab(string tab)
+    {
+        ActiveTab = tab;
+    }
+
+    // ==================== DATE TIME ====================
+
+    private static DateTime NormalizeUtc(
+        DateTime value)
+    {
+        return value.Kind == DateTimeKind.Unspecified
+
+            ? DateTime.SpecifyKind(
+                value,
+                DateTimeKind.Utc)
+
+            : value.ToUniversalTime();
+    }
+
+    private static string FormatVietnamTime(
+        DateTime value,
+        string format)
+    {
+        return NormalizeUtc(value)
+
+            .AddHours(7)
+
+            .ToString(
+                format,
+                CultureInfo.GetCultureInfo("vi-VN"));
+    }
+
+    private static string FormatTime(
+        NotificationItem item)
+    {
+        if (!item.TimeUtc.HasValue)
+            return "";
+
+        var utc =
+            NormalizeUtc(
+                item.TimeUtc.Value);
+
+        var elapsed =
+            DateTime.UtcNow - utc;
+
+        if (IsReminder(item) &&
+            elapsed >= TimeSpan.Zero)
+        {
+            if (elapsed.TotalMinutes < 1)
+                return "Vừa xong";
+
+            if (elapsed.TotalHours < 1)
+                return $"{(int)elapsed.TotalMinutes} phút trước";
+        }
+
+        var text =
+            FormatVietnamTime(
+                utc,
+                "dd/MM/yyyy HH:mm");
+
+        return string.IsNullOrWhiteSpace(item.TimeLabel)
+
+            ? text
+
+            : $"{item.TimeLabel}: {text}";
+    }
+
+    // ==================== ICON ====================
+
+        // ==================== ICON ====================
+
+    private static string IconClass(string kind)
+    {
+        return kind switch
+        {
+            "patient-followup-reminder" =>
+                "notification-item-icon reminder",
+
+            "admin-stock" =>
+                "notification-item-icon stock",
+
+            "receptionist-payment" or
+            "patient-payment" or
+            "receptionist-create-invoice" or
+            "appointment-booked-by-patient" or
+            "appointment-rescheduled-by-patient" or
+            "appointment-rescheduled" =>
+                "notification-item-icon payment",
+
+            "patient-paid" or
+            "patient-dispensed" or
+            "patient-medical-record" =>
+                "notification-item-icon completed",
+
+            "doctor-schedule" or
+            "doctor-schedule-change" =>
+                "notification-item-icon schedule",
+
+            "admin-doctor-schedule-absence" or
+            "receptionist-doctor-schedule-absence" or
+            "patient-appointment-doctor-change" or
+            "appointment-cancelled-by-receptionist" =>
+                "notification-item-icon absence",
+
+            "doctor-schedule-dispatch" =>
+                "notification-item-icon schedule",
+
+            _ => "notification-item-icon"
+        };
+    }
+
+    private static string IconText(string kind)
+    {
+        return kind switch
+        {
+            "admin-stock" => "▣",
+
+            "admin-doctor-account" => "♙",
+
+            "receptionist-checkin" or
+            "appointment-booked-by-patient" or
+            "appointment-rescheduled-by-patient" or
+            "appointment-rescheduled" => "▦",
+
+            "receptionist-create-invoice" => "▤",
+
+            "receptionist-payment" => "₫",
+
+            "doctor-waiting" => "✚",
+
+            "doctor-lab-result" => "⚗",
+
+            "doctor-medical-record" => "▤",
+
+            "doctor-prescription" => "✎",
+
+            "doctor-schedule" or
+            "doctor-schedule-change" => "⌖",
+
+            "admin-doctor-schedule-absence" or
+            "receptionist-doctor-schedule-absence" or
+            "patient-appointment-doctor-change" => "!",
+
+            "doctor-schedule-dispatch" => "⇄",
+
+            "technician-lab-order" => "⚗",
+
+            "pharmacist-dispense" => "✚",
+
+            "patient-payment" => "₫",
+
+            "patient-medical-record" => "✓",
+
+            "patient-lab-result" => "⚗",
+
+            "patient-dispensed" => "✓",
+
+            "patient-paid" => "✓",
+
+            "patient-followup" or
+            "patient-followup-confirmed" or
+            "receptionist-followup" => "▦",
+
+            "patient-followup-cancelled" or
+            "appointment-cancelled-by-receptionist" => "×",
+
+            "patient-followup-missed" => "!",
+
+            _ => "!"
+        };
+    }
+
+
+    // ==================== DISPOSE ====================
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+
+        await _lifetime.CancelAsync();
+
+        if (_realtime is not null)
+        {
+            _realtime.DataChanged -=
+                HandleDataChangedAsync;
+
+            _realtime.ConnectionStateChanged -=
+                HandleConnectionStateChangedAsync;
+        }
+
+        if (_syncTask is not null)
+        {
+            try
+            {
+                await _syncTask;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        if (_realtime is not null)
+        {
+            await _realtime.DisposeAsync();
+        }
+
+        _lifetime.Dispose();
+    }
+
+    // ==================== MODELS ====================
+
+    private sealed class NotificationInbox
+    {
+        public NotificationInbox() { }
+
+        public int UnreadScheduleCount { get; set; }
+
+        public int UnreadPersistentCount { get; set; }
+
+        public int UnreadNotificationCount { get; set; }
+
+        public List<NotificationItem> Pending
+        {
+            get;
+            set;
+        } = [];
+
+        public List<NotificationItem> Information
+        {
+            get;
+            set;
+        } = [];
+    }
+
+    private sealed class NotificationItem
+    {
+        public NotificationItem() { }
+
+        public string Id { get; set; } = "";
+
+        public int? NotificationId { get; set; }
+
+        public string Kind { get; set; } = "";
+
+        public int TargetId { get; set; }
+
+        public string Title { get; set; } = "";
+
+        public string Message { get; set; } = "";
+
+        public string Url { get; set; } = "";
+
+        public DateTime? TimeUtc { get; set; }
+
+        public string? TimeLabel { get; set; }
+
+        public bool IsTask { get; set; }
+
+        public bool IsRead { get; set; } = true;
+    }
+}

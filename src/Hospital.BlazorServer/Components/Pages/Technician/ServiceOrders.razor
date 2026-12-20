@@ -1,0 +1,971 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/technician/service-orders"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Technician")]
+
+@using System.Text.Json
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Chỉ định xét nghiệm – An Nhiên</PageTitle>
+
+<RealTimeRefresh
+    Events="LabRequestsChanged,LabResultsChanged"
+    OnChanged="LoadAsync" />
+
+<SectionHeader
+    Title="Chỉ định xét nghiệm"
+    Subtitle="Danh sách chỉ định đang chờ kỹ thuật viên xử lý" />
+
+<div class="metric-grid">
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-orange">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Chỉ định đang chờ
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>
+        </span>
+    </span>
+
+<b>@Orders.Count</b>
+
+<small class="clinic-stat-description">Chỉ định cần được thực hiện</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-purple">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Cần kết quả xét nghiệm
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10"/></svg>
+        </span>
+    </span>
+
+<b>
+            @Orders.Count(x => x.RequiresLabResult)
+        </b>
+
+<small class="clinic-stat-description">Chỉ định yêu cầu kết quả</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-orange">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Phiếu xét nghiệm đang chờ
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
+        </span>
+    </span>
+
+<b>
+            @(Orders
+                .Where(x => x.LabRequestId.HasValue)
+                .Select(x => x.LabRequestId!.Value)
+                .Distinct()
+                .Count())
+        </b>
+
+<small class="clinic-stat-description">Phiếu xét nghiệm cần xử lý</small>
+</div>
+
+</div>
+
+<section class="panel" style="margin-top:20px">
+
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+
+    <div class="panel-head">
+
+        <div>
+
+            <h2>Danh sách chỉ định chờ xử lý</h2>
+
+            <p>
+                Xem phiếu xét nghiệm và chọn chỉ định
+                để nhập hoặc cập nhật kết quả.
+            </p>
+
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                disabled="@Loading"
+                @onclick="LoadAsync">
+            Làm mới
+        </button>
+
+    </div>
+
+<section class="clinic-ui-filter clinic-ui-workflow">
+
+    <div class="clinic-ui-filter-header">
+
+        <div>
+            <strong>Bộ lọc chỉ định xét nghiệm</strong>
+            <small>Lọc theo trạng thái và thông tin chỉ định</small>
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                
+                @onclick="ResetOrderFilters">
+            Đặt lại bộ lọc
+        </button>
+
+    </div>
+
+<div class="clinic-ui-filter-label">Trạng thái chỉ định</div>
+
+<div class="clinic-ui-filter-options">
+
+    <button type="button"
+            class="clinic-ui-filter-option @(OrderStatusFilter == "all" ? "active" : "")"
+            @onclick='() => ChangeOrderFilter("all")'>
+        Tất cả
+        <span>@Orders.Count</span>
+    </button>
+
+    <button type="button"
+            class="clinic-ui-filter-option @(OrderStatusFilter == "ordered" ? "active" : "")"
+            @onclick='() => ChangeOrderFilter("ordered")'>
+        Chờ thực hiện
+        <span>@CountOrderStatus("ordered")</span>
+    </button>
+
+    <button type="button"
+            class="clinic-ui-filter-option @(OrderStatusFilter == "inprogress" ? "active" : "")"
+            @onclick='() => ChangeOrderFilter("inprogress")'>
+        Đang thực hiện
+        <span>@CountOrderStatus("inprogress")</span>
+    </button>
+
+</div>
+
+<div class="clinic-ui-filter-grid">
+
+    <label>
+        Tìm kiếm chỉ định
+
+        <input class="admin-input"
+               placeholder="Mã chỉ định, mã phiếu, mã hồ sơ, tên xét nghiệm..."
+               @bind="Search"
+               @bind:event="oninput" />
+    </label>
+
+</div>
+
+</section>
+
+    @if (Loading && !Loaded)
+    {
+        <div class="skeleton-line">
+            Đang tải chỉ định xét nghiệm...
+        </div>
+    }
+    else if (!Loaded)
+    {
+        <div class="empty-table">
+            Chưa tải được dữ liệu. Vui lòng thử lại.
+        </div>
+    }
+    else if (FilteredOrders.Count == 0)
+    {
+        <div class="empty-table">
+
+            @if (Orders.Count == 0)
+            {
+                <div class="lab-empty">
+
+                    <strong>Không có chỉ định đang chờ</strong>
+
+                    <p>
+
+                        Khi bác sĩ tạo chỉ định mới,
+                        danh sách sẽ tự động cập nhật.
+
+                    </p>
+
+                </div>
+            }
+            else
+            {
+                <span>
+                    Không tìm thấy chỉ định phù hợp.
+                </span>
+            }
+
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Mã chỉ định</th>
+                        <th>Phiếu xét nghiệm</th>
+                        <th>Mã hồ sơ</th>
+                        <th>Dịch vụ xét nghiệm</th>
+                        <th>Ngày chỉ định</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var item in PagedOrders)
+                    {
+                        <tr @key="item.Id">
+
+                            <td>
+                                <strong>#@item.Id</strong>
+                            </td>
+
+                            <td>
+
+                                @if (item.LabRequestId.HasValue)
+                                {
+<button type="button"
+        class="button-outline"
+        @onclick="() => OpenRequestModalAsync(item.LabRequestId.Value)">
+    Xem phiếu #@item.LabRequestId.Value
+</button>
+                                }
+                                else
+                                {
+                                    <span class="small-muted">
+                                        Chỉ định riêng cũ
+                                    </span>
+                                }
+
+                            </td>
+
+                            <td>#@item.MedicalRecordId</td>
+
+                            <td>
+
+                                <strong>@item.ServiceName</strong>
+
+                                @if (item.RequiresLabResult)
+                                {
+                                    <div class="small-muted">
+                                        Yêu cầu kết quả xét nghiệm
+                                    </div>
+                                }
+
+                            </td>
+
+                            <td>@FormatDate(item.OrderedAt)</td>
+
+                            <td>
+
+                                <span class="@StatusCss(item.Status)">
+
+                                    @StatusLabel(item.Status)
+
+                                </span>
+
+                            </td>
+
+                            <td>
+
+                                @if (item.RequiresLabResult)
+                                {
+                                    <a class="button-primary"
+                                       href="@($"/technician/lab-results?serviceOrderId={item.Id}")">
+
+                                        @(IsInProgress(item.Status)
+                                            ? "Tiếp tục nhập"
+                                            : "Nhập kết quả")
+
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="small-muted">
+                                        Không yêu cầu kết quả
+                                    </span>
+                                }
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <div class="admin-pagination">
+
+            <span class="small-muted">
+
+                Trang @CurrentPage / @TotalPages
+                — @FilteredOrders.Count chỉ định
+
+            </span>
+
+            <div class="doctor-actions">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage <= 1)"
+                        @onclick="PreviousPage">
+                    Trước
+                </button>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage >= TotalPages)"
+                        @onclick="NextPage">
+                    Sau
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+</section>
+@if (RequestModalId > 0)
+{
+    <ClinicDetailModal
+        Title="Chi tiết phiếu xét nghiệm"
+        OnClose="CloseRequestModal"
+        ShowCloseButton="true"
+        ErrorMessage="@RequestModalError">
+
+        <section class="panel">
+
+            @if (RequestModalLoading)
+            {
+                <p>Đang tải phiếu xét nghiệm...</p>
+            }
+            else if (ReadInt(RequestModalData, "id") == RequestModalId)
+            {
+                <h2>Phiếu #@RequestModalId</h2>
+
+                <p>
+                    Bệnh nhân:
+                    @ReadString(RequestModalData, "patientName")
+                </p>
+
+                <p>
+                    Hồ sơ: #@ReadInt(RequestModalData, "medicalRecordId")
+                </p>
+
+                <p>
+                    Gói:
+                    @ReadString(RequestModalData, "labPackageName")
+                </p>
+
+                <p>
+                    Ghi chú:
+                    @ReadString(RequestModalData, "notes")
+                </p>
+
+                var items = GetProperty(RequestModalData, "items");
+
+                if (items.ValueKind == JsonValueKind.Array)
+                {
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã</th>
+                                    <th>Xét nghiệm</th>
+                                    <th>Trạng thái</th>
+                                    <th>Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in items.EnumerateArray())
+                                {
+                                    var id = ReadInt(row, "serviceOrderId");
+                                    var status = ReadString(row, "status");
+
+                                    <tr>
+                                        <td>#@id</td>
+                                        <td>@ReadString(row, "serviceName")</td>
+                                        <td><StatusPill Text="@StatusLabel(status)" /></td>
+
+                                        <td>
+                                            @if (id > 0 &&
+                                                NormalizeStatus(status) is
+                                                ("ordered" or "0" or "inprogress" or "1"))
+                                            {
+                                                <a class="button-primary"
+                                                   href="@($"/technician/lab-results?serviceOrderId={id}")">
+                                                    Nhập kết quả
+                                                </a>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            }
+        </section>
+    </ClinicDetailModal>
+}
+
+<style>
+
+    .lab-request-link {
+        color: #1769aa;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .lab-request-link:hover {
+        text-decoration: underline;
+    }
+
+    .lab-empty {
+        padding: 25px 10px;
+        line-height: 1.8;
+        color: #59738c;
+    }
+
+    .lab-empty strong {
+        color: #173e65;
+    }
+
+    .lab-status {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 11px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    .lab-status-waiting {
+        color: #a46b14;
+        background: #fff2dc;
+    }
+
+    .lab-status-progress {
+        color: #1769aa;
+        background: #e3efff;
+    }
+
+    .lab-status-completed {
+        color: #25805f;
+        background: #e5f5ec;
+    }
+
+    .lab-status-cancelled {
+        color: #ad4444;
+        background: #fceaea;
+    }
+
+    .lab-status-unknown {
+        color: #71869e;
+        background: #edf2f7;
+    }
+
+</style>
+
+@code {
+private int RequestModalId;
+
+private int RequestModalVersion;
+
+private bool RequestModalLoading;
+
+private JsonElement RequestModalData;
+
+private string? RequestModalError;
+
+private async Task OpenRequestModalAsync(int id)
+{
+    var version = ++RequestModalVersion;
+
+    RequestModalId = id;
+    RequestModalLoading = true;
+    RequestModalData = default;
+    RequestModalError = null;
+
+    try
+    {
+        var token = await TokenAsync();
+
+        var json = await Api.GetAsync<JsonElement>(
+            $"api/lab-requests/{id}",
+            token);
+
+        if (version != RequestModalVersion)
+            return;
+
+        var data = GetProperty(json, "data");
+
+        if (data.ValueKind == JsonValueKind.Object)
+            json = data;
+
+        if (ReadInt(json, "id") != id)
+        {
+            throw new InvalidOperationException(
+                "Không tìm thấy phiếu phù hợp.");
+        }
+
+        RequestModalData = json.Clone();
+    }
+    catch (Exception ex)
+    {
+        if (version == RequestModalVersion)
+            RequestModalError = ex.Message;
+    }
+    finally
+    {
+        if (version == RequestModalVersion)
+            RequestModalLoading = false;
+    }
+}
+
+private void CloseRequestModal()
+{
+    RequestModalVersion++;
+
+    RequestModalId = 0;
+    RequestModalData = default;
+    RequestModalLoading = false;
+    RequestModalError = null;
+}
+    private string OrderStatusFilter = "all";
+
+    private static bool MatchesOrderStatus(
+        string status, string filter)
+    {
+        var value = NormalizeStatus(status);
+
+        return filter switch
+        {
+            "ordered" => value is "ordered" or "0",
+            "inprogress" => value is "inprogress" or "1",
+            _ => true
+        };
+    }
+
+    private int CountOrderStatus(string status)
+    {
+        return Orders.Count(x =>
+            MatchesOrderStatus(x.Status, status));
+    }
+
+    private void ChangeOrderFilter(string status)
+    {
+        OrderStatusFilter = status;
+        CurrentPage = 1;
+    }
+
+    private void ResetOrderFilters()
+    {
+        OrderStatusFilter = "all";
+        ClearSearch();
+        CurrentPage = 1;
+    }
+
+
+    private List<ServiceOrderRow> Orders = [];
+
+    private bool Loading = true;
+    private bool Loaded;
+
+    private string? Error;
+
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+
+    private string _search = "";
+
+    private string Search
+    {
+        get => _search;
+        set
+        {
+            _search = value ?? "";
+            CurrentPage = 1;
+        }
+    }
+
+    private int CurrentPage = 1;
+
+    private const int PageSize = 8;
+
+    private List<ServiceOrderRow> FilteredOrders
+    {
+        get
+        {
+            var keyword = Search.Trim();
+
+            return Orders
+                .Where(x => MatchesOrderStatus(x.Status, OrderStatusFilter))
+                .Where(x =>
+
+                    string.IsNullOrWhiteSpace(keyword)
+
+                    || x.Id.ToString().Contains(keyword)
+
+                    || x.MedicalRecordId.ToString()
+                        .Contains(keyword)
+
+                    || (x.LabRequestId.HasValue &&
+                        x.LabRequestId.Value.ToString()
+                            .Contains(keyword))
+
+                    || x.ServiceName.Contains(
+                        keyword,
+                        StringComparison.OrdinalIgnoreCase))
+
+                .OrderBy(x => x.OrderedAt)
+
+                .ThenBy(x => x.Id)
+
+                .ToList();
+        }
+    }
+
+    private int TotalPages =>
+        Math.Max(
+            1,
+            (int)Math.Ceiling(
+                FilteredOrders.Count / (double)PageSize));
+
+    private IEnumerable<ServiceOrderRow> PagedOrders =>
+        FilteredOrders
+            .Skip(
+                (Math.Min(CurrentPage, TotalPages) - 1)
+                * PageSize)
+            .Take(PageSize);
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+
+            ?? throw new ApiException(
+                "Phiên đăng nhập hết hạn.", 401);
+    }
+
+    // ==================== LOAD + REALTIME ====================
+
+    private async Task LoadAsync()
+    {
+        // Không bỏ qua event SignalR nếu đang tải.
+
+        await _loadGate.WaitAsync();
+
+        Loading = true;
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                "api/ServiceOrders/technician/pending",
+                token);
+
+            var array = FindArray(json);
+
+            if (array.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách chỉ định hợp lệ.");
+            }
+
+            Orders = array.EnumerateArray()
+                .Select(ParseServiceOrder)
+                .Where(x => x.Id > 0)
+                .ToList();
+
+            Loaded = true;
+
+            CurrentPage = Math.Clamp(
+                CurrentPage,
+                1,
+                TotalPages);
+        }
+        catch (ApiException ex)
+        {
+            Error = $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không tải được chỉ định: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+
+            _loadGate.Release();
+        }
+    }
+
+    // ==================== PAGINATION ====================
+
+    private void ClearSearch()
+    {
+        Search = "";
+    }
+
+    private void PreviousPage()
+    {
+        CurrentPage = Math.Max(1, CurrentPage - 1);
+    }
+
+    private void NextPage()
+    {
+        CurrentPage = Math.Min(
+            TotalPages, CurrentPage + 1);
+    }
+
+    // ==================== JSON ====================
+
+    private static JsonElement FindArray(JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Array)
+            return json;
+
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var key in new[]
+        {
+            "data", "items", "results", "orders"
+        })
+        {
+            var found = FindArray(GetProperty(json, key));
+
+            if (found.ValueKind == JsonValueKind.Array)
+                return found;
+        }
+
+        return default;
+    }
+
+    private static JsonElement GetProperty(
+        JsonElement json,
+        string key)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var p in json.EnumerateObject())
+        {
+            if (p.Name.Equals(
+                key, StringComparison.OrdinalIgnoreCase))
+                return p.Value;
+        }
+
+        return default;
+    }
+
+    private static string ReadString(
+        JsonElement json,
+        string key)
+    {
+        var value = GetProperty(json, key);
+
+        return value.ValueKind is
+            JsonValueKind.Null or JsonValueKind.Undefined
+
+            ? ""
+
+            : value.ToString();
+    }
+
+    private static int ReadInt(
+        JsonElement json,
+        string key)
+    {
+        return int.TryParse(
+            ReadString(json, key),
+            out var value)
+
+            ? value
+
+            : 0;
+    }
+
+    private static int? ReadNullableInt(
+        JsonElement json,
+        string key)
+    {
+        return int.TryParse(
+            ReadString(json, key),
+            out var value)
+
+            && value > 0
+
+            ? value
+
+            : null;
+    }
+
+    private static bool ReadBool(
+        JsonElement json,
+        string key)
+    {
+        return bool.TryParse(
+            ReadString(json, key),
+            out var value)
+
+            && value;
+    }
+
+    private static DateTimeOffset ReadDate(
+        JsonElement json,
+        string key)
+    {
+        return DateTimeOffset.TryParse(
+            ReadString(json, key),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal,
+            out var value)
+
+            ? value
+
+            : default;
+    }
+
+    private static ServiceOrderRow ParseServiceOrder(
+        JsonElement json)
+    {
+        return new ServiceOrderRow
+        {
+            Id = ReadInt(json, "id"),
+
+            MedicalRecordId =
+                ReadInt(json, "medicalRecordId"),
+
+            LabRequestId =
+                ReadNullableInt(json, "labRequestId"),
+
+            ServiceName =
+                ReadString(json, "serviceName"),
+
+            RequiresLabResult =
+                ReadBool(json, "requiresLabResult"),
+
+            Status =
+                ReadString(json, "status"),
+
+            OrderedAt =
+                ReadDate(json, "orderedAt")
+        };
+    }
+
+    // ==================== DISPLAY ====================
+
+    private static string FormatDate(DateTimeOffset date)
+    {
+        return date == default
+
+            ? "—"
+
+            : date.ToOffset(TimeSpan.FromHours(7))
+                .ToString("dd/MM/yyyy HH:mm");
+    }
+
+    private static string NormalizeStatus(string? status)
+    {
+        return (status ?? "").Trim()
+            .Replace("_", "")
+            .Replace(" ", "")
+            .ToLowerInvariant();
+    }
+
+    private static bool IsInProgress(string status)
+    {
+        return NormalizeStatus(status)
+            is "inprogress" or "1";
+    }
+
+    private static string StatusLabel(string status) =>
+        NormalizeStatus(status) switch
+        {
+            "ordered" or "0" => "Chờ thực hiện",
+            "inprogress" or "1" => "Đang thực hiện",
+            "completed" or "2" => "Đã hoàn thành",
+            "cancelled" or "canceled" or "3" => "Đã hủy",
+            _ => "Chưa xác định"
+        };
+
+    private static string StatusCss(string status) =>
+        NormalizeStatus(status) switch
+        {
+            "ordered" or "0" =>
+                "lab-status lab-status-waiting",
+
+            "inprogress" or "1" =>
+                "lab-status lab-status-progress",
+
+            "completed" or "2" =>
+                "lab-status lab-status-completed",
+
+            "cancelled" or "canceled" or "3" =>
+                "lab-status lab-status-cancelled",
+
+            _ => "lab-status lab-status-unknown"
+        };
+
+    // ==================== MODEL ====================
+
+    private sealed class ServiceOrderRow
+    {
+        public int Id { get; set; }
+
+        public int MedicalRecordId { get; set; }
+
+        public int? LabRequestId { get; set; }
+
+        public string ServiceName { get; set; } = "";
+
+        public bool RequiresLabResult { get; set; }
+
+        public string Status { get; set; } = "";
+
+        public DateTimeOffset OrderedAt { get; set; }
+    }
+}

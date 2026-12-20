@@ -1,0 +1,420 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/patient/lab-results"
+@attribute [Authorize(Roles = "Patient")]
+
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Kết quả xét nghiệm – An Nhiên</PageTitle>
+
+
+@* Nhận thông báo khi Technician xác nhận kết quả *@
+
+<RealtimeRefresh
+    Events="LabResultsChanged"
+    OnChanged="LoadAsync" />
+
+
+<SectionHeader
+    Title="Kết quả xét nghiệm"
+    Subtitle="Xem kết quả xét nghiệm đã được xác nhận của bạn" />
+
+<div class="metric-grid">
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-green">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Kết quả đã xác nhận
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+        </span>
+    </span>
+
+<b>@Results.Count</b>
+
+<small class="clinic-stat-description">Kết quả xét nghiệm đã xác nhận</small>
+</div>
+</div>
+
+@if (SelectedResult is not null)
+{
+<ClinicDetailModal
+    Title="Chi tiết kết quả xét nghiệm"
+    OnClose="() => SelectedResult = null"
+    ErrorMessage="@Error">
+    <section class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+            <div>
+                <h2>Chi tiết kết quả xét nghiệm</h2>
+                <p>@SelectedResult.ServiceName</p>
+            </div>
+
+            <button type="button"
+                    class="button-outline"
+                    @onclick="() => SelectedResult = null">
+                Đóng
+            </button>
+        </div>
+
+        <div class="patient-detail-grid">
+            <div>
+                <span>Mã kết quả</span>
+                <strong>#@SelectedResult.Id</strong>
+            </div>
+
+            <div>
+                <span>Mã hồ sơ khám</span>
+                <strong>#@SelectedResult.MedicalRecordId</strong>
+            </div>
+
+            <div>
+                <span>Ngày xác nhận</span>
+                <strong>@FormatDate(SelectedResult.ConfirmedAt)</strong>
+            </div>
+
+            <div>
+                <span>Trạng thái</span>
+                <StatusPill Text="Đã xác nhận" />
+            </div>
+        </div>
+
+        <LabResultSheet ResultText="@SelectedResult.ResultText" />
+
+        <p class="small-muted" style="margin-top:15px">
+            Kết quả xét nghiệm cần được bác sĩ đánh giá cùng
+            triệu chứng và thông tin lâm sàng để đưa ra kết luận.
+        </p>
+    </section>
+</ClinicDetailModal>
+}
+
+<section class="panel">
+
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+    <div class="panel-head">
+        <div>
+            <h2>Danh sách kết quả xét nghiệm</h2>
+            <p>Các kết quả đã xác nhận trong hệ thống</p>
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                disabled="@Loading"
+                @onclick="LoadAsync">
+            Làm mới
+        </button>
+    </div>
+
+<section class="clinic-ui-filter clinic-ui-workflow clinic-final-filter">
+
+    <div class="clinic-ui-filter-header">
+
+        <div>
+            <strong>Bộ lọc kết quả xét nghiệm</strong>
+            <small>Tra cứu các kết quả xét nghiệm đã xác nhận</small>
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                
+                @onclick='ResetClinicFilters'>
+            Đặt lại bộ lọc
+        </button>
+
+    </div>
+
+<div class="clinic-ui-filter-grid">
+
+    <label>
+        Tìm kiếm kết quả xét nghiệm
+
+        <input class="admin-input"
+               placeholder="Mã kết quả, mã hồ sơ hoặc tên xét nghiệm..."
+               @bind="ClinicSearch"
+               @bind:event="oninput"
+               @bind:after="ResetClinicPage" />
+    </label>
+
+</div>
+
+</section>
+    @if (Loading)
+    {
+        <div class="skeleton-line">
+            Đang tải kết quả xét nghiệm...
+        </div>
+    }
+    else if (ClinicFilteredResults.Count == 0)
+    {
+        <div class="empty-table">
+            Không tìm thấy kết quả xét nghiệm phù hợp.
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mã kết quả</th>
+                        <th>Dịch vụ xét nghiệm</th>
+                        <th>Hồ sơ khám</th>
+                        <th>Ngày xác nhận</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var item in PagedResults)
+                    {
+                        <tr>
+                            <td>#@item.Id</td>
+                            <td>
+                                <strong>@item.ServiceName</strong>
+                            </td>
+                            <td>#@item.MedicalRecordId</td>
+                            <td>@FormatDate(item.ConfirmedAt)</td>
+                            <td>
+                                <StatusPill Text="Đã xác nhận" />
+                            </td>
+                            <td>
+                                <button type="button"
+                                        class="button-outline"
+                                        @onclick="() => SelectedResult = item">
+                                    Xem chi tiết
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="admin-pagination">
+            <span>Trang @CurrentPage / @TotalPages</span>
+
+            <div class="doctor-actions">
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage <= 1)"
+                        @onclick="() => CurrentPage--">
+                    Trước
+                </button>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage >= TotalPages)"
+                        @onclick="() => CurrentPage++">
+                    Sau
+                </button>
+            </div>
+        </div>
+    }
+</section>
+
+<style>
+    .patient-lab-result {
+        margin-top: 24px;
+        padding: 20px;
+        border-radius: 12px;
+        border: 1px solid #dbe8f5;
+        background: #f8fbff;
+    }
+
+    .patient-lab-result h3 {
+        margin: 0 0 14px;
+        color: #173b61;
+        font-size: 17px;
+    }
+
+    .patient-lab-result p {
+        margin: 0;
+        color: #4c647d;
+        line-height: 1.8;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+</style>
+
+@code {
+    private string ClinicSearch = "";
+
+    private List<LabResultRow> ClinicFilteredResults =>
+        Results
+            .Where(x =>
+                string.IsNullOrWhiteSpace(ClinicSearch) ||
+                x.Id.ToString().Contains(ClinicSearch.Trim()) ||
+                x.MedicalRecordId.ToString().Contains(ClinicSearch.Trim()) ||
+                x.ServiceName.Contains(
+                    ClinicSearch.Trim(),
+                    StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+    private void ResetClinicPage()
+    {
+        CurrentPage = 1;
+    }
+
+    private void ResetClinicFilters()
+    {
+        ClinicSearch = "";
+        CurrentPage = 1;
+    }
+
+    private List<LabResultRow> Results = [];
+    private LabResultRow? SelectedResult;
+
+    private bool Loading = true;
+    private string? Error;
+
+    private int CurrentPage = 1;
+    private const int PageSize = 8;
+
+    private int TotalPages => Math.Max(
+        1,
+        (int)Math.Ceiling(ClinicFilteredResults.Count / (double)PageSize));
+
+    private IEnumerable<LabResultRow> PagedResults =>
+        ClinicFilteredResults
+            .OrderByDescending(x => x.ConfirmedAt)
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+            .Take(PageSize);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        Error = null;
+
+        try
+        {
+            var state =
+                await Authentication.GetAuthenticationStateAsync();
+
+            var token = state.User.FindFirst("access_token")?.Value
+                ?? throw new InvalidOperationException(
+                    "Phiên đăng nhập hết hạn.");
+
+            var json = await Api.GetAsync<JsonElement>(
+                "api/lab-results/patient/me",
+                token);
+
+            Results = ArrayOf(json)
+                .Select(ParseResult)
+                .Where(x =>
+                    x.Id > 0 &&
+                    IsConfirmed(x.Status))
+                .OrderByDescending(x => x.ConfirmedAt)
+                .ToList();
+
+            SelectedResult = null;
+            CurrentPage = Math.Min(CurrentPage, TotalPages);
+        }
+        catch (Exception ex)
+        {
+            Error = "Không tải được kết quả xét nghiệm: "
+                + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private static LabResultRow ParseResult(JsonElement json)
+    {
+        return new LabResultRow
+        {
+            Id = ReadInt(json, "id"),
+            MedicalRecordId = ReadInt(json, "medicalRecordId"),
+            ServiceName = ReadString(json, "serviceName"),
+            ResultText = ReadString(json, "resultText"),
+            Status = ReadString(json, "status"),
+            ConfirmedAt = ReadDate(json, "confirmedAt")
+        };
+    }
+
+    private static IEnumerable<JsonElement> ArrayOf(JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Array)
+            return json.EnumerateArray().ToArray();
+
+        foreach (var key in new[] { "data", "items", "results" })
+        {
+            var value = GetProperty(json, key);
+
+            if (value.ValueKind is JsonValueKind.Array or JsonValueKind.Object)
+                return ArrayOf(value);
+        }
+
+        return [];
+    }
+
+    private static JsonElement GetProperty(JsonElement json, string key)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var property in json.EnumerateObject())
+        {
+            if (property.Name.Equals(
+                key, StringComparison.OrdinalIgnoreCase))
+                return property.Value;
+        }
+
+        return default;
+    }
+
+    private static string ReadString(JsonElement json, string key)
+    {
+        var value = GetProperty(json, key);
+
+        return value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined
+            ? ""
+            : value.ToString();
+    }
+
+    private static int ReadInt(JsonElement json, string key) =>
+        int.TryParse(ReadString(json, key), out var value)
+            ? value : 0;
+
+    private static DateTime? ReadDate(JsonElement json, string key) =>
+        DateTime.TryParse(ReadString(json, key), out var value)
+            ? value : null;
+
+    private static bool IsConfirmed(string status) =>
+        status.Equals("Confirmed", StringComparison.OrdinalIgnoreCase)
+        || status == "1";
+
+    private static string FormatDate(DateTime? value) =>
+        value.HasValue
+            ? value.Value.ToString("dd/MM/yyyy HH:mm")
+            : "—";
+
+    private sealed class LabResultRow
+    {
+        public int Id { get; set; }
+        public int MedicalRecordId { get; set; }
+        public string ServiceName { get; set; } = "";
+        public string ResultText { get; set; } = "";
+        public string Status { get; set; } = "";
+        public DateTime? ConfirmedAt { get; set; }
+    }
+}

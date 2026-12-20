@@ -1,0 +1,1171 @@
+@page "/admin/users"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Text.Json
+@using System.Text
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Quản lý tài khoản – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="UsersChanged,PatientsChanged" OnChanged="LoadAsync" />
+
+<SectionHeader Title="Quản lý tài khoản" Subtitle="Quản lý người dùng, vai trò và trạng thái hoạt động" />
+
+<div class="admin-toolbar">
+    <input class="admin-input" placeholder="Tìm ID, tài khoản, họ tên, email, SĐT..." @bind="Search"
+           @bind:event="oninput" @bind:after="ResetPage" />
+
+    <div class="doctor-actions">
+        <button class="button-outline" disabled="@(Loading || Saving)" @onclick="LoadAsync">
+            Làm mới
+        </button>
+
+        <button class="button-primary" disabled="@Saving" @onclick="OpenCreateAsync">
+            + Tạo tài khoản
+        </button>
+    </div>
+</div>
+
+<div class="metric-grid">
+    <button class="@(MetricClass("all") + " clinic-ui-metric clinic-ui-tone-blue")"
+            @onclick='() => ChangeStatusFilter("all")'>
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Tổng tài khoản
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <circle cx="9" cy="7" r="3" />
+                    <path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v2" />
+                </svg>
+            </span>
+        </span>
+
+        <b>@User.Count</b>
+
+        <small>Xem tất cả</small>
+    </button>
+
+    <button class="@(MetricClass("active") + " clinic-ui-metric clinic-ui-tone-green")"
+            @onclick='() => ChangeStatusFilter("active")'>
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Đang hoạt động
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="m8 12 3 3 5-6" />
+                </svg>
+            </span>
+        </span>
+
+        <b style="color:#25805f">@User.Count(x => x.IsActive)</b>
+
+        <small>Tài khoản đang hoạt động</small>
+    </button>
+
+    <button class="@(MetricClass("inactive") + " clinic-ui-metric clinic-ui-tone-red")"
+            @onclick='() => ChangeStatusFilter("inactive")'>
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Đã khóa
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <rect x="5" y="10" width="14" height="11" rx="2" />
+                    <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+                </svg>
+            </span>
+        </span>
+
+        <b style="color:#ad4444">@User.Count(x => !x.IsActive)</b>
+
+        <small>Tài khoản bị khóa</small>
+    </button>
+</div>
+
+@if (ShowCreate)
+{
+    <ClinicDetailModal Title="Tạo tài khoản nhân viên" OnClose="CloseCreate" CanClose="@(!Saving)"
+                       ErrorMessage="@Error" SuccessMessage="@Success">
+
+        <section class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Tạo tài khoản nhân viên</h2>
+                    <p>Chọn vai trò và nhập thông tin đăng nhập.</p>
+                </div>
+
+                <button class="button-outline" disabled="@Saving" @onclick="CloseCreate">
+                    Đóng
+                </button>
+            </div>
+
+            <EditForm @key="CreateForm" Model="CreateForm" FormName="CreateStaffUser" OnValidSubmit="CreateAsync">
+
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <fieldset disabled="@Saving" style="border:0;padding:0;min-width:0">
+
+                    <div class="admin-form-grid">
+                        <label>
+                            Tên đăng nhập *
+                            <InputText class="admin-input" autocomplete="off" @bind-Value="CreateForm.Username" />
+                        </label>
+
+                        <label>
+                            Mật khẩu *
+                            <InputText class="admin-input" type="password" autocomplete="new-password"
+                                       @bind-Value="CreateForm.Password" />
+                        </label>
+
+                        <label>
+                            Vai trò *
+                            <InputSelect class="admin-input" @bind-Value="CreateForm.Role"
+                                         @bind-Value:after="OnRoleChangedAsync">
+                                @foreach (var role in AvailableRoles)
+                                {
+                                    <option value="@role">@role</option>
+                                }
+                            </InputSelect>
+                        </label>
+
+                        <label>
+                            Họ và tên *
+                            <InputText class="admin-input" readonly="@(CreateForm.Role == "Doctor")"
+                                       @bind-Value="CreateForm.FullName" />
+                        </label>
+
+                        <label>
+                            Email
+                            <InputText class="admin-input" @bind-Value="CreateForm.Email" />
+                        </label>
+
+                        <label>
+                            Số điện thoại
+                            <InputText class="admin-input" @bind-Value="CreateForm.Phone" />
+                        </label>
+
+                        @if (CreateForm.Role == "Doctor")
+                        {
+                            <div class="admin-form-full user-filter-box">
+                                <strong>Liên kết hồ sơ bác sĩ</strong>
+
+                                @if (LoadingDoctors)
+                                {
+                                    <p>Đang tải danh sách bác sĩ...</p>
+                                }
+                                else if (DoctorError is not null)
+                                {
+                                    <div class="error-banner">@DoctorError</div>
+                                    <button type="button" class="button-outline" @onclick="LoadDoctorsAsync">
+                                        Thử lại
+                                    </button>
+                                }
+                                else if (AvailableDoctors.Count == 0)
+                                {
+                                    <p>Không có bác sĩ chưa liên kết tài khoản.</p>
+                                    <a href="/admin/doctors">
+                                        Đến trang quản lý bác sĩ
+                                    </a>
+                                }
+                                else
+                                {
+                                    <select class="admin-input" value="@CreateForm.DoctorId" @onchange="OnDoctorChanged">
+                                        <option value="">-- Chọn bác sĩ --</option>
+
+                                        @foreach (var doctor in AvailableDoctors)
+                                        {
+                                            <option value="@doctor.Id">
+                                                @doctor.FullName – @doctor.Specialty (#@doctor.Id)
+                                            </option>
+                                        }
+                                    </select>
+                                }
+
+                                @if (SelectedDoctor is { } selected)
+                                {
+                                    <div class="user-doctor-info">
+                                        <div>
+                                            <small>Bác sĩ</small>
+                                            <strong>@selected.FullName</strong>
+                                        </div>
+                                        <div>
+                                            <small>Chuyên khoa</small>
+                                            <strong>@selected.Specialty</strong>
+                                        </div>
+                                        <div>
+                                            <small>Mã hồ sơ</small>
+                                            <strong>#@selected.Id</strong>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="doctor-actions" style="margin-top:20px">
+                        <button type="submit" class="button-primary" disabled="@(Saving || Success is not null || LoadingDoctors ||
+                                    (CreateForm.Role == "Doctor" && SelectedDoctor is null))">
+                            @(Saving ? "Đang lưu..." : "Tạo tài khoản")
+                        </button>
+
+                        <button type="button" class="button-outline" @onclick="CloseCreate">
+                            Hủy
+                        </button>
+                    </div>
+                </fieldset>
+            </EditForm>
+        </section>
+    </ClinicDetailModal>
+}
+
+@if (RoleTarget is not null)
+{
+    <ClinicDetailModal Title="Thay đổi vai trò" OnClose="CancelRole" CanClose="@(!Saving)"
+                       ErrorMessage="@Error" SuccessMessage="@Success">
+
+        <section class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Thay đổi vai trò</h2>
+                    <p>Tài khoản: @RoleTarget.Username</p>
+                </div>
+            </div>
+
+            <div class="user-filter-grid">
+                <label>
+                    Vai trò mới
+                    <select class="admin-input" disabled="@Saving" @bind="SelectedRole">
+                        @foreach (var role in GeneralStaffRoles)
+                        {
+                            <option value="@role">@role</option>
+                        }
+                    </select>
+                </label>
+
+                <button class="button-primary" disabled="@(Saving || Success is not null)" @onclick="SaveRoleAsync">
+                    Lưu vai trò
+                </button>
+
+                <button class="button-outline" disabled="@Saving" @onclick="CancelRole">
+                    Hủy
+                </button>
+            </div>
+
+            <p class="small-muted">
+                Chỉ đổi giữa Receptionist, Technician và Pharmacist.
+            </p>
+        </section>
+    </ClinicDetailModal>
+}
+
+
+@if (StatusTarget is not null)
+{
+    <ClinicDetailModal Title="Xác nhận thay đổi trạng thái" OnClose="CancelStatus" CanClose="@(!Saving)"
+                       ErrorMessage="@Error" SuccessMessage="@Success">
+
+        <section class="panel">
+            <h2>Xác nhận thay đổi trạng thái</h2>
+
+            <p>
+                Bạn có chắc muốn
+                @(StatusTarget.IsActive ? "khóa" : "mở khóa")
+                tài khoản <strong>@StatusTarget.Username</strong>?
+            </p>
+
+            <div class="doctor-actions">
+                <button class="button-primary" disabled="@(Saving || Success is not null)" @onclick="ConfirmStatusAsync">
+                    Xác nhận
+                </button>
+
+                <button class="button-outline" disabled="@Saving" @onclick="CancelStatus">
+                    Hủy
+                </button>
+            </div>
+        </section>
+    </ClinicDetailModal>
+}
+
+<section class="panel" style="margin-top:20px">
+
+    @if (ListError is not null)
+    {
+        <div class="error-banner">@ListError</div>
+    }
+    <div class="panel-head">
+        <div>
+            <h2>Danh sách tài khoản</h2>
+            <p>@FilteredUsers.Count / @User.Count tài khoản</p>
+        </div>
+    </div>
+
+
+
+    <div class="user-filter-box clinic-ui-filter">
+        <div class="user-filter-header">
+            <div>
+                <strong>Bộ lọc tài khoản</strong>
+                <small>
+                    Lọc theo vai trò và trạng thái hoạt động
+                </small>
+            </div>
+
+            <button type="button" class="button-outline" @onclick="ClearFilters">
+                Đặt lại bộ lọc
+            </button>
+        </div>
+
+        <div class="clinic-ui-filter-label">
+            Vai trò
+        </div>
+
+        <div class="user-role-tabs">
+            @foreach (var role in RoleFilters)
+            {
+                <button class="@(RoleFilter == role
+                                   ? "user-role-tab active"
+                                   : "user-role-tab")" @onclick="() => ChangeRoleFilter(role)">
+                    @(role == "All" ? "Tất cả" : role)
+
+                    <span>@CountByRole(role)</span>
+                </button>
+            }
+        </div>
+
+        <div class="user-filter-grid">
+            <label>
+                Trạng thái
+                <select class="admin-input" @bind="StatusFilter" @bind:after="ResetPage">
+                    <option value="all">Tất cả trạng thái</option>
+                    <option value="active">Đang hoạt động</option>
+                    <option value="inactive">Đã khóa</option>
+                </select>
+            </label>
+
+            <label>
+                Sắp xếp
+                <select class="admin-input" @bind="SortBy" @bind:after="ResetPage">
+                    <option value="newest">Mới nhất</option>
+                    <option value="name">Họ tên A-Z</option>
+                    <option value="id">Mã ID tăng dần</option>
+                </select>
+            </label>
+
+            <label>
+                Số dòng / trang
+                <select class="admin-input" @bind="PageSize" @bind:after="ResetPage">
+                    <option value="10">10 dòng</option>
+                    <option value="20">20 dòng</option>
+                    <option value="50">50 dòng</option>
+                </select>
+            </label>
+        </div>
+    </div>
+
+    @if (Loading && User.Count == 0)
+    {
+        <div class="skeleton-line">Đang tải tài khoản...</div>
+    }
+    else if (FilteredUsers.Count == 0)
+    {
+        <div class="empty-table">
+            <p>Không tìm thấy tài khoản phù hợp.</p>
+            <button class="button-outline" @onclick="ClearFilters">
+                Xóa bộ lọc
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Tài khoản</th>
+                        <th>Họ tên</th>
+                        <th>Liên hệ</th>
+                        <th>Role</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var user in PagedUsers)
+                    {
+                        <tr @key="user.Id" class="@(LastCreatedUserId == user.Id
+                                ? "user-new-row" : "")">
+
+                            <td>#@user.Id</td>
+
+                            <td>
+                                <strong>@user.Username</strong>
+                                @if (LastCreatedUserId == user.Id)
+                                {
+                                    <span class="admin-tag success">Mới</span>
+                                }
+                            </td>
+
+                            <td>
+                                <strong>@Display(user.FullName)</strong>
+                            </td>
+
+                            <td>
+                                <div>@Display(user.Phone)</div>
+                                <small class="small-muted">
+                                    @Display(user.Email)
+                                </small>
+                            </td>
+
+                            <td>
+                                @foreach (var role in user.Roles)
+                                {
+                                    <span class="user-role-badge">@role</span>
+                                }
+                            </td>
+
+                            <td>
+                                <span class="admin-tag @(user.IsActive
+                                      ? "success" : "muted")">
+                                    @(user.IsActive ? "Hoạt động" : "Đã khóa")
+                                </span>
+                            </td>
+
+                            <td>
+                                <div class="doctor-actions">
+                                    @if (CanChangeRole(user))
+                                    {
+                                        <button class="button-outline" disabled="@Saving" @onclick="() => OpenRole(user)">
+                                            Đổi Role
+                                        </button>
+                                    }
+
+                                    @if (CanChangeStatus(user))
+                                    {
+                                        <button class="button-outline clinic-action-danger" disabled="@Saving" @onclick="() => OpenStatus(user)">
+                                            @(user.IsActive ? "Khóa" : "Mở khóa")
+                                        </button>
+                                    }
+
+                                    @if (!CanChangeRole(user) &&
+                                         !CanChangeStatus(user))
+                                    {
+                                        <span class="small-muted">—</span>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="admin-pagination">
+            <span class="small-muted">
+                Trang @CurrentPage / @TotalPages
+            </span>
+
+            <div class="doctor-actions">
+                <button class="button-outline" disabled="@(CurrentPage <= 1)" @onclick="PreviousPage">
+                    Trước
+                </button>
+
+                <button class="button-outline" disabled="@(CurrentPage >= TotalPages)" @onclick="NextPage">
+                    Sau
+                </button>
+            </div>
+        </div>
+    }
+</section>
+
+<style>
+    .user-metric {
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .user-metric.active {
+        background: #edf6ff;
+        outline: 1px solid #1769aa;
+    }
+
+    .user-role-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 20px 0;
+    }
+
+    .user-role-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 12px 15px;
+        border: 1px solid #dce7f3;
+        border-radius: 10px;
+        background: #f3f7fc;
+        color: #526f8a;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .user-role-tab span {
+        padding: 3px 7px;
+        background: #e1ebf6;
+        border-radius: 6px;
+        font-size: 12px;
+    }
+
+    .user-role-tab.active {
+        background: #1769aa;
+        border-color: #1769aa;
+        color: white;
+    }
+
+    .user-role-tab.active span {
+        background: rgba(255, 255, 255, .2);
+    }
+
+    .user-filter-box {
+        padding: 18px;
+        margin: 18px 0 24px;
+        border: 1px solid #dce8f5;
+        border-radius: 12px;
+        background: #f5f9fd;
+    }
+
+    .user-filter-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 15px;
+        color: #173e65;
+    }
+
+    .user-filter-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        align-items: end;
+    }
+
+    .user-filter-grid label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #526f8a;
+    }
+
+    .user-role-badge {
+        display: inline-block;
+        margin: 3px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: #e5f0fc;
+        color: #1769aa;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .user-new-row {
+        background: #edf8f3 !important;
+    }
+
+    .user-doctor-info {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 15px;
+    }
+
+    .user-doctor-info>div {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        background: white;
+        border: 1px solid #dce8f5;
+        padding: 14px;
+        border-radius: 9px;
+    }
+
+    @@media(max-width:700px) {
+
+        .user-filter-grid,
+        .user-doctor-info {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@code {
+    private static readonly string[] GeneralStaffRoles =
+        ["Receptionist", "Technician", "Pharmacist"];
+
+    private static readonly string[] RoleFilters =
+        ["All", "Patient", "Receptionist", "Doctor",
+         "Technician", "Pharmacist", "Admin"];
+
+    private List<string> AvailableRoles =
+        ["Receptionist", "Doctor", "Technician", "Pharmacist"];
+
+    private List<AdminUserRow> User = [];
+    private List<DoctorRow> Doctors = [];
+
+    private string Search = "";
+    private string RoleFilter = "All";
+    private string StatusFilter = "all";
+    private string SortBy = "newest";
+
+    private int CurrentPage = 1;
+    private int PageSize = 10;
+    private int? LastCreatedUserId;
+
+    private bool Loading;
+    private bool Saving;
+    private bool ShowCreate;
+    private bool LoadingDoctors;
+
+    private string? Error;
+    private string? Success;
+    private string? ListError;
+    private string? DoctorError;
+
+    private CreateUserForm CreateForm = new();
+
+    private AdminUserRow? RoleTarget;
+    private AdminUserRow? StatusTarget;
+
+    private string SelectedRole = "Receptionist";
+
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+
+    // ==================== FILTER ====================
+
+    private List<AdminUserRow> FilteredUsers
+    {
+        get
+        {
+            var keyword = Normalize(Search.Trim().TrimStart('#'));
+
+            var query = User
+                .Where(u => RoleFilter == "All" ||
+                    u.Roles.Contains(
+                        RoleFilter,
+                        StringComparer.OrdinalIgnoreCase))
+                .Where(u =>
+                    StatusFilter == "all" ||
+                    (StatusFilter == "active" && u.IsActive) ||
+                    (StatusFilter == "inactive" && !u.IsActive))
+                .Where(u =>
+                    keyword.Length == 0 ||
+                    Normalize(u.Username).Contains(keyword) ||
+                    Normalize(u.FullName).Contains(keyword) ||
+                    Normalize(u.Email).Contains(keyword) ||
+                    Normalize(u.Phone).Contains(keyword) ||
+                    u.Id.ToString().Contains(keyword));
+
+            return SortBy switch
+            {
+                "name" => query.OrderBy(u => u.FullName)
+                               .ThenBy(u => u.Id).ToList(),
+
+                "id" => query.OrderBy(u => u.Id).ToList(),
+
+                _ => query.OrderByDescending(u => u.CreatedAt)
+                          .ThenByDescending(u => u.Id).ToList()
+            };
+        }
+    }
+
+    private int TotalPages =>
+        Math.Max(1, (int)Math.Ceiling(
+            FilteredUsers.Count / (double)PageSize));
+
+    private IEnumerable<AdminUserRow> PagedUsers =>
+        FilteredUsers
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+            .Take(PageSize);
+
+    private int CountByRole(string role) =>
+        role == "All"
+            ? User.Count
+            : User.Count(u => u.Roles.Contains(
+                role, StringComparer.OrdinalIgnoreCase));
+
+    private string MetricClass(string status) =>
+        StatusFilter == status
+            ? "metric-card user-metric active"
+            : "metric-card user-metric";
+
+    private void ChangeRoleFilter(string role)
+    {
+        RoleFilter = role;
+        ResetPage();
+    }
+
+    private void ChangeStatusFilter(string status)
+    {
+        StatusFilter = status;
+        ResetPage();
+    }
+
+    private void ResetPage() => CurrentPage = 1;
+
+    private void PreviousPage() =>
+        CurrentPage = Math.Max(1, CurrentPage - 1);
+
+    private void NextPage() =>
+        CurrentPage = Math.Min(TotalPages, CurrentPage + 1);
+
+    private void ClearFilters()
+    {
+        Search = "";
+        RoleFilter = "All";
+        StatusFilter = "all";
+        SortBy = "newest";
+        PageSize = 10;
+        ResetPage();
+    }
+
+    // ==================== LOAD ====================
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state = await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new ApiException("Phiên đăng nhập hết hạn.", 401);
+    }
+
+    private async Task LoadAsync()
+    {
+        await _loadGate.WaitAsync();
+
+        Loading = true;
+        ListError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            User = await Api.GetAsync<List<AdminUserRow>>(
+                "api/users", token) ?? [];
+
+            AvailableRoles =
+                await Api.GetAsync<List<string>>(
+                    "api/auth/roles", token)
+                ?? AvailableRoles;
+
+            CurrentPage = Math.Clamp(CurrentPage, 1, TotalPages);
+        }
+        catch (Exception ex)
+        {
+            ListError = "Không tải được tài khoản: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+            _loadGate.Release();
+        }
+    }
+
+    // ==================== DOCTOR LINK ====================
+
+    private List<DoctorRow> AvailableDoctors =>
+        Doctors.Where(d =>
+            d.IsActive &&
+            d.HasUserIdField &&
+            !d.UserId.HasValue)
+        .OrderBy(d => d.FullName)
+        .ToList();
+
+    private DoctorRow? SelectedDoctor =>
+        AvailableDoctors.FirstOrDefault(
+            d => d.Id == CreateForm.DoctorId);
+
+    private async Task LoadDoctorsAsync()
+    {
+        if (LoadingDoctors || Saving)
+            return;
+
+        LoadingDoctors = true;
+        DoctorError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                "api/doctors", token);
+
+            if (json.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách bác sĩ hợp lệ.");
+            }
+
+            Doctors = json.EnumerateArray()
+                .Select(e =>
+                {
+                    var doctor = e.Deserialize<DoctorRow>(
+                        new JsonSerializerOptions(
+                            JsonSerializerDefaults.Web));
+
+                    if (doctor is null)
+                        return new DoctorRow();
+
+                    doctor.HasUserIdField = e.EnumerateObject()
+                        .Any(p => p.Name.Equals(
+                            "userId",
+                            StringComparison.OrdinalIgnoreCase));
+
+                    return doctor;
+                })
+                .Where(x => x.Id > 0)
+                .ToList();
+
+            if (Doctors.Count > 0 &&
+                Doctors.All(x => !x.HasUserIdField))
+            {
+                DoctorError = "API Doctors chưa trả UserId.";
+            }
+        }
+        catch (Exception ex)
+        {
+            DoctorError = ex.Message;
+        }
+        finally
+        {
+            LoadingDoctors = false;
+        }
+    }
+
+    private async Task OpenCreateAsync()
+    {
+        if (Saving)
+            return;
+
+        Error = null;
+        Success = null;
+        DoctorError = null;
+        RoleTarget = null;
+        StatusTarget = null;
+
+        CreateForm = new();
+        ShowCreate = true;
+
+        if (CreateForm.Role == "Doctor")
+            await LoadDoctorsAsync();
+    }
+
+    private void CloseCreate()
+    {
+        if (Saving)
+            return;
+
+        ShowCreate = false;
+        CreateForm = new();
+    }
+
+    private async Task OnRoleChangedAsync()
+    {
+        CreateForm.DoctorId = null;
+        CreateForm.FullName = "";
+        DoctorError = null;
+
+        if (CreateForm.Role == "Doctor")
+            await LoadDoctorsAsync();
+    }
+
+    private void OnDoctorChanged(ChangeEventArgs e)
+    {
+        var selected = int.TryParse(
+            e.Value?.ToString(), out var id)
+            ? AvailableDoctors.FirstOrDefault(d => d.Id == id)
+            : null;
+
+        CreateForm.DoctorId = selected?.Id;
+        CreateForm.FullName = selected?.FullName ?? "";
+        CreateForm.Phone = selected?.Phone;
+        CreateForm.Email = selected?.Email;
+    }
+
+    // ==================== CREATE ====================
+
+    private async Task CreateAsync()
+    {
+        if (Saving || LoadingDoctors)
+            return;
+
+        if (CreateForm.Role == "Doctor" &&
+            SelectedDoctor is null)
+        {
+            Error = "Vui lòng chọn bác sĩ chưa liên kết.";
+            return;
+        }
+
+        Saving = true;
+        Error = null;
+        Success = null;
+
+        var role = CreateForm.Role;
+        var username = CreateForm.Username.Trim();
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var created = await Api.PostAsync<AdminUserRow>(
+                "api/users",
+                new
+                {
+                    username,
+                    password = CreateForm.Password,
+                    fullName = CreateForm.FullName.Trim(),
+                    phone = CreateForm.Phone,
+                    email = CreateForm.Email,
+                    roleName = role,
+                    doctorId = role == "Doctor"
+                        ? CreateForm.DoctorId : null
+                },
+                token);
+
+            LastCreatedUserId = created?.Id;
+
+            ClearFilters();
+            RoleFilter = role;
+
+            Success = $"Tạo tài khoản {username} thành công.";
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== ROLE ====================
+
+    private static bool CanChangeRole(AdminUserRow user) =>
+        user.DoctorId is null &&
+        user.Roles.Count == 1 &&
+        GeneralStaffRoles.Contains(user.Roles[0]);
+
+    private static bool CanChangeStatus(AdminUserRow user) =>
+        !user.Roles.Contains("Admin") &&
+        !user.Roles.Contains("Patient");
+
+    private void OpenRole(AdminUserRow user)
+    {
+        if (Saving || !CanChangeRole(user))
+            return;
+
+        ShowCreate = false;
+        CreateForm = new();
+        StatusTarget = null;
+        RoleTarget = user;
+        SelectedRole = user.Roles[0];
+        Error = null;
+        Success = null;
+    }
+
+    private void CancelRole()
+    {
+        if (!Saving)
+            RoleTarget = null;
+    }
+
+    private async Task SaveRoleAsync()
+    {
+        if (Saving || RoleTarget is null)
+            return;
+
+        Saving = true;
+        Error = null;
+        Success = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await Api.PutAsync<AdminUserRow>(
+                $"api/auth/{RoleTarget.Id}/role",
+                new { role = SelectedRole },
+                token);
+
+            ClearFilters();
+            RoleFilter = SelectedRole;
+
+            Success = "Cập nhật vai trò thành công.";
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== STATUS ====================
+
+    private void OpenStatus(AdminUserRow user)
+    {
+        if (Saving || !CanChangeStatus(user))
+            return;
+
+        RoleTarget = null;
+        ShowCreate = false;
+        CreateForm = new();
+        StatusTarget = user;
+        Error = null;
+        Success = null;
+    }
+
+    private void CancelStatus()
+    {
+        if (!Saving)
+            StatusTarget = null;
+    }
+
+    private async Task ConfirmStatusAsync()
+    {
+        if (Saving || StatusTarget is null)
+            return;
+
+        Saving = true;
+        Error = null;
+        Success = null;
+
+        try
+        {
+            var token = await TokenAsync();
+            var active = !StatusTarget.IsActive;
+
+            await Api.PatchAsync<AdminUserRow>(
+                $"api/auth/{StatusTarget.Id}/status",
+                new { isActive = active },
+                token);
+
+            Success = "Cập nhật trạng thái thành công.";
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== HELPERS ====================
+
+    private static string Display(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "—" : value;
+
+    private static string Normalize(string? value)
+    {
+        var text = (value ?? "").ToLowerInvariant()
+            .Replace('đ', 'd')
+            .Normalize(NormalizationForm.FormD);
+
+        return string.Concat(text.Where(c =>
+            CharUnicodeInfo.GetUnicodeCategory(c) !=
+                UnicodeCategory.NonSpacingMark))
+            .Normalize(NormalizationForm.FormC);
+    }
+
+    // ==================== MODELS ====================
+
+    public sealed class AdminUserRow
+    {
+        public int Id { get; set; }
+        public string Username { get; set; } = "";
+        public string? FullName { get; set; }
+        public string? Email { get; set; }
+        public string? Phone { get; set; }
+        public int? DoctorId { get; set; }
+        public bool IsActive { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public List<string> Roles { get; set; } = [];
+    }
+
+    public sealed class DoctorRow
+    {
+        public int Id { get; set; }
+        public string FullName { get; set; } = "";
+        public string Specialty { get; set; } = "";
+        public string? Phone { get; set; }
+        public string? Email { get; set; }
+        public bool IsActive { get; set; }
+        public int? UserId { get; set; }
+        public bool HasUserIdField { get; set; }
+    }
+
+    public sealed class CreateUserForm
+    {
+        [Required(ErrorMessage = "Nhập tên đăng nhập.")]
+        [StringLength(100, MinimumLength = 3)]
+        public string Username { get; set; } = "";
+
+        [Required(ErrorMessage = "Nhập mật khẩu.")]
+        [MinLength(12)]
+        [MaxLength(72)]
+        public string Password { get; set; } = "";
+
+        [Required(ErrorMessage = "Nhập họ tên.")]
+        [StringLength(100)]
+        public string FullName { get; set; } = "";
+
+        [Required]
+        public string Role { get; set; } = "Receptionist";
+
+        [EmailAddress]
+        [StringLength(100)]
+        public string? Email { get; set; }
+
+        [StringLength(20)]
+        public string? Phone { get; set; }
+
+        public int? DoctorId { get; set; }
+    }
+}

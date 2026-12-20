@@ -1,0 +1,67 @@
+@using System.Text.Json
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+<div class="panel data-panel">
+    <div class="panel-head"><div><h2>@Title</h2><p>@Description</p></div><button class="button-outline" type="button" @onclick="LoadAsync" disabled="@Busy">↻ Làm mới</button></div>
+    @if (Busy) { <div class="skeleton-line">Đang tải dữ liệu...</div> }
+    else if (Error is not null) { <div class="error-banner">@Error</div><p class="small-muted">Endpoint: <code>@Endpoint</code>. Kiểm tra route và permission tương ứng trong Hospital.Api.</p> }
+    else if (Rows.Count == 0) { <div class="empty-table">Chưa có dữ liệu trong phạm vi truy cập.</div> }
+    else
+    {
+      <div class="table-scroll"><table class="data-table"><thead><tr>@foreach(var key in Columns) { <th>@key</th> }</tr></thead>
+      <tbody>@foreach(var row in Rows) { <tr>@foreach(var key in Columns) { <td>@Cell(row,key)</td> }</tr> }</tbody></table></div>
+      <p class="small-muted">Hiển thị tối đa @MaxRows bản ghi. Danh sách chỉ đọc; thao tác nghiệp vụ sẽ dùng API có phân quyền.</p>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "Danh sách";
+    [Parameter] public string Description { get; set; } = "Dữ liệu thực tế từ Hospital.Api";
+    [Parameter, EditorRequired] public string Endpoint { get; set; } = "";
+    [Parameter] public int MaxRows { get; set; } = 30;
+    private bool Busy { get; set; }
+    private string? Error { get; set; }
+    private List<JsonElement> Rows { get; set; } = [];
+    private List<string> Columns { get; set; } = [];
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+    private async Task LoadAsync()
+    {
+      Busy = true; Error = null; Rows = []; Columns = [];
+      try
+      {
+        var user = (await Authentication.GetAuthenticationStateAsync()).User;
+        var token = user.FindFirst("access_token")?.Value;
+        if (string.IsNullOrWhiteSpace(token)) { Error = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."; return; }
+        var value = await Api.GetAsync<JsonElement>(Endpoint, token);
+        JsonElement list = value;
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+          foreach(var name in new[]{"items","results","records","data"})
+          {
+            var property = value.EnumerateObject().FirstOrDefault(p => p.Name.Equals(name,StringComparison.OrdinalIgnoreCase));
+            if (property.Value.ValueKind == JsonValueKind.Array) { list = property.Value; break; }
+          }
+        }
+        if (list.ValueKind == JsonValueKind.Array) Rows = list.EnumerateArray().Take(MaxRows).Select(x => x.Clone()).ToList();
+        else if (list.ValueKind == JsonValueKind.Object) Rows = [list.Clone()];
+        if (Rows.Count > 0 && Rows[0].ValueKind == JsonValueKind.Object)
+            Columns = Rows[0].EnumerateObject().Select(x => x.Name).Take(7).ToList();
+      }
+      catch (ApiException ex) { Error = $"API trả {(ex.StatusCode)}: {ex.Message}"; }
+      catch (HttpRequestException) { Error = "Không kết nối được Backend. Kiểm tra ApiBaseUrl và đảm bảo Hospital.Api đang chạy."; }
+      catch (Exception ex) { Error = "Lỗi hiển thị dữ liệu: " + ex.Message; }
+      finally { Busy = false; }
+    }
+    private static string Cell(JsonElement row,string key)
+    {
+      if (!row.TryGetProperty(key, out var val)) return "—";
+      var result = val.ValueKind switch
+      {
+        JsonValueKind.Null => "—",
+        JsonValueKind.String => val.GetString() ?? "—",
+        JsonValueKind.Object => "Chi tiết",
+        JsonValueKind.Array => "Danh sách (" + val.GetArrayLength() + ")",
+        _ => val.ToString()
+      };
+      return result.Length > 75 ? result[..75] + "…" : result;
+    }
+}

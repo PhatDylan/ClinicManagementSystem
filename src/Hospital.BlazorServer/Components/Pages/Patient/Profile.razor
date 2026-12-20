@@ -1,0 +1,1174 @@
+@page "/patient/profile"
+
+@attribute [Authorize(Roles = "Patient")]
+
+@using System.Globalization
+@using System.Text.Json
+@using System.Text.RegularExpressions
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Hồ sơ cá nhân – An Nhiên</PageTitle>
+
+<ProfileStyles />
+
+<RealTimeRefresh Events="AppointmentsChanged"
+                 OnChanged="OnAppointmentsChangedAsync" />
+
+<div id="patient-profile-page"
+     class="personal-profile">
+
+    @* ==================== HEADING ==================== *@
+
+    <div class="pp-heading">
+
+        <h1>Hồ sơ cá nhân</h1>
+
+        <p>
+            Xem thông tin định danh và y tế,
+            cập nhật thông tin liên hệ cá nhân.
+        </p>
+
+    </div>
+
+    @if (MustSignInAgain)
+    {
+        <section class="pp-panel">
+
+            <div class="pp-body">
+
+                <p>
+                    Mật khẩu đã được cập nhật.
+                    Vui lòng đăng nhập lại để tiếp tục.
+                </p>
+
+                <form method="post" action="/account/signout">
+
+                    <AntiforgeryToken />
+
+                    <button type="submit" class="pp-primary">
+
+                        Đăng xuất để đăng nhập lại
+
+                    </button>
+
+                </form>
+
+            </div>
+
+        </section>
+    }
+    else if (Loading)
+    {
+        <div class="skeleton-line">
+            Đang tải hồ sơ bệnh nhân...
+        </div>
+    }
+    else if (Profiles is null)
+    {
+        <section class="pp-panel">
+
+            <div class="pp-body">
+
+                <p>Không tải được hồ sơ bệnh nhân.</p>
+
+                <button type="button"
+                        class="pp-secondary"
+                        @onclick="LoadProfileAsync">
+
+                    Tải lại
+
+                </button>
+
+                @if (!string.IsNullOrWhiteSpace(LoadError))
+                {
+                    <div class="error-banner">@LoadError</div>
+                }
+
+            </div>
+
+        </section>
+    }
+    else
+    {
+        @* ==================== SUMMARY CARDS ==================== *@
+
+        <div class="pp-summary-grid">
+
+            @* ==================== LAST VISIT ==================== *@
+
+            <div class="pp-summary-card">
+
+                <svg width="34" height="34"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.6"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <rect x="3" y="5"
+                          width="18" height="16" rx="2" />
+
+                    <path d="M8 3v4M16 3v4M3 10h18" />
+
+                    <circle cx="12" cy="15" r="3" />
+
+                    <path d="M12 13.5V15l1 1" />
+
+                </svg>
+
+                <div>
+
+                    <strong>
+
+                        Lần khám gần nhất:
+
+                        @VisitDate(LastVisit)
+
+                    </strong>
+
+                    <small>
+                        @VisitDescription(LastVisit)
+                    </small>
+
+                </div>
+
+            </div>
+
+            @* ==================== NEXT FOLLOW UP ==================== *@
+
+            <div class="pp-summary-card pp-mint">
+
+                <svg width="34" height="34"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.6"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <path d="M6 3v2M10 3v2M4 5v5a4 4 0 0 0 8 0V5" />
+
+                    <path d="M8 14v2a5 5 0 0 0 10 0v-2" />
+
+                    <circle cx="18" cy="12" r="2" />
+
+                </svg>
+
+                <div>
+
+                    <strong>
+
+                        Lịch tái khám sắp tới:
+
+                        @VisitDate(NextFollowUp)
+
+                    </strong>
+
+                    <small>
+                        @VisitDescription(NextFollowUp)
+                    </small>
+
+                    <a href="/patient/appointments">
+
+                        Xem lịch khám →
+
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        @* ==================== PERSONAL INFORMATION ==================== *@
+
+        <section class="pp-panel">
+
+            <div class="pp-panel-head">
+
+                <div class="pp-panel-title">
+
+                    <span class="pp-icon">
+
+                        <svg width="21" height="21"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.7"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+
+                            <rect x="3" y="5"
+                                  width="18" height="16" rx="2" />
+
+                            <path d="M9 5V3h6v2" />
+
+                            <circle cx="9" cy="11" r="2" />
+
+                            <path d="M5 18a4 4 0 0 1 8 0M15 11h3M15 15h3" />
+
+                        </svg>
+
+                    </span>
+
+                    <div class="pp-title-row">
+
+                        <h2>Thông tin cá nhân</h2>
+
+                        <span class="pp-readonly">
+                            Chỉ đọc
+                        </span>
+
+                    </div>
+
+                </div>
+
+                <button type="button"
+                        class="pp-secondary"
+                        disabled="@Saving"
+                        @onclick="OpenPassword">
+
+                    <svg width="16" height="16"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.8"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        <circle cx="16" cy="8" r="5" />
+
+                        <path d="m12 12-8 8H2v-3l8-8" />
+
+                    </svg>
+
+                    Đổi mật khẩu
+
+                </button>
+
+            </div>
+
+            <div class="pp-body">
+
+                <div class="pp-info-grid">
+
+                    <div class="pp-info-item">
+
+                        <span>Mã bệnh nhân</span>
+
+                        <strong>#@Profiles.Id</strong>
+
+                    </div>
+
+                    <div class="pp-info-item">
+
+                        <span>Họ và tên</span>
+
+                        <strong>@Profiles.FullName</strong>
+
+                    </div>
+
+                    <div class="pp-info-item">
+
+                        <span>Ngày sinh</span>
+
+                        <strong>
+                            @BirthDateText(Profiles.DateOfBirth)
+                        </strong>
+
+                    </div>
+
+                    <div class="pp-info-item">
+
+                        <span>Giới tính</span>
+
+                        <strong>
+                            @GenderLabel(Profiles.Gender)
+                        </strong>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        @* ==================== CONTACT INFORMATION ==================== *@
+
+        <section class="pp-panel">
+
+            <div class="pp-panel-head">
+
+                <div class="pp-panel-title">
+
+                    <span class="pp-icon">
+
+                        <svg width="21" height="21"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.7"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+
+                            <path d="M6 3h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a3 3 0 0 1-3 3C9 20 4 15 3 6a3 3 0 0 1 3-3Z" />
+
+                        </svg>
+
+                    </span>
+
+                    <div>
+
+                        <h2>Thông tin liên hệ</h2>
+
+                        <p>
+                            Có thể chỉnh sửa số điện thoại và địa chỉ
+                        </p>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="pp-body">
+
+                <div class="pp-form-grid">
+
+                    @* ==================== PHONE ==================== *@
+
+                    <div class="pp-field">
+
+                        <label for="patient-phone">
+                            Số điện thoại
+                        </label>
+
+                        <input id="patient-phone"
+                               type="tel"
+                               class="admin-input"
+                               maxlength="16"
+                               autocomplete="tel"
+                               placeholder="Nhập số điện thoại"
+                               disabled="@Saving"
+                               @bind="Phone"
+                               @bind:event="oninput" />
+
+                    </div>
+
+                    @* ==================== EMAIL ==================== *@
+
+                    <div class="pp-field">
+
+                        <label for="patient-email">
+                            Email
+                        </label>
+
+                        <input id="patient-email"
+                               type="email"
+                               class="admin-input"
+                               readonly
+                               value="@(Profiles.Email ?? "")"
+                               placeholder="Chưa cập nhật Email"
+                               title="Liên hệ lễ tân để cập nhật Email" />
+
+                        <small>
+                            Liên hệ lễ tân để cập nhật Email.
+                        </small>
+
+                    </div>
+
+                    @* ==================== ADDRESS ==================== *@
+
+                    <div class="pp-field">
+
+                        <label for="patient-address">
+                            Địa chỉ
+                        </label>
+
+                        <input id="patient-address"
+                               class="admin-input"
+                               maxlength="250"
+                               placeholder="Nhập địa chỉ liên hệ"
+                               autocomplete="street-address"
+                               disabled="@Saving"
+                               @bind="Address"
+                               @bind:event="oninput" />
+
+                    </div>
+
+                    @* ==================== RECOVERY EMAIL ==================== *@
+
+                    <div class="pp-full">
+
+                        <RecoveryEmailVerification
+                            @key="(Profiles.Id, Profiles.Email)" />
+
+                    </div>
+
+                </div>
+
+                <div class="pp-actions">
+
+                    <button type="button"
+                            class="pp-cancel"
+                            disabled="@(Saving || !HasChanges)"
+                            @onclick="ResetForm">
+
+                        Hủy thay đổi
+
+                    </button>
+
+                    <button type="button"
+                            class="pp-primary"
+                            disabled="@(Saving || !HasChanges)"
+                            @onclick="SaveProfileAsync">
+
+                        <svg width="16" height="16"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.7"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+
+                            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2Z" />
+
+                            <path d="M7 3v6h10V3M7 21v-8h10v8" />
+
+                        </svg>
+
+                        @(Saving
+                            ? "Đang lưu..."
+                            : "Lưu thay đổi")
+
+                    </button>
+
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Error))
+                {
+                    <div class="error-banner">@Error</div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Success))
+                {
+                    <div class="success-banner">@Success</div>
+                }
+
+            </div>
+
+        </section>
+    }
+
+    @* ==================== PASSWORD MODAL ==================== *@
+
+    @if (ShowPasswordModal)
+    {
+        <ProfilePasswordDialog
+            PasswordUrl="api/auth/change-password"
+            AllowForgotPassword="true"
+            OnClose="ClosePassword"
+            OnChanged="OnPasswordChanged" />
+    }
+
+</div>
+
+@code {
+
+    // ==================== API ====================
+
+    private const string ProfileUrl =
+        "api/patients/me";
+
+    private const string AppointmentsUrl =
+        "api/appointments/patient/me";
+
+    private const string DoctorsUrl =
+        "api/doctors";
+
+    private static readonly TimeSpan VietnamOffset =
+        TimeSpan.FromHours(7);
+
+    // ==================== STATE ====================
+
+    private PatientProfileDto? Profiles;
+
+    private AppointmentSummary? LastVisit;
+
+    private AppointmentSummary? NextFollowUp;
+
+    private string Phone = "";
+
+    private string Address = "";
+
+    private bool Loading = true;
+
+    private bool Saving;
+
+    private bool LoadingAppointments;
+
+    private bool AppointmentsRefreshPending;
+
+    private bool ShowPasswordModal;
+
+    private bool MustSignInAgain;
+
+    private string? Error;
+    private string? LoadError;
+
+    private string? Success;
+
+    private string? AppointmentsError;
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadProfileAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ==================== AUTHENTICATION ====================
+
+    private async Task<string> GetTokenAsync()
+    {
+        var state = await Authentication
+            .GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập đã hết hạn.");
+    }
+
+    // ==================== LOAD PROFILE ====================
+
+    private async Task LoadProfileAsync()
+    {
+        if (Saving || MustSignInAgain)
+            return;
+
+        Loading = true;
+
+        LoadError = null;
+
+        Success = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            Profiles = await Api.GetAsync<PatientProfileDto>(
+                ProfileUrl,
+                token);
+
+            if (Profiles is null)
+            {
+                LoadError =
+                    "Không tìm thấy hồ sơ bệnh nhân.";
+
+                return;
+            }
+
+            ResetForm();
+
+            await LoadAppointmentsAsync();
+        }
+        catch (ApiException ex)
+        {
+            Profiles = null;
+
+            LoadError = $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch
+        {
+            Profiles = null;
+
+            LoadError = "Không tải được hồ sơ bệnh nhân.";
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // =====================================================
+    // LAST COMPLETED APPOINTMENT & NEXT FOLLOW UP
+    // =====================================================
+
+    private async Task LoadAppointmentsAsync()
+    {
+        if (Profiles is null || MustSignInAgain)
+            return;
+
+        if (LoadingAppointments)
+        {
+            AppointmentsRefreshPending = true;
+            return;
+        }
+
+        LoadingAppointments = true;
+
+        try
+        {
+            do
+            {
+                AppointmentsRefreshPending = false;
+
+                AppointmentsError = null;
+
+                var token = await GetTokenAsync();
+
+                var json = await Api.GetAsync<JsonElement>(
+                    AppointmentsUrl,
+                    token);
+
+                var array = FindArray(json);
+
+                if (array.ValueKind != JsonValueKind.Array)
+                {
+                    throw new InvalidOperationException(
+                        "Dữ liệu lịch khám không hợp lệ.");
+                }
+
+                var rows = new List<AppointmentSummary>();
+
+                foreach (var item in array.EnumerateArray())
+                {
+                    if (!DateTimeOffset.TryParse(
+                            ReadString(item, "appointmentDate"),
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.AssumeUniversal,
+                            out var date))
+                    {
+                        continue;
+                    }
+
+                    rows.Add(new AppointmentSummary
+                    {
+                        Id = ClinicRecordUi.Int(item, "id"),
+
+                        DoctorId = ClinicRecordUi.Int(
+                            item, "doctorId"),
+
+                        PreviousMedicalRecordId =
+                            ClinicRecordUi.Int(
+                                item,
+                                "previousMedicalRecordId"),
+
+                        DoctorName = ReadString(
+                            item, "doctorName"),
+
+                        ServiceName = ReadString(
+                            item, "serviceName"),
+
+                        Status = ClinicRecordUi
+                            .AppointmentState(item),
+
+                        AppointmentDate = date
+                    });
+                }
+
+                var now = DateTimeOffset.UtcNow;
+
+                // Lịch đã hoàn thành gần nhất.
+
+                LastVisit = rows
+                    .Where(x =>
+                        IsStatus(x.Status, "Completed") &&
+                        x.AppointmentDate <= now)
+                    .OrderByDescending(x =>
+                        x.AppointmentDate)
+                    .ThenByDescending(x => x.Id)
+                    .FirstOrDefault();
+
+                // Lịch tái khám còn hiệu lực.
+
+                NextFollowUp = rows
+                    .Where(x =>
+                        x.PreviousMedicalRecordId > 0 &&
+                        IsStatus(x.Status, "Booked") &&
+                        x.AppointmentDate >= now)
+                    .OrderBy(x =>
+                        x.AppointmentDate)
+                    .ThenBy(x => x.Id)
+                    .FirstOrDefault();
+
+                if (LastVisit is not null &&
+                    string.IsNullOrWhiteSpace(
+                        LastVisit.DoctorName))
+                {
+                    LastVisit.DoctorName =
+                        await GetDoctorNameAsync(
+                            LastVisit.DoctorId,
+                            token);
+                }
+
+                if (NextFollowUp is not null &&
+                    string.IsNullOrWhiteSpace(
+                        NextFollowUp.DoctorName))
+                {
+                    NextFollowUp.DoctorName =
+                        await GetDoctorNameAsync(
+                            NextFollowUp.DoctorId,
+                            token);
+                }
+
+            } while (
+                AppointmentsRefreshPending &&
+                !MustSignInAgain);
+        }
+        catch
+        {
+            LastVisit = null;
+
+            NextFollowUp = null;
+
+            AppointmentsError =
+                "Không tải được thông tin lịch khám.";
+        }
+        finally
+        {
+            LoadingAppointments = false;
+        }
+    }
+
+    private static bool IsStatus(
+        string? actual,
+        string expected)
+    {
+        return string.Equals(
+            actual,
+            expected,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    // ==================== DOCTOR NAME ====================
+
+    private async Task<string> GetDoctorNameAsync(
+        int doctorId,
+        string token)
+    {
+        var fallback = doctorId > 0
+
+            ? $"Bác sĩ #{doctorId}"
+
+            : "Chưa có thông tin bác sĩ";
+
+        try
+        {
+            var json = await Api.GetAsync<JsonElement>(
+                DoctorsUrl,
+                token);
+
+            var array = FindArray(json);
+
+            if (array.ValueKind != JsonValueKind.Array)
+                return fallback;
+
+            foreach (var item in array.EnumerateArray())
+            {
+                var id = ClinicRecordUi.Int(item, "id");
+
+                if (id <= 0)
+                {
+                    id = ClinicRecordUi.Int(
+                        item, "doctorId");
+                }
+
+                if (id != doctorId)
+                    continue;
+
+                var name = ReadString(
+                    item,
+                    "fullName",
+                    "name");
+
+                return string.IsNullOrWhiteSpace(name)
+                    ? fallback
+                    : name;
+            }
+        }
+        catch
+        {
+            // Không làm lỗi toàn bộ hồ sơ
+            // nếu không tải được tên bác sĩ.
+        }
+
+        return fallback;
+    }
+
+    // ==================== SIGNALR ====================
+
+    private async Task OnAppointmentsChangedAsync()
+    {
+        await InvokeAsync(async () =>
+        {
+            await LoadAppointmentsAsync();
+
+            StateHasChanged();
+        });
+    }
+
+    // ==================== FORM STATE ====================
+
+    private bool HasChanges =>
+
+        Profiles is not null &&
+
+        (Phone.Trim() !=
+            (Profiles.Phone ?? "").Trim() ||
+
+         Address.Trim() !=
+            (Profiles.Address ?? "").Trim());
+
+    private void ResetForm()
+    {
+        if (Profiles is null)
+            return;
+
+        Phone = Profiles.Phone ?? "";
+
+        Address = Profiles.Address ?? "";
+
+        Error = null;
+    }
+
+    // ==================== SAVE PROFILE ====================
+
+    private async Task SaveProfileAsync()
+    {
+        if (Saving || Loading ||
+            MustSignInAgain ||
+            Profiles is null ||
+            !HasChanges)
+        {
+            return;
+        }
+
+        Error = null;
+
+        Success = null;
+
+        var phone = Phone.Trim();
+
+        var address = Address.Trim();
+
+        if (!string.IsNullOrWhiteSpace(phone) &&
+            !Regex.IsMatch(
+                phone,
+                @"^\+?[0-9]{9,15}$"))
+        {
+            Error =
+                "Số điện thoại phải gồm 9 đến 15 chữ số.";
+
+            return;
+        }
+
+        if (address.Length > 250)
+        {
+            Error =
+                "Địa chỉ tối đa 250 ký tự.";
+
+            return;
+        }
+
+        Saving = true;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            var payload = new
+            {
+                Phone = string.IsNullOrWhiteSpace(phone)
+                    ? null
+                    : phone,
+
+                Address = string.IsNullOrWhiteSpace(address)
+                    ? null
+                    : address
+            };
+
+            var updated =
+                await Api.PutAsync<PatientProfileDto>(
+                    ProfileUrl,
+                    payload,
+                    token);
+
+            updated ??=
+                await Api.GetAsync<PatientProfileDto>(
+                    ProfileUrl,
+                    token);
+
+            if (updated is null)
+            {
+                throw new InvalidOperationException(
+                    "Chưa xác minh được hồ sơ sau khi cập nhật.");
+            }
+
+            Profiles = updated;
+
+            ResetForm();
+
+            Success =
+                "Cập nhật thông tin liên hệ thành công.";
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch
+        {
+            Error =
+                "Không thể xác nhận kết quả cập nhật.";
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== PASSWORD ====================
+
+    private void OpenPassword()
+    {
+        if (Saving || MustSignInAgain)
+            return;
+
+        ShowPasswordModal = true;
+    }
+
+    private void ClosePassword()
+    {
+        ShowPasswordModal = false;
+    }
+
+    private void OnPasswordChanged()
+    {
+        ShowPasswordModal = false;
+
+        MustSignInAgain = true;
+
+        Profiles = null;
+
+        LastVisit = null;
+
+        NextFollowUp = null;
+
+        Phone = "";
+
+        Address = "";
+
+        Error = null;
+
+        Success =
+            "Đổi mật khẩu thành công.";
+    }
+
+    // ==================== DISPLAY HELPERS ====================
+
+    private string VisitDate(AppointmentSummary? row)
+    {
+        if (LoadingAppointments)
+            return "Đang tải...";
+
+        if (AppointmentsError is not null)
+            return "Chưa tải được";
+
+        return row is null
+
+            ? "Chưa có lịch"
+
+            : row.AppointmentDate
+                .ToOffset(VietnamOffset)
+                .ToString("dd/MM/yyyy");
+    }
+
+    private string VisitDescription(
+        AppointmentSummary? row)
+    {
+        if (LoadingAppointments)
+            return "Đang cập nhật thông tin";
+
+        if (AppointmentsError is not null)
+            return AppointmentsError;
+
+        if (row is null)
+            return "Chưa có thông tin lịch khám";
+
+        var date = row.AppointmentDate
+            .ToOffset(VietnamOffset)
+            .ToString("HH:mm");
+
+        var doctor = string.IsNullOrWhiteSpace(
+            row.DoctorName)
+
+            ? "Chưa có thông tin bác sĩ"
+
+            : row.DoctorName;
+
+        return string.IsNullOrWhiteSpace(row.ServiceName)
+
+            ? $"{doctor} ({date})"
+
+            : $"{row.ServiceName} · {doctor} ({date})";
+    }
+
+    private static string BirthDateText(DateTime value)
+    {
+        var birth = value.Date;
+
+        var today = DateTimeOffset.UtcNow
+            .ToOffset(VietnamOffset)
+            .Date;
+
+        if (birth == DateTime.MinValue ||
+            birth > today ||
+            birth < today.AddYears(-150))
+        {
+            return "Chưa cập nhật";
+        }
+
+        var age = today.Year - birth.Year;
+
+        if (birth.AddYears(age) > today)
+            age--;
+
+        return $"{birth:dd/MM/yyyy} ({age} tuổi)";
+    }
+
+    private static string GenderLabel(string? gender)
+    {
+        return gender?.Trim().ToLowerInvariant() switch
+        {
+            "male" => "Nam",
+
+            "female" => "Nữ",
+
+            "other" => "Khác",
+
+            _ => string.IsNullOrWhiteSpace(gender)
+
+                ? "Chưa cập nhật"
+
+                : gender
+        };
+    }
+
+    // ==================== JSON HELPERS ====================
+
+    private static JsonElement FindArray(JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Array)
+            return json;
+
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var property in json.EnumerateObject())
+        {
+            if (property.Name.ToLowerInvariant() is not
+                ("data" or "items" or "records" or
+                 "results" or "appointments" or "doctors"))
+            {
+                continue;
+            }
+
+            var found = FindArray(property.Value);
+
+            if (found.ValueKind == JsonValueKind.Array)
+                return found;
+        }
+
+        return default;
+    }
+
+    private static string ReadString(
+        JsonElement json,
+        params string[] keys)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return "";
+
+        foreach (var key in keys)
+        {
+            foreach (var property in json.EnumerateObject())
+            {
+                if (!property.Name.Equals(
+                        key,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var value = property.Value.ValueKind switch
+                {
+                    JsonValueKind.String =>
+                        property.Value.GetString() ?? "",
+
+                    JsonValueKind.Null => "",
+
+                    _ => property.Value.ToString()
+                };
+
+                if (!string.IsNullOrWhiteSpace(value))
+                    return value;
+            }
+        }
+
+        return "";
+    }
+
+    // ==================== MODELS ====================
+
+    private sealed class PatientProfileDto
+    {
+        public int Id { get; set; }
+
+        public int? UserId { get; set; }
+
+        public string FullName { get; set; } = "";
+
+        public DateTime DateOfBirth { get; set; }
+
+        public string Gender { get; set; } = "";
+
+        public string? Phone { get; set; }
+
+        public string? Email { get; set; }
+
+        public string? Address { get; set; }
+    }
+
+    private sealed class AppointmentSummary
+    {
+        public int Id { get; set; }
+
+        public int DoctorId { get; set; }
+
+        public int PreviousMedicalRecordId { get; set; }
+
+        public string DoctorName { get; set; } = "";
+
+        public string ServiceName { get; set; } = "";
+
+        public string Status { get; set; } = "";
+
+        public DateTimeOffset AppointmentDate { get; set; }
+    }
+}

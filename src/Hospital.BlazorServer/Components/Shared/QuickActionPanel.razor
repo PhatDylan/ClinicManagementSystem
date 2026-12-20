@@ -1,0 +1,50 @@
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+<div class="panel action-panel">
+  <div class="panel-head"><div><h2>@Title</h2><p>@Description</p></div></div>
+  <div class="form-grid">
+    <label>Đường dẫn API (tham số ID nếu có)
+      <input @bind="Endpoint" placeholder="api/..." />
+    </label>
+    <label>Phương thức
+      <select @bind="Method"><option value="POST">POST</option><option value="PATCH">PATCH</option></select>
+    </label>
+  </div>
+  <label>Request Body (JSON)
+    <textarea @bind="JsonBody" rows="5" spellcheck="false"></textarea>
+  </label>
+  <button class="button-primary" @onclick="SubmitAsync" disabled="@Busy">@(Busy ? "Đang gửi..." : "Gửi yêu cầu")</button>
+  @if (Error is not null) { <div class="error-banner">@Error</div> }
+  @if (Success is not null) { <div class="success-banner">@Success</div> }
+  @if (Response is not null) { <pre class="json-preview">@Response</pre> }
+  <p class="small-muted">Form dành cho giai đoạn tích hợp: gửi JSON thật đến Backend bằng JWT của tài khoản đang đăng nhập. Backend vẫn kiểm tra permission và nghiệp vụ.</p>
+</div>
+@code {
+  [Parameter] public string Title { get; set; } = "Thao tác nghiệp vụ";
+  [Parameter] public string Description { get; set; } = "Nhập dữ liệu gửi Backend";
+  [Parameter] public string Endpoint { get; set; } = "api/";
+  [Parameter] public string Method { get; set; } = "POST";
+  [Parameter] public string JsonBody { get; set; } = "{}";
+  private bool Busy; private string? Error; private string? Success; private string? Response;
+  private async Task SubmitAsync()
+  {
+    Busy = true; Error = null; Success = null; Response = null;
+    try
+    {
+      var token = (await Authentication.GetAuthenticationStateAsync()).User.FindFirst("access_token")?.Value;
+      if (string.IsNullOrWhiteSpace(token)) { Error = "Cần đăng nhập lại."; return; }
+      using var json = JsonDocument.Parse(JsonBody);
+      var body = json.RootElement.Clone();
+      var res = Method == "PATCH"
+        ? await Api.PatchAsync<JsonElement>(Endpoint, body, token)
+        : await Api.PostAsync<JsonElement>(Endpoint, body, token);
+      Response = JsonSerializer.Serialize(res, new JsonSerializerOptions { WriteIndented = true });
+      Success = "Backend đã chấp nhận yêu cầu.";
+    }
+    catch (JsonException) { Error = "Request Body phải là JSON hợp lệ."; }
+    catch (ApiException ex) { Error = $"API trả {ex.StatusCode}: {ex.Message}"; }
+    catch (HttpRequestException) { Error = "Không kết nối được Hospital.Api."; }
+    catch (Exception ex) { Error = ex.Message; }
+    finally { Busy = false; }
+  }
+}

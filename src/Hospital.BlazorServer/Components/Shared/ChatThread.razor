@@ -1,0 +1,770 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.JSInterop
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject IJSRuntime JS
+
+@implements IAsyncDisposable
+
+<div class="cc-thread">
+
+    @if (!string.IsNullOrWhiteSpace(LoadError))
+    {
+        <div class="cc-error" role="alert">
+            @LoadError
+        </div>
+    }
+
+    <div class="cc-messages"
+         @ref="MessageElement"
+         @onscroll="OnScrollAsync">
+
+        @if (Loading && Messages.Count == 0)
+        {
+            <div class="cc-empty">
+                Đang tải cuộc trò chuyện...
+            </div>
+        }
+        else if (!Loaded)
+        {
+            <div class="cc-empty">
+
+                <p>Chưa tải được cuộc trò chuyện.</p>
+
+                <button type="button"
+                        class="button-outline"
+                        @onclick="LoadLatestAsync">
+                    Thử lại
+                </button>
+
+            </div>
+        }
+        else
+        {
+            @if (HasMore)
+            {
+                <div class="cc-load-older">
+
+                    <button type="button"
+                            disabled="@(Loading || LoadingOlder)"
+                            @onclick="LoadOlderAsync">
+
+                        @(LoadingOlder
+                            ? "Đang tải..."
+                            : "Xem tin nhắn trước đó")
+
+                    </button>
+
+                </div>
+            }
+
+            @if (Messages.Count == 0)
+            {
+                <div class="cc-empty">
+
+                    <div class="cc-empty-icon">☏</div>
+
+                    <strong>Hỗ trợ trực tuyến An Nhiên</strong>
+
+                    <p>
+                        @(IsReceptionist
+                            ? "Chưa có tin nhắn trong cuộc trò chuyện."
+                            : "Bạn có thể hỏi lịch bác sĩ, giờ làm việc hoặc yêu cầu hỗ trợ đặt lịch.")
+
+                    </p>
+
+                </div>
+            }
+
+            @for (var i = 0; i < Messages.Count; i++)
+            {
+                var message = Messages[i];
+
+                var showDate = i == 0 ||
+                    ClinicChatUi.LocalDate(
+                        Messages[i - 1].SentAtUtc) !=
+                    ClinicChatUi.LocalDate(
+                        message.SentAtUtc);
+
+                @if (showDate)
+                {
+                    <div class="cc-date-divider">
+
+                        <span>
+                            @ClinicChatUi.DateLabel(message.SentAtUtc)
+                        </span>
+
+                    </div>
+                }
+
+                <div @key="message.Id"
+                     class="cc-message-row @(message.IsMine ? "mine" : "incoming")"
+                     data-unread-id="@(!message.IsMine && !message.IsRead
+                         ? message.Id.ToString()
+                         : null)">
+
+                    @if (!message.IsMine)
+                    {
+                        <div class="cc-avatar">
+
+                            @ClinicChatUi.Initials(message.SenderName)
+
+                        </div>
+                    }
+
+                    <div class="cc-message-content">
+
+                        @if (!message.IsMine)
+                        {
+                            <div class="cc-sender">
+                                @message.SenderName
+                            </div>
+                        }
+
+                        <div class="cc-message-bubble">
+
+                            @message.Content
+
+                        </div>
+
+                        <div class="cc-message-meta">
+
+                            <span>
+                                @ClinicChatUi.Time(message.SentAtUtc)
+                            </span>
+
+                            @if (message.IsMine)
+                            {
+                                <span class="@(message.IsRead
+                                    ? "cc-seen"
+                                    : "")">
+
+                                    @(message.IsRead
+                                        ? "✓✓ Đã xem"
+                                        : "✓ Đã gửi")
+
+                                </span>
+                            }
+
+                        </div>
+
+                    </div>
+
+                </div>
+            }
+        }
+
+    </div>
+
+    <div class="cc-composer">
+
+        @if (Loaded && CanSend)
+        {
+            <div class="cc-quick-actions">
+
+                @foreach (var quick in QuickReplies)
+                {
+                    <button type="button"
+                            disabled="@Sending"
+                            @onclick="() => SelectQuickReply(quick.Content)">
+
+                        @quick.Label
+
+                    </button>
+                }
+
+            </div>
+        }
+
+        @if (Loaded && !CanSend)
+        {
+            <div class="cc-muted">
+                Cuộc trò chuyện hiện chỉ có thể xem lịch sử.
+            </div>
+        }
+
+        <form class="cc-input-row"
+              @onsubmit="SendAsync"
+              @onsubmit:preventDefault="true">
+
+            <input type="text"
+                   maxlength="2000"
+                   class="cc-input"
+                   autocomplete="off"
+                   aria-label="Nội dung tin nhắn"
+                   placeholder="Nhập tin nhắn cần hỗ trợ..."
+                   disabled="@(!Loaded || !CanSend || Sending)"
+                   @bind="Draft"
+                   @bind:event="oninput" />
+
+            <button type="submit"
+                    class="cc-send"
+                    title="Gửi tin nhắn"
+                    aria-label="Gửi tin nhắn"
+                    disabled="@(!CanSubmit)">
+
+                <svg width="20" height="20"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.7"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <path d="m22 2-7 20-4-9-9-4Z" />
+                    <path d="M22 2 11 13" />
+
+                </svg>
+
+            </button>
+
+        </form>
+
+        @if (!string.IsNullOrWhiteSpace(SendError))
+        {
+            <div class="cc-error" role="alert">
+                @SendError
+            </div>
+        }
+
+        @if (Sending)
+        {
+            <small class="cc-muted">Đang gửi...</small>
+        }
+
+    </div>
+
+</div>
+
+@code {
+
+    [Parameter]
+    public string? InitialMessage { get; set; }
+
+
+    // PatientId = null: Patient chat của mình.
+    // PatientId có giá trị: Receptionist chat với bệnh nhân.
+
+    [Parameter]
+    public int? PatientId { get; set; }
+
+    [Parameter]
+    public int Revision { get; set; }
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private ClinicChatClient Chat =>
+        new(Api, Authentication);
+
+    private bool IsReceptionist =>
+        PatientId.HasValue;
+
+    private readonly CancellationTokenSource Lifetime = new();
+
+    private ElementReference MessageElement;
+
+    private IJSObjectReference? Module;
+
+    private List<ChatMessageRow> Messages = [];
+
+    private int LastRevision = -1;
+
+    private bool Loading;
+    private bool LoadingOlder;
+    private bool Loaded;
+    private bool Sending;
+    private bool MarkingRead;
+    private bool Disposed;
+    private bool CanSend;
+    private bool HasMore;
+    private bool ScrollBottom;
+    private bool RestorePosition;
+
+    private string Draft = "";
+    private string? LoadError;
+    private string? SendError;
+
+    private DateTimeOffset LastReadCheck =
+        DateTimeOffset.MinValue;
+
+    private bool CanSubmit =>
+        Loaded &&
+        CanSend &&
+        !Sending &&
+        !string.IsNullOrWhiteSpace(Draft) &&
+        Draft.Trim().Length <= 2000;
+
+    private (string Label, string Content)[] QuickReplies =>
+        IsReceptionist
+
+            ?
+            [
+                (
+                    "Kiểm tra lịch bác sĩ",
+                    "Dạ, để em kiểm tra các khung giờ còn trống của bác sĩ cho anh/chị nhé."
+                ),
+                (
+                    "Hỗ trợ đặt lịch",
+                    "Anh/chị muốn đăng ký khám vào ngày nào ạ?"
+                ),
+                (
+                    "Hướng dẫn khám",
+                    "Anh/chị vui lòng đến quầy lễ tân để được hướng dẫn tiếp nhận ạ."
+                ),
+                (
+                    "Chuyển bác sĩ tư vấn",
+                    "Em sẽ hỗ trợ liên hệ bác sĩ để anh/chị được tư vấn chuyên môn phù hợp."
+                )
+            ]
+
+            :
+            [
+                (
+                    "Hỏi giờ làm việc",
+                    "Cho em hỏi giờ làm việc của phòng khám ạ?"
+                ),
+                (
+                    "Hỏi lịch bác sĩ",
+                    "Cho em hỏi bác sĩ còn lịch khám trống không ạ?"
+                ),
+                (
+                    "Tư vấn chuyên khoa",
+                    "Em muốn được hỗ trợ chọn chuyên khoa phù hợp ạ."
+                ),
+                (
+                    "Đặt lịch tái khám",
+                    "Em cần hỗ trợ đặt hoặc đổi lịch tái khám ạ."
+                )
+            ];
+
+    // ==================== LOAD / REFRESH ====================
+
+    private bool _appliedInitial;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_appliedInitial && !string.IsNullOrWhiteSpace(InitialMessage))
+        {
+            Draft = InitialMessage;
+            _appliedInitial = true;
+        }
+
+        if (LastRevision == Revision)
+            return;
+
+        LastRevision = Revision;
+
+        await LoadLatestAsync();
+    }
+
+
+    private async Task LoadLatestAsync()
+    {
+        if (Disposed || Loading || LoadingOlder)
+            return;
+
+        Loading = true;
+
+        try
+        {
+            var result = await Chat.GetHistoryAsync(
+                PatientId,
+                ct: Lifetime.Token);
+
+            if (Disposed)
+                return;
+
+            var newestBefore =
+                Messages.Count == 0
+                    ? 0
+                    : Messages.Max(x => x.Id);
+
+            var hasNew = result.Messages.Any(
+                x => x.Id > newestBefore);
+
+            var wasNearBottom = Messages.Count == 0;
+
+            if (hasNew && Module is not null &&
+                Messages.Count > 0)
+            {
+                wasNearBottom = await Module.InvokeAsync<bool>(
+                    "isNearBottom",
+                    MessageElement);
+            }
+
+            if (Disposed)
+                return;
+
+            // Nếu bị mất kết nối lâu và bỏ lỡ hơn một trang,
+            // tải lại trang mới nhất, tránh tạo khoảng trống
+            // âm thầm giữa các nhóm tin nhắn.
+
+            var missedPage =
+                Messages.Count > 0 &&
+                result.HasMore &&
+                result.Messages.Count > 0 &&
+                result.Messages.Min(x => x.Id) > newestBefore;
+
+            if (missedPage)
+            {
+                Messages.Clear();
+            }
+
+            if (Messages.Count == 0)
+            {
+                HasMore = result.HasMore;
+            }
+
+            Merge(result.Messages);
+
+            CanSend = result.CanSendMessages;
+
+            if (!Loaded || missedPage ||
+                (hasNew && wasNearBottom))
+            {
+                ScrollBottom = true;
+            }
+
+            Loaded = true;
+        }
+        catch (OperationCanceledException)
+            when (Disposed)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!Disposed)
+            {
+                LoadError =
+                    "Không tải được tin nhắn: " + ex.Message;
+            }
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // ==================== LOAD OLDER MESSAGES ====================
+
+    private async Task LoadOlderAsync()
+    {
+        if (Disposed ||
+            Loading ||
+            LoadingOlder ||
+            !HasMore ||
+            Messages.Count == 0)
+        {
+            return;
+        }
+
+        LoadingOlder = true;
+
+        LoadError = null;
+
+        try
+        {
+            var oldestId = Messages.Min(x => x.Id);
+
+            var result = await Chat.GetHistoryAsync(
+                PatientId,
+                oldestId,
+                Lifetime.Token);
+
+            if (Disposed)
+                return;
+
+            if (Module is not null)
+            {
+                await Module.InvokeVoidAsync(
+                    "rememberScroll",
+                    MessageElement);
+
+                RestorePosition = true;
+            }
+
+            Merge(result.Messages);
+
+            HasMore = result.HasMore;
+        }
+        catch (OperationCanceledException)
+            when (Disposed)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!Disposed)
+                LoadError = ex.Message;
+        }
+        finally
+        {
+            LoadingOlder = false;
+        }
+    }
+
+    private void Merge(IEnumerable<ChatMessageRow> rows)
+    {
+        var map = Messages.ToDictionary(x => x.Id);
+
+        foreach (var row in rows)
+        {
+            if (row.Id > 0)
+                map[row.Id] = row;
+        }
+
+        Messages = map.Values
+            .OrderBy(x => x.Id)
+            .ToList();
+    }
+
+    // ==================== QUICK REPLY ====================
+
+    private void SelectQuickReply(string content)
+    {
+        if (Sending || !CanSend)
+            return;
+
+        Draft = content;
+    }
+
+    // ==================== SEND ====================
+
+    private async Task SendAsync()
+    {
+        if (Disposed || !CanSubmit)
+            return;
+
+        Sending = true;
+
+        SendError = null;
+
+        var content = Draft.Trim();
+
+        try
+        {
+            var result = await Chat.SendAsync(
+                PatientId,
+                content,
+                Lifetime.Token);
+
+            if (Disposed)
+                return;
+
+            Draft = "";
+
+            if (result.Message is not null)
+            {
+                Merge([result.Message]);
+            }
+
+            ScrollBottom = true;
+        }
+        catch (OperationCanceledException)
+            when (Disposed)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            if (!Disposed)
+            {
+                SendError = ex.Message +
+                    " Nếu chưa rõ tin nhắn đã được gửi hay chưa, " +
+                    "hãy kiểm tra lịch sử trước khi gửi lại.";
+            }
+
+            return;
+        }
+        finally
+        {
+            Sending = false;
+        }
+
+        if (!Disposed)
+        {
+            await LoadLatestAsync();
+
+            await NotifyChangedAsync();
+        }
+    }
+
+    // ==================== JS INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (Disposed)
+            return;
+
+        try
+        {
+            if (Module is null)
+            {
+                var module =
+                    await JS.InvokeAsync<IJSObjectReference>(
+                        "import",
+                        "./js/clinic-chat.js");
+
+                if (Disposed)
+                {
+                    await module.DisposeAsync();
+                    return;
+                }
+
+                Module = module;
+            }
+
+            if (RestorePosition)
+            {
+                RestorePosition = false;
+
+                await Module.InvokeVoidAsync(
+                    "restoreScroll",
+                    MessageElement);
+            }
+            else if (ScrollBottom)
+            {
+                ScrollBottom = false;
+
+                await Module.InvokeVoidAsync(
+                    "scrollToBottom",
+                    MessageElement);
+            }
+
+            await MarkVisibleReadAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+            // Không đánh dấu đã đọc khi không kiểm tra
+            // được vùng hiển thị của tin nhắn.
+        }
+    }
+
+    private async Task OnScrollAsync()
+    {
+        await MarkVisibleReadAsync();
+    }
+
+    // ==================== READ VISIBLE MESSAGES ====================
+
+    private async Task MarkVisibleReadAsync()
+    {
+        if (Disposed ||
+            MarkingRead ||
+            Module is null ||
+            !Messages.Any(x => !x.IsMine && !x.IsRead))
+        {
+            return;
+        }
+
+        if (DateTimeOffset.UtcNow - LastReadCheck <
+            TimeSpan.FromMilliseconds(500))
+        {
+            return;
+        }
+
+        LastReadCheck = DateTimeOffset.UtcNow;
+
+        MarkingRead = true;
+
+        try
+        {
+            var visibleIds = await Module.InvokeAsync<int[]>(
+                "visibleUnreadIds",
+                MessageElement);
+
+            if (Disposed)
+                return;
+
+            var ids = Messages
+                .Where(x =>
+                    !x.IsMine &&
+                    !x.IsRead &&
+                    visibleIds.Contains(x.Id))
+                .Select(x => x.Id)
+                .Take(100)
+                .ToArray();
+
+            if (ids.Length == 0)
+                return;
+
+            await Chat.MarkReadAsync(
+                PatientId,
+                ids,
+                Lifetime.Token);
+
+            if (Disposed)
+                return;
+
+            foreach (var message in Messages
+                .Where(x => ids.Contains(x.Id)))
+            {
+                message.IsRead = true;
+            }
+
+            await InvokeAsync(StateHasChanged);
+
+            await NotifyChangedAsync();
+        }
+        catch (OperationCanceledException)
+            when (Disposed)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception)
+        {
+            // Đọc thất bại không được tự đổi trạng thái.
+            // Lần refresh sau sẽ thử lại.
+        }
+        finally
+        {
+            MarkingRead = false;
+        }
+    }
+
+    private async Task NotifyChangedAsync()
+    {
+        try
+        {
+            await OnChanged.InvokeAsync();
+        }
+        catch
+        {
+            // Tin nhắn đã được lưu.
+            // Không coi gửi tin thất bại vì lỗi refresh.
+        }
+    }
+
+    // ==================== DISPOSE ====================
+
+    public async ValueTask DisposeAsync()
+    {
+        Disposed = true;
+
+        await Lifetime.CancelAsync();
+
+        if (Module is not null)
+        {
+            try
+            {
+                await Module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
+        Lifetime.Dispose();
+    }
+}

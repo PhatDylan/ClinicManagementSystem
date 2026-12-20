@@ -1,0 +1,1048 @@
+@page "/doctor/appointments"
+
+@attribute [Authorize(Roles = "Doctor")]
+
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
+
+<PageTitle>Lịch khám bác sĩ – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="AppointmentsChanged"
+                 OnChanged="LoadAsync" />
+
+<SectionHeader
+    Title="Lịch khám của tôi"
+    Subtitle="Tiếp nhận bệnh nhân và quản lý lịch khám theo phòng được phân công" />
+
+@* ==================== METRICS ==================== *@
+
+<div class="metric-grid da-metrics">
+
+    @foreach (var metric in Metrics)
+    {
+        <button type="button"
+                class="metric-card clinic-ui-metric da-metric @metric.Tone @(StatusFilter == metric.Key ? "active" : "")"
+                @onclick="() => SetFilter(metric.Key)">
+
+            <span class="clinic-stat-label">
+                @metric.Label
+            </span>
+
+            <b>@metric.Count</b>
+
+            <small>@metric.Description</small>
+
+        </button>
+    }
+
+</div>
+
+@* ==================== ROOM HISTORY ==================== *@
+
+
+@if (HistoryId > 0)
+{
+    <ClinicDetailModal Title="@($"Lịch sử phân phòng – Lịch khám #{HistoryId}")"
+                       OnClose="CloseHistory"
+                       ShowCloseButton="true">
+        <AppointmentRoomHistory
+            @key="HistoryId"
+            AppointmentId="@HistoryId"
+            AutoOpen="true"
+            OnClose="CloseHistory" />
+    </ClinicDetailModal>
+}
+
+
+<section id="doctor-appointment-page"
+         class="panel">
+
+    @if (!string.IsNullOrWhiteSpace(ListError))
+    {
+        <div class="error-banner">@ListError</div>
+    }
+
+    <div class="panel-head">
+
+        <div>
+
+            <h2>Danh sách lịch khám được phân công</h2>
+
+            <p>@FilteredAppointments.Count lịch hẹn phù hợp</p>
+
+        </div>
+
+    </div>
+
+    @* ==================== FILTER ==================== *@
+
+    <section class="clinic-ui-filter clinic-ui-workflow">
+
+        <div class="clinic-ui-filter-header">
+
+            <div>
+
+                <strong>Bộ lọc lịch khám</strong>
+
+                <small>
+                    Tìm kiếm bệnh nhân, mã lịch và phòng khám.
+                </small>
+
+            </div>
+
+            <button type="button"
+                    class="button-outline"
+                    @onclick="ClearFilters">
+
+                Đặt lại bộ lọc
+
+            </button>
+
+        </div>
+
+        <div class="clinic-ui-filter-label">
+
+            Trạng thái lịch khám
+
+        </div>
+
+        <div class="clinic-ui-filter-options">
+
+            @foreach (var tab in FilterTabs)
+            {
+                <button type="button"
+                        class="clinic-ui-filter-option @(StatusFilter == tab.Key ? "active" : "")"
+                        @onclick="() => SetFilter(tab.Key)">
+
+                    @tab.Label
+
+                    <span>@CountStatus(tab.Key)</span>
+
+                </button>
+            }
+
+        </div>
+
+        <div class="clinic-ui-filter-grid">
+
+            <label>
+
+                Tìm kiếm
+
+                <input class="admin-input"
+                       placeholder="Mã lịch, tên bệnh nhân, phòng..."
+                       @bind="Search"
+                       @bind:event="oninput"
+                       @bind:after="ResetPage" />
+
+            </label>
+
+            <label>
+
+                Thời gian
+
+                <select class="admin-input"
+                        @bind="DateFilter"
+                        @bind:after="ResetPage">
+
+                    <option value="all">Tất cả ngày</option>
+
+                    <option value="today">Hôm nay</option>
+
+                    <option value="upcoming">Sắp tới</option>
+
+                    <option value="past">Đã qua</option>
+
+                </select>
+
+            </label>
+
+            <label>
+
+                Phòng khám đã ghi nhận
+
+                <select class="admin-input"
+                        @bind="RoomFilter"
+                        @bind:after="ResetPage">
+
+                    <option value="">Tất cả phòng</option>
+
+                    <option value="__unassigned__">
+
+                        Chưa lưu thông tin phòng
+
+                    </option>
+
+                    @foreach (var room in Rooms)
+                    {
+                        <option value="@room">@room</option>
+                    }
+
+                </select>
+
+            </label>
+
+            <div class="clinic-ui-filter-action">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(Loading || Saving)"
+                        @onclick="LoadAsync">
+
+                    Làm mới
+
+                </button>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    <div class="da-note">
+
+        Phòng khám được lấy từ thông tin đã lưu
+        trong lịch hẹn, không phụ thuộc vào việc
+        Admin thay đổi phân phòng sau này.
+
+    </div>
+
+    @* ==================== TABLE ==================== *@
+
+    @if (Loading && Appointment.Count == 0)
+    {
+        <div class="skeleton-line">
+
+            Đang tải lịch khám...
+
+        </div>
+    }
+    else if (FilteredAppointments.Count == 0)
+    {
+        <div class="empty-table">
+
+            Chưa có lịch khám phù hợp.
+
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Mã lịch</th>
+
+                        <th>Bệnh nhân</th>
+
+                        <th>Ngày giờ khám</th>
+
+                        <th>Phòng khám / Khu vực</th>
+
+                        <th>Trạng thái</th>
+
+                        <th>Thao tác</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var item in PagedAppointments)
+                    {
+                        <tr @key="item.Id"
+                            class="@(RequestedAppointmentId == item.Id ? "da-selected-row" : "")">
+
+                            <td>
+
+                                <strong>#@item.Id</strong>
+
+                            </td>
+
+                            <td>
+
+                                <strong>
+
+                                    @item.DisplayPatientName
+
+                                </strong>
+
+                                <div class="small-muted">
+
+                                    Mã bệnh nhân #@item.PatientId
+
+                                </div>
+
+                                @if (item.IsFollowUp)
+                                {
+                                    <div style="margin-top:6px">
+
+                                        <span class="followup-badge followup-blue">
+
+                                            Tái khám
+
+                                        </span>
+
+                                    </div>
+                                }
+
+                            </td>
+
+                            <td>
+
+                                @item.DateText
+
+                                @if (item.CheckedInAt.HasValue)
+                                {
+                                    <div class="small-muted">
+
+                                        Check-in:
+
+                                        @item.CheckedInAt.Value
+                                            .ToOffset(ClinicRoomUi.VietnamOffset)
+                                            .ToString("HH:mm")
+
+                                    </div>
+                                }
+
+                            </td>
+
+                            @* ==================== ROOM SNAPSHOT ==================== *@
+
+                            <td>
+
+                                @if (item.HasRoom && !item.IsPendingFollowUp)
+                                {
+                                    <div class="da-room-cell">
+
+                                        <svg width="17" height="17"
+                                             viewBox="0 0 24 24"
+                                             fill="none"
+                                             stroke="currentColor"
+                                             stroke-width="1.7"
+                                             stroke-linecap="round"
+                                             stroke-linejoin="round">
+
+                                            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+
+                                            <circle cx="12"
+                                                    cy="10"
+                                                    r="2.5" />
+
+                                        </svg>
+
+                                        <div>
+
+                                            <strong>@item.RoomText</strong>
+
+                                            @if (item.DoctorScheduleId.HasValue)
+                                            {
+                                                <small>
+
+                                                    Ca #@item.DoctorScheduleId.Value
+
+                                                </small>
+                                            }
+
+                                        </div>
+
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="da-room-unknown">
+
+                                        @item.RoomText
+
+                                    </span>
+                                }
+
+                            </td>
+
+                            <td>
+
+                                <span class="@item.StatusCss">
+
+                                    @item.StatusText
+
+                                </span>
+
+                            </td>
+
+                            <td>
+
+                                <div class="doctor-actions da-actions">
+
+                                    @if (item.Status == "waiting")
+                                    {
+                                        <button type="button"
+                                                class="button-primary"
+                                                disabled="@(Saving || Loading || !item.CanStart)"
+                                                @onclick="() => StartAsync(item.Id)">
+
+                                            @(SavingId == item.Id
+                                                ? "Đang xử lý..."
+                                                : "Bắt đầu khám")
+
+                                        </button>
+
+                                        @if (ActionAppointmentId == item.Id && !string.IsNullOrWhiteSpace(Error))
+                                        {
+                                            <div class="error-banner">@Error</div>
+                                        }
+                                    }
+                                    else if (item.Status is "inprogress" or "completed")
+                                    {
+                                        <a class="button-outline"
+                                           href="@RecordUrl(item.Id)">
+
+                                            @(item.Status == "completed"
+
+                                                ? "Xem hồ sơ"
+
+                                                : "Hồ sơ khám")
+
+                                            →
+
+                                        </a>
+                                    }
+
+                                    @if (!item.IsPendingFollowUp)
+                                    {
+                                        <button type="button"
+                                                class="button-outline"
+                                                disabled="@Saving"
+                                                @onclick="() => OpenHistory(item.Id)">
+
+                                            Lịch sử phòng
+
+                                        </button>
+                                    }
+
+                                </div>
+
+                                @if (item.Status is "inprogress" or "completed")
+                                {
+                                    @if (item.MedicalRecordId.HasValue)
+                                    {
+                                        <div class="da-record-saved">
+
+                                            ✓ Hồ sơ đã được lưu
+
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="da-record-warning">
+
+                                            Chưa tạo hồ sơ khám
+
+                                        </div>
+                                    }
+                                }
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        @* ==================== PAGINATION ==================== *@
+
+        <div class="admin-pagination">
+
+            <span>
+
+                Trang @CurrentPage / @TotalPages
+
+            </span>
+
+            <div class="doctor-actions">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage <= 1)"
+                        @onclick="PreviousPage">
+
+                    Trước
+
+                </button>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage >= TotalPages)"
+                        @onclick="NextPage">
+
+                    Sau
+
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+</section>
+
+<style>
+
+    .da-metrics {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .da-metric {
+        cursor: pointer;
+        text-align: left;
+    }
+
+    .da-metric.active {
+        background: #edf6ff;
+        outline: 1px solid #1769aa;
+    }
+
+    .da-note {
+        padding: 12px 15px;
+        margin: 14px 0;
+        border: 1px solid #dce8f4;
+        border-radius: 8px;
+        background: #f3f8fd;
+        color: #60778e;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .da-room-cell {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        min-width: 150px;
+        color: #1769aa;
+    }
+
+    .da-room-cell svg {
+        flex-shrink: 0;
+        margin-top: 2px;
+    }
+
+    .da-room-cell strong {
+        display: block;
+        font-size: 12px;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+    }
+
+    .da-room-cell small {
+        display: block;
+        color: #8193a6;
+        font-size: 11px;
+        margin-top: 4px;
+    }
+
+    .da-room-unknown {
+        display: inline-flex;
+        padding: 6px 9px;
+        border-radius: 6px;
+        background: #f0f3f7;
+        color: #71869b;
+        font-size: 11px;
+    }
+
+    .da-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+    }
+
+    .da-selected-row {
+        background: #edf6ff !important;
+    }
+
+    .da-record-saved {
+        color: #25805f;
+        font-size: 12px;
+        margin-top: 7px;
+    }
+
+    .da-record-warning {
+        color: #a46b14;
+        font-size: 12px;
+        margin-top: 7px;
+    }
+
+    #doctor-appointment-page .wf-status {
+        display: inline-flex;
+        padding: 7px 11px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 650;
+        white-space: nowrap;
+        background: #eaf3fc;
+        color: #1769aa;
+    }
+
+    #doctor-appointment-page .wf-waiting,
+    #doctor-appointment-page .wf-pendingfollowup {
+        background: #fff3df;
+        color: #a46b14;
+    }
+
+    #doctor-appointment-page .wf-completed {
+        background: #e5f4ed;
+        color: #25805f;
+    }
+
+    #doctor-appointment-page .wf-cancelled,
+    #doctor-appointment-page .wf-missed {
+        background: #fcecec;
+        color: #b34f4f;
+    }
+
+    @@media(max-width:1200px) {
+        .da-metrics {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @@media(max-width:700px) {
+        .da-metrics {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+</style>
+
+@code {
+
+    [SupplyParameterFromQuery(Name = "appointmentId")]
+    public int? RequestedAppointmentId { get; set; }
+
+    private List<AppointmentWorkflowRow> Appointment = [];
+
+    private bool Loading = true;
+
+    private bool Saving => SavingId.HasValue;
+
+    private int? SavingId;
+    private int? ActionAppointmentId;
+
+    private int HistoryId;
+
+    private int LoadVersion;
+
+    private string? Error;
+
+    private string? ListError;
+
+    private string Search = "";
+
+    private string StatusFilter = "";
+
+    private string DateFilter = "all";
+
+    private string RoomFilter = "";
+
+    private int CurrentPage = 1;
+
+    private const int PageSize = 8;
+
+    // ==================== FILTERS ====================
+
+    private readonly (string Key, string Label)[] FilterTabs =
+    [
+        ("", "Tất cả"),
+
+        ("followup", "Tái khám"),
+
+        ("pendingfollowup", "Chờ xác nhận tái khám"),
+
+        ("booked", "Đã đặt"),
+
+        ("waiting", "Chờ khám"),
+
+        ("inprogress", "Đang khám"),
+
+        ("completed", "Hoàn thành"),
+
+        ("cancelled", "Đã hủy"),
+
+        ("missed", "Bỏ hẹn")
+    ];
+
+    private int CountStatus(string status) =>
+        status switch
+        {
+            "" => Appointment.Count,
+            "followup" => Appointment.Count(x => x.IsFollowUp || x.IsPendingFollowUp || x.Status == "pendingfollowup"),
+            _ => Appointment.Count(x => x.Status == status)
+        };
+
+    private (string Key, string Label, int Count,
+        string Description, string Tone)[] Metrics =>
+    [
+        ("", "Tổng lịch khám",
+            Appointment.Count,
+            "Toàn bộ lịch được phân công",
+            "clinic-ui-tone-blue"),
+
+        ("booked", "Đã đặt",
+            CountStatus("booked"),
+            "Lịch khám đã xác nhận",
+            "clinic-ui-tone-blue"),
+
+        ("waiting", "Đang chờ khám",
+            CountStatus("waiting"),
+            "Bệnh nhân đã Check-in",
+            "clinic-ui-tone-orange"),
+
+        ("inprogress", "Đang khám",
+            CountStatus("inprogress"),
+            "Lượt khám đang thực hiện",
+            "clinic-ui-tone-blue"),
+
+        ("completed", "Hoàn thành",
+            CountStatus("completed"),
+            "Lượt khám đã kết thúc",
+            "clinic-ui-tone-green"),
+
+        ("followup", "Tái khám",
+            CountStatus("followup"),
+            "Lịch hẹn & chờ tái khám",
+            "clinic-ui-tone-purple")
+    ];
+
+    private List<string> Rooms =>
+        Appointment
+
+            .Where(x => x.HasRoom && !x.IsPendingFollowUp)
+
+            .Select(x => x.ClinicRoomSnapshot!)
+
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+
+            .OrderBy(x => x)
+
+            .ToList();
+
+    private bool MatchesDate(AppointmentWorkflowRow item)
+    {
+        if (DateFilter == "all")
+            return true;
+
+        if (item.IsPendingFollowUp)
+            return false;
+
+        return DateFilter switch
+        {
+            "today" => item.IsToday,
+
+            "upcoming" =>
+                item.LocalDate > AppointmentWorkflowRow.Today,
+
+            "past" =>
+                item.LocalDate < AppointmentWorkflowRow.Today,
+
+            _ => true
+        };
+    }
+
+    private bool MatchesRoom(AppointmentWorkflowRow item)
+    {
+        if (RoomFilter == "")
+            return true;
+
+        if (RoomFilter == "__unassigned__")
+        {
+            return !item.HasRoom && !item.IsPendingFollowUp;
+        }
+
+        return !item.IsPendingFollowUp &&
+            string.Equals(
+                item.ClinicRoomSnapshot,
+                RoomFilter,
+                StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool MatchesSearch(AppointmentWorkflowRow item)
+    {
+        var keyword = Search.Trim();
+
+        return keyword.Length == 0 ||
+
+            $"#{item.Id}".Contains(keyword,
+                StringComparison.OrdinalIgnoreCase) ||
+
+            $"#{item.PatientId}".Contains(keyword,
+                StringComparison.OrdinalIgnoreCase) ||
+
+            item.DisplayPatientName.Contains(keyword,
+                StringComparison.OrdinalIgnoreCase) ||
+
+            item.RoomText.Contains(keyword,
+                StringComparison.OrdinalIgnoreCase);
+    }
+
+    private List<AppointmentWorkflowRow> FilteredAppointments =>
+        Appointment
+
+            .Where(x =>
+
+                MatchesSearch(x) &&
+
+                MatchesDate(x) &&
+
+                MatchesRoom(x) &&
+
+                (StatusFilter == "" ||
+                 (StatusFilter == "followup"
+                     ? (x.IsFollowUp || x.IsPendingFollowUp || x.Status == "pendingfollowup")
+                     : x.Status == StatusFilter)))
+
+            .OrderBy(x =>
+                x.Id == RequestedAppointmentId ? 0 : 1)
+
+            .ThenBy(SortPriority)
+
+            .ThenBy(x => x.AppointmentDate)
+
+            .ThenBy(x => x.Id)
+
+            .ToList();
+
+
+    private static int SortPriority(AppointmentWorkflowRow item)
+    {
+        return item.Status switch
+        {
+            "inprogress" => 0,
+
+            "waiting" => 1,
+
+            "booked" => 2,
+
+            "completed" => 3,
+
+            "cancelled" => 4,
+
+            _ => 5
+        };
+    }
+
+    // ==================== PAGINATION ====================
+
+    private int TotalPages =>
+        Math.Max(
+            1,
+            (int)Math.Ceiling(
+                FilteredAppointments.Count / (double)PageSize));
+
+    private IEnumerable<AppointmentWorkflowRow> PagedAppointments =>
+        FilteredAppointments
+
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+
+            .Take(PageSize);
+
+    private void ResetPage() => CurrentPage = 1;
+
+    private void PreviousPage() =>
+        CurrentPage = Math.Max(1, CurrentPage - 1);
+
+    private void NextPage() =>
+        CurrentPage = Math.Min(TotalPages, CurrentPage + 1);
+
+    private void SetFilter(string status)
+    {
+        StatusFilter = status;
+
+        ResetPage();
+    }
+
+    private void ClearFilters()
+    {
+        Search = "";
+
+        StatusFilter = "";
+
+        DateFilter = "all";
+
+        RoomFilter = "";
+
+        ResetPage();
+    }
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+
+        // Giữ tương thích với các đường dẫn cũ
+        // từ Dashboard, xét nghiệm và kê đơn.
+
+        if (RequestedAppointmentId is int id && id > 0)
+        {
+            var item = Appointment.FirstOrDefault(x =>
+                x.Id == id &&
+                x.Status is "inprogress" or "completed");
+
+            if (item is not null)
+            {
+                Navigation.NavigateTo(RecordUrl(id));
+
+                return;
+            }
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    // ==================== LOAD APPOINTMENTS ====================
+
+    private async Task LoadAsync()
+    {
+        var version = ++LoadVersion;
+
+        Loading = true;
+
+        ListError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                "api/appointments/doctor/me",
+                token);
+
+            if (version != LoadVersion)
+                return;
+
+            Appointment =
+                AppointmentWorkflowRow.FromList(json);
+
+            if (RoomFilter != "" &&
+                RoomFilter != "__unassigned__" &&
+                !Rooms.Contains(
+                    RoomFilter,
+                    StringComparer.OrdinalIgnoreCase))
+            {
+                RoomFilter = "";
+            }
+
+            CurrentPage = Math.Clamp(
+                CurrentPage, 1, TotalPages);
+        }
+        catch (Exception ex)
+        {
+            if (version == LoadVersion)
+            {
+                ListError =
+                    "Không tải được lịch khám: " + ex.Message;
+            }
+        }
+        finally
+        {
+            if (version == LoadVersion)
+                Loading = false;
+        }
+    }
+
+    // ==================== START APPOINTMENT ====================
+
+    private static string RecordUrl(int id) =>
+        $"/doctor/medical-records?appointmentId={id}";
+
+    private async Task StartAsync(int id)
+    {
+        if (Saving || Loading)
+            return;
+
+        var item = Appointment.FirstOrDefault(x =>
+            x.Id == id);
+
+        if (item is null || !item.CanStart)
+        {
+            Error =
+                "Chỉ được bắt đầu khám khi bệnh nhân " +
+                "đã Check-in và đúng ngày khám.";
+
+            return;
+        }
+
+        SavingId = id;
+
+        ActionAppointmentId = id;
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await Api.PatchAsync<JsonElement>(
+                $"api/appointments/{id}/start",
+                new { },
+                token);
+
+            Navigation.NavigateTo(RecordUrl(id));
+        }
+        catch (Exception ex)
+        {
+            await LoadAsync();
+
+            Error =
+                "Không thể bắt đầu khám: " + ex.Message;
+        }
+        finally
+        {
+            SavingId = null;
+        }
+    }
+
+    // ==================== ROOM HISTORY ====================
+
+    private void OpenHistory(int id)
+    {
+        if (Saving || id <= 0)
+            return;
+
+        HistoryId = id;
+    }
+
+    private void CloseHistory()
+    {
+        HistoryId = 0;
+    }
+}

@@ -1,0 +1,1536 @@
+@page "/doctor/dashboard"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Doctor")]
+
+@using System.Globalization
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
+
+<PageTitle>Tổng quan bác sĩ – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="AppointmentsChanged" OnChanged="LoadAsync" />
+
+<div id="doctor-room-dashboard">
+
+    @* ==================== WELCOME ==================== *@
+
+
+    <section class="patient-welcome">
+
+        <div class="patient-welcome-content">
+
+            <div class="patient-welcome-eyebrow">
+
+                <span class="patient-welcome-dot"></span>
+
+                KHÔNG GIAN BÁC SĨ /
+
+                <span class="patient-welcome-date">
+
+                    @DateTitle.ToUpperInvariant()
+
+                </span>
+
+            </div>
+
+            <h1>
+                Xin chào, <span>@DoctorName</span>
+            </h1>
+
+            <p>
+                Theo dõi lịch hẹn, phòng khám và tiến độ
+                khám bệnh của bạn.
+            </p>
+
+        </div>
+
+    </section>
+
+    @* ==================== HERO ==================== *@
+
+    <section class="ddb-hero">
+
+        <div>
+
+            <small>● SẴN SÀNG CHO NGÀY MỚI</small>
+
+            <h2>
+                Chăm sóc từng bệnh nhân,<br />
+                từ những điều nhỏ nhất.
+            </h2>
+
+            <p>
+                Quản lý lịch khám và bệnh nhân được phân công.
+            </p>
+
+            <a class="ddb-hero-button" href="/doctor/appointments">
+
+                Xem lịch phòng khám →
+
+            </a>
+
+        </div>
+
+        <div class="ddb-doctor-profile">
+
+            <div class="ddb-avatar large">
+                @AppointmentWorkflowRow.Initials(DoctorName)
+            </div>
+
+            <div class="ddb-doctor-profile-info">
+                <strong>@DoctorName</strong>
+                <small>@DoctorSpecialty</small>
+
+                @if (!ScheduleLoaded)
+                {
+                    <span class="ddb-shift-badge muted">
+                        Đang tải lịch trực...
+                    </span>
+                }
+                else if (!string.IsNullOrWhiteSpace(ScheduleError))
+                {
+                    <span class="ddb-shift-badge muted">
+                        Không tải được lịch trực hôm nay
+                    </span>
+                }
+                else if (TodaySchedules.Count == 0)
+                {
+                    <span class="ddb-shift-badge muted">
+                        Chưa có lịch trực hôm nay
+                    </span>
+                }
+                else
+                {
+                    @foreach (var shift in TodaySchedules)
+                    {
+                        <span class="ddb-shift-badge">
+                            📍 @ScheduleRoom(shift) · @ScheduleTime(shift)
+                        </span>
+                    }
+                }
+            </div>
+
+        </div>
+
+    </section>
+
+    @* ==================== METRICS ==================== *@
+
+    <div class="metric-grid ddb-metrics">
+
+        @foreach (var metric in Metrics)
+        {
+            <div class="metric-card clinic-ui-metric @metric.Tone">
+
+                <span class="clinic-stat-label">
+
+                    @metric.Label
+
+                </span>
+
+                <b>@metric.Count.ToString("D2")</b>
+
+                <small>@metric.Description</small>
+
+            </div>
+        }
+
+    </div>
+
+    @* ==================== MAIN CONTENT ==================== *@
+
+    <div class="ddb-main">
+
+        <section class="panel">
+
+            <div class="panel-head">
+
+                <div>
+                    <small class="ddb-eyebrow">
+                        LỊCH TRÌNH CỦA BẠN
+                    </small>
+
+                    <h2>Lịch khám hôm nay</h2>
+
+                    <p>Danh sách lịch và phòng được phân công</p>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Error))
+                {
+                    <div class="error-banner">@Error</div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(ListError))
+                {
+                    <div class="error-banner">@ListError</div>
+                }
+
+                <button type="button" class="button-outline" disabled="@(Loading || Busy)" @onclick="LoadAsync">
+
+                    Làm mới
+
+                </button>
+
+            </div>
+
+            <div class="ddb-shift-summary">
+                @if (!ScheduleLoaded)
+                {
+                    <span class="ddb-shift-summary-muted">
+                        Đang tải ca trực được phân công...
+                    </span>
+                }
+                else if (!string.IsNullOrWhiteSpace(ScheduleError))
+                {
+                    <span class="ddb-shift-summary-error">
+                        @ScheduleError
+                    </span>
+                }
+                else if (TodaySchedules.Count == 0)
+                {
+                    <span class="ddb-shift-summary-muted">
+                        Chưa có lịch trực hôm nay.
+                    </span>
+                }
+                else
+                {
+                    <strong>Ca trực hôm nay được phân công:</strong>
+
+                    @foreach (var shift in TodaySchedules)
+                    {
+                        <div class="ddb-shift-row">
+                            <span>
+                                @ShiftLabel(shift.StartTime)
+                                (@ScheduleTimeRange(shift))
+                                — @ScheduleRoom(shift)
+                            </span>
+
+                            <span class="ddb-shift-status @(shift.ConsultationRoomId.HasValue ? "assigned" : "unassigned")">
+                                @(shift.ConsultationRoomId.HasValue
+                                    ? "Đã phân phòng"
+                                    : "Chưa phân phòng")
+                            </span>
+                        </div>
+                    }
+                }
+            </div>
+
+            @if (Loading && Appointments.Count == 0)
+            {
+                <div class="skeleton-line">
+                    Đang tải lịch khám...
+                </div>
+            }
+            else if (TodayAppointments.Count == 0)
+            {
+                <div class="empty-table">
+                    Chưa có bệnh nhân đặt lịch trong hôm nay.
+                </div>
+            }
+            else
+            {
+                @foreach (var item in TodayAppointments.Take(8))
+                {
+                    <article @key="item.Id" class="ddb-appointment">
+
+                        <div class="ddb-time">
+
+                            <strong>@item.TimeText</strong>
+
+                            <small>Hôm nay</small>
+
+                        </div>
+
+                        <div class="ddb-avatar">
+
+                            @AppointmentWorkflowRow.Initials(
+                                item.DisplayPatientName)
+
+                        </div>
+
+                        <div class="ddb-patient">
+
+                            <strong>@item.DisplayPatientName</strong>
+
+                            <small>
+                                #@item.Id · @item.ServiceDescription
+                            </small>
+
+                            <div class="ddb-room @(item.HasRoom ? "" : "unknown")">
+
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+
+                                    <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+
+                                    <circle cx="12" cy="10" r="2.5" />
+
+                                </svg>
+
+                                @item.RoomText
+
+                            </div>
+
+                        </div>
+
+                        <div class="ddb-row-actions">
+
+                            <span class="@item.StatusCss">
+
+                                @item.StatusText
+
+                            </span>
+
+                            @if (item.CanStart)
+                            {
+                                <button type="button" class="button-primary" disabled="@(Busy || Loading)"
+                                        @onclick="() => StartAsync(item.Id)">
+
+                                    Bắt đầu
+
+                                </button>
+                            }
+                            else if (item.Status == "inprogress")
+                            {
+                                <a class="button-outline" href="@RecordUrl(item.Id)">
+
+                                    Tiếp tục
+
+                                </a>
+                            }
+
+                        </div>
+
+                    </article>
+                }
+
+                <div class="ddb-more">
+
+                    <a href="/doctor/appointments">
+
+                        Xem tất cả @TodayAppointments.Count lịch khám →
+
+                    </a>
+
+                </div>
+            }
+
+        </section>
+
+        @* ==================== NEXT PATIENT ==================== *@
+
+        <aside class="panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <small class="ddb-eyebrow">TIẾP THEO</small>
+
+                    <h2>Bệnh nhân tiếp theo</h2>
+
+                </div>
+
+            </div>
+
+            @if (Loading && Appointments.Count == 0)
+            {
+                <div class="skeleton-line">
+                    Đang tải thông tin...
+                </div>
+            }
+            else if (NextPatient is { } next)
+            {
+                <div class="ddb-next-person">
+
+                    <div class="ddb-avatar large">
+
+                        @AppointmentWorkflowRow.Initials(
+                            next.DisplayPatientName)
+
+                    </div>
+
+                    <div>
+
+                        <strong>@next.DisplayPatientName</strong>
+
+                        <p>@next.ServiceDescription</p>
+
+                    </div>
+
+                </div>
+
+                <div class="ddb-info-grid">
+
+                    <div>
+                        <span>Mã lịch khám</span>
+                        <strong>#@next.Id</strong>
+                    </div>
+
+                    <div>
+                        <span>Mã bệnh nhân</span>
+                        <strong>#@next.PatientId</strong>
+                    </div>
+
+                    <div>
+                        <span>Giờ khám</span>
+                        <strong>@next.TimeText</strong>
+                    </div>
+
+                    <div>
+                        <span>Trạng thái</span>
+
+                        <strong class="@next.StatusCss">
+                            @next.StatusText
+                        </strong>
+                    </div>
+
+                </div>
+
+                @* ==================== ROOM CARD ==================== *@
+
+                <div class="ddb-next-room @(next.HasRoom ? "" : "unknown")">
+
+                    <div class="ddb-room-icon">
+
+                        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                             stroke-linecap="round" stroke-linejoin="round">
+
+                            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+
+                            <circle cx="12" cy="10" r="2.5" />
+
+                        </svg>
+
+                    </div>
+
+                    <div>
+
+                        <span>PHÒNG KHÁM ĐÃ GHI NHẬN</span>
+
+                        <strong>@next.RoomText</strong>
+
+                        @if (next.HasRoom)
+                        {
+                            <small>
+                                Phòng được lưu tại thời điểm đặt lịch.
+                            </small>
+                        }
+                        else
+                        {
+                            <small>
+                                Vui lòng xác minh phòng với lễ tân.
+                            </small>
+                        }
+
+                    </div>
+
+                </div>
+
+                @if (next.CanStart)
+                {
+                    <div class="ddb-notice ready">
+
+                        ✓ Bệnh nhân đã Check-in và đang chờ khám.
+
+                    </div>
+
+                    <button type="button" class="button-primary ddb-start" disabled="@(Busy || Loading)"
+                            @onclick="() => StartAsync(next.Id)">
+
+                        @(Busy
+                            ? "Đang xử lý..."
+                            : "Bắt đầu khám →")
+
+                    </button>
+                }
+                else
+                {
+                    <div class="ddb-notice">
+
+                        Bệnh nhân chưa Check-in tại quầy lễ tân.
+                        Hệ thống sẽ tự cập nhật khi bệnh nhân đến.
+
+                    </div>
+
+                    <button type="button" class="button-outline ddb-start" disabled>
+
+                        Chờ bệnh nhân Check-in
+
+                    </button>
+                }
+
+                <div style="margin-top:10px">
+
+                    <AppointmentRoomHistoryButton AppointmentId="@next.Id" Disabled="@Busy" />
+
+                </div>
+            }
+            else
+            {
+                <div class="empty-table">
+
+                    <strong>Không còn bệnh nhân tiếp theo</strong>
+
+                    <p>Chưa có bệnh nhân chờ hoặc đã đặt lịch hôm nay.</p>
+
+                </div>
+
+                <a class="button-outline" href="/doctor/appointments">
+
+                    Xem tất cả lịch khám →
+
+                </a>
+            }
+
+        </aside>
+
+    </div>
+
+        @* ==================== SHORTCUTS ==================== *@
+
+    <section class="panel">
+
+        <div class="panel-head">
+
+            <div>
+
+                <h2>Truy cập nhanh</h2>
+
+                <p>Các chức năng khám và điều trị</p>
+
+            </div>
+
+        </div>
+
+        <div class="ddb-shortcuts">
+
+            @foreach (var shortcut in Shortcuts)
+            {
+                <a href="@shortcut.Href" class="ddb-shortcut-card @shortcut.Tone">
+
+                    <div class="ddb-shortcut-icon" aria-hidden="true">
+                        @if (shortcut.Icon == "calendar")
+                        {
+                            <svg xmlns="http://w3.org" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                                <line x1="16" y1="2" x2="16" y2="6" />
+                                <line x1="8" y1="2" x2="8" y2="6" />
+                                <line x1="3" y1="10" x2="21" y2="10" />
+                            </svg>
+                        }
+                        else if (shortcut.Icon == "record")
+                        {
+                            <svg xmlns="http://w3.org" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="16" y1="13" x2="8" y2="13" />
+                                <line x1="16" y1="17" x2="8" y2="17" />
+                                <line x1="10" y1="9" x2="8" y2="9" />
+                            </svg>
+                        }
+                        else if (shortcut.Icon == "lab")
+                        {
+                            <svg xmlns="http://w3.org" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 3h6" />
+                                <path d="M10 3v7l-6 9a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3" />
+                                <path d="M7 15h10" />
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg xmlns="http://w3.org" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                                 stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
+                                <path d="m8.5 8.5 7 7" />
+                            </svg>
+                        }
+                    </div>
+
+                    <div class="ddb-shortcut-body">
+                        <strong>@shortcut.Label</strong>
+                        <small>@shortcut.Description</small>
+                    </div>
+
+                    <span class="ddb-shortcut-arrow" aria-hidden="true">→</span>
+
+                </a>
+            }
+
+        </div>
+
+    </section>
+
+
+</div>
+
+<style>
+
+    .ddb-shortcuts {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+    }
+
+    .ddb-shortcut-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 10px;
+        padding: 20px 16px;
+        border: 1px solid #e1ebf5;
+        border-radius: 12px;
+        background: #ffffff;
+        text-decoration: none;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+
+
+    .ddb-shortcut-card:hover {
+        transform: translateY(-2px);
+        background: #f8fbff;
+        border-color: #b8d6f3;
+        box-shadow: 0 8px 20px rgba(23, 105, 170, 0.08);
+    }
+
+    .ddb-shortcut-icon {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        border-radius: 11px;
+        transition: transform 0.18s ease;
+    }
+
+    .ddb-shortcut-card:hover .ddb-shortcut-icon {
+        transform: scale(1.05);
+    }
+
+    .ddb-shortcut-card.tone-blue .ddb-shortcut-icon {
+        background: #e8f2fd;
+        color: #1769aa;
+    }
+
+    .ddb-shortcut-card.tone-green .ddb-shortcut-icon {
+        background: #e6f6ee;
+        color: #1f8a62;
+    }
+
+    .ddb-shortcut-card.tone-purple .ddb-shortcut-icon {
+        background: #f2ebfe;
+        color: #7848c7;
+    }
+
+    .ddb-shortcut-card.tone-orange .ddb-shortcut-icon {
+        background: #fff3e2;
+        color: #c7741a;
+    }
+
+    .ddb-shortcut-body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        width: 100%;
+        gap: 4px;
+    }
+    .ddb-shortcut-body strong,
+    .ddb-shortcut-body small {
+        width: 100%;
+        text-align: center;
+    }
+
+    .ddb-shortcut-body strong {
+        color: #153a60;
+        font-size: 14.5px;
+        font-weight: 700;
+    }
+
+    .ddb-shortcut-body small {
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    .ddb-shortcut-arrow {
+        color: #9ab0c6;
+        font-size: 16px;
+        font-weight: 600;
+        transition: transform 0.18s ease, color 0.18s ease;
+    }
+
+    .ddb-shortcut-card:hover .ddb-shortcut-arrow {
+        color: #1769aa;
+        transform: translateX(3px);
+    }
+
+    #doctor-room-dashboard .ddb-hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 28px;
+        margin-bottom: 20px;
+        border-radius: 16px;
+        background: linear-gradient(115deg, #165b97, #2486c7);
+        color: white;
+    }
+
+    #doctor-room-dashboard .ddb-hero h2 {
+        color: white;
+        font-size: 29px;
+        line-height: 1.4;
+        margin: 12px 0;
+    }
+
+    .ddb-hero p {
+        color: #e3f1ff;
+        font-size: 14px;
+    }
+
+    .ddb-hero-button {
+        display: inline-flex;
+        margin-top: 12px;
+        padding: 12px 17px;
+        border-radius: 8px;
+        background: white;
+        color: #1769aa;
+        font-weight: 650;
+        text-decoration: none;
+    }
+
+    .ddb-doctor-profile {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        max-width: 48%;
+        min-width: 0;
+        padding: 17px;
+        border: 1px solid #ffffff40;
+        border-radius: 12px;
+        background: #ffffff18;
+    }
+
+    .ddb-doctor-profile small {
+        display: block;
+        margin-top: 6px;
+    }
+
+    .ddb-doctor-profile-info {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 5px;
+    }
+
+    .ddb-shift-badge {
+        display: inline-flex;
+        align-items: center;
+        max-width: 100%;
+        margin-top: 3px;
+        padding: 6px 9px;
+        border: 1px solid #65dfc5;
+        border-radius: 20px;
+        background: #22b99c;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .ddb-shift-badge.muted {
+        border-color: #ffffff55;
+        background: #ffffff20;
+        color: #f0f8ff;
+    }
+
+    .ddb-shift-summary {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin: 16px 0 8px;
+        padding: 12px 14px;
+        border: 1px solid #d5e9f8;
+        border-radius: 10px;
+        background: #f0f7fd;
+        color: #315a7e;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .ddb-shift-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+
+    .ddb-shift-row > span:first-child {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .ddb-shift-status {
+        flex-shrink: 0;
+        padding: 4px 8px;
+        border-radius: 20px;
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    .ddb-shift-status.assigned {
+        background: #def5ec;
+        color: #25805f;
+    }
+
+    .ddb-shift-status.unassigned {
+        background: #fff3df;
+        color: #a46b14;
+    }
+
+    .ddb-shift-summary-muted {
+        color: #71869b;
+    }
+
+    .ddb-shift-summary-error {
+        color: #a94442;
+    }
+
+    .ddb-metrics {
+        margin: 20px 0;
+    }
+
+    .ddb-main {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+        margin-bottom: 20px;
+    }
+
+    .ddb-main .panel {
+        min-width: 0;
+    }
+
+    .ddb-eyebrow {
+        color: #5482ad;
+        font-size: 10px;
+        font-weight: 750;
+        letter-spacing: 1px;
+    }
+
+    .ddb-appointment {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 0;
+        border-bottom: 1px solid #e7edf3;
+    }
+
+    .ddb-time {
+        min-width: 52px;
+        color: #1769aa;
+    }
+
+    .ddb-time strong {
+        display: block;
+        font-size: 18px;
+    }
+
+    .ddb-time small,
+    .ddb-patient small {
+        color: #8193a6;
+        font-size: 11px;
+    }
+
+    .ddb-avatar {
+        display: grid;
+        place-items: center;
+        width: 39px;
+        height: 39px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: #e5f0fb;
+        color: #1769aa;
+        font-weight: 700;
+    }
+
+    .ddb-avatar.large {
+        width: 53px;
+        height: 53px;
+    }
+
+    .ddb-patient {
+        display: flex;
+        flex: 1;
+        min-width: 0;
+        flex-direction: column;
+        gap: 6px;
+        color: #173e65;
+    }
+
+    .ddb-room {
+        display: flex;
+        align-items: flex-start;
+        gap: 5px;
+        color: #1769aa;
+        font-weight: 600;
+        font-size: 12px;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+    }
+
+    .ddb-room svg {
+        flex-shrink: 0;
+    }
+
+    .ddb-room.unknown {
+        color: #a46b14;
+    }
+
+    .ddb-row-actions {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 7px;
+    }
+
+    #doctor-room-dashboard .wf-status {
+        display: inline-flex;
+        padding: 6px 10px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 650;
+        white-space: nowrap;
+        background: #eaf3fc;
+        color: #1769aa;
+    }
+
+    #doctor-room-dashboard .wf-waiting {
+        background: #fff3df;
+        color: #a46b14;
+    }
+
+    #doctor-room-dashboard .wf-completed {
+        background: #e5f4ed;
+        color: #25805f;
+    }
+
+    #doctor-room-dashboard .wf-cancelled,
+    #doctor-room-dashboard .wf-missed {
+        background: #fcecec;
+        color: #b34f4f;
+    }
+
+    .ddb-next-person {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        margin-bottom: 20px;
+        color: #173e65;
+    }
+
+    .ddb-next-person p {
+        margin: 6px 0 0;
+        color: #8193a6;
+        font-size: 12px;
+    }
+
+    .ddb-info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    .ddb-info-grid>div {
+        display: flex;
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 7px;
+    }
+
+    .ddb-info-grid>div>span {
+        color: #8193a6;
+        font-size: 12px;
+    }
+
+    .ddb-info-grid strong {
+        color: #365d7d;
+        font-size: 14px;
+    }
+
+    .ddb-next-room {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin: 18px 0;
+        padding: 15px;
+        background: #f0f7fd;
+        border: 1px solid #d6e7f7;
+        border-radius: 11px;
+    }
+
+    .ddb-next-room.unknown {
+        background: #fff8ed;
+        border-color: #f1e2c9;
+    }
+
+    .ddb-room-icon {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        border-radius: 10px;
+        background: #dcecfb;
+        color: #1769aa;
+    }
+
+    .ddb-next-room>div:last-child {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .ddb-next-room span {
+        color: #60778e;
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    .ddb-next-room strong {
+        color: #1769aa;
+        font-size: 15px;
+        overflow-wrap: anywhere;
+    }
+
+    .ddb-next-room small {
+        color: #71869b;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    .ddb-notice {
+        padding: 12px;
+        border-radius: 8px;
+        background: #f4f7fa;
+        color: #71869b;
+        line-height: 1.7;
+        font-size: 12px;
+    }
+
+    .ddb-notice.ready {
+        background: #eaf7ef;
+        color: #25805f;
+    }
+
+    .ddb-start {
+        width: 100%;
+        margin-top: 15px;
+    }
+
+    .ddb-more {
+        text-align: right;
+        padding-top: 16px;
+    }
+
+    .ddb-more a {
+        color: #1769aa;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .ddb-shortcuts {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    .ddb-shortcuts a {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 17px;
+        border: 1px solid #dce8f4;
+        border-radius: 10px;
+        background: #f5f9fd;
+        color: #1769aa;
+        text-decoration: none;
+    }
+
+    .ddb-shortcuts small {
+        color: #71869b;
+        font-size: 11px;
+    }
+
+    @@media(max-width:1050px) {
+        .ddb-main {
+            grid-template-columns: 1fr;
+        }
+
+        .ddb-shortcuts {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media(max-width:600px) {
+        .ddb-hero {
+            flex-direction: column;
+            align-items: flex-start !important;
+        }
+
+        .ddb-doctor-profile {
+            max-width: 100%;
+        }
+
+        .ddb-appointment {
+            flex-wrap: wrap;
+        }
+
+        .ddb-row-actions {
+            width: 100%;
+            flex-direction: row;
+            justify-content: flex-end;
+        }
+    }
+</style>
+
+@code {
+
+    private const string AppointmentsUrl =
+        "api/appointments";
+
+    private List<AppointmentWorkflowRow> Appointments = [];
+
+    private List<DoctorScheduleRow> DoctorSchedules = [];
+
+    private string DoctorName = "Bác sĩ";
+
+    private string DoctorSpecialty = "Khám và điều trị";
+
+    private bool Loading = true;
+
+    private bool Busy;
+
+    private string? Error;
+
+    private string? ListError;
+
+    private string? ScheduleError;
+
+    private bool ScheduleLoaded;
+
+    private int LoadVersion;
+
+    private static DateTimeOffset VietnamNow =>
+        DateTimeOffset.UtcNow
+            .ToOffset(ClinicRoomUi.VietnamOffset);
+
+    private static string DateTitle =>
+        VietnamNow.ToString(
+            "dddd, dd 'tháng' MM, yyyy",
+            CultureInfo.GetCultureInfo("vi-VN"));
+
+    // ==================== TODAY ====================
+
+    private List<AppointmentWorkflowRow> TodayAppointments =>
+        Appointments
+
+            .Where(x => x.IsToday && x.Status != "cancelled")
+
+            .OrderBy(x => x.AppointmentDate)
+
+            .ThenBy(x => x.Id)
+
+            .ToList();
+
+    private List<DoctorScheduleRow> TodaySchedules =>
+        DoctorSchedules
+            .Where(schedule =>
+                schedule.IsActive &&
+                schedule.DayOfWeek == VietnamNow.DayOfWeek)
+            .OrderBy(schedule => schedule.StartTime)
+            .ThenBy(schedule => schedule.EndTime)
+            .ToList();
+
+    private int WaitingCount =>
+        TodayAppointments.Count(x => x.Status == "waiting");
+
+    private int InProgressCount =>
+        TodayAppointments.Count(x => x.Status == "inprogress");
+
+    private int CompletedCount =>
+        TodayAppointments.Count(x => x.Status == "completed");
+
+    private (string Label, int Count,
+        string Description, string Tone)[] Metrics =>
+    [
+        ("Lịch hẹn hôm nay",
+            TodayAppointments.Count,
+            "Tổng lịch được phân công",
+            "clinic-ui-tone-blue"),
+
+        ("Đang chờ khám",
+            WaitingCount,
+            "Bệnh nhân đã Check-in",
+            "clinic-ui-tone-orange"),
+
+        ("Đang khám",
+            InProgressCount,
+            "Lượt khám đang thực hiện",
+            "clinic-ui-tone-blue"),
+
+        ("Hoàn thành",
+            CompletedCount,
+            "Lượt khám đã hoàn tất",
+            "clinic-ui-tone-green")
+    ];
+
+    // ==================== NEXT PATIENT ====================
+
+    private AppointmentWorkflowRow? NextPatient
+    {
+        get
+        {
+            var waiting = TodayAppointments
+
+                .Where(x => x.Status == "waiting")
+
+                .OrderBy(x => x.AppointmentDate)
+
+                .ThenBy(x => x.Id)
+
+                .FirstOrDefault();
+
+            if (waiting is not null)
+                return waiting;
+
+            var now = VietnamNow;
+
+            return TodayAppointments
+
+                .Where(x => x.Status == "booked")
+
+                .OrderBy(x => x.AppointmentDate < now ? 1 : 0)
+
+                .ThenBy(x =>
+                    Math.Abs((x.AppointmentDate - now).Ticks))
+
+                .ThenBy(x => x.Id)
+
+                .FirstOrDefault();
+        }
+    }
+
+    private readonly
+        (string Label, string Href, string Description, string Icon, string Tone)[] Shortcuts =
+    [
+        ("Lịch khám",
+            "/doctor/appointments",
+            "Quản lý lịch hẹn",
+            "calendar",
+            "tone-blue"),
+
+        ("Hồ sơ khám",
+            "/doctor/medical-records",
+            "Chẩn đoán và điều trị",
+            "record",
+            "tone-green"),
+
+        ("Xét nghiệm",
+            "/doctor/lab-results",
+            "Xem kết quả xét nghiệm",
+            "lab",
+            "tone-purple"),
+
+        ("Kê đơn",
+            "/doctor/prescriptions",
+            "Quản lý đơn thuốc",
+            "pill",
+            "tone-orange")
+    ];
+
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnInitializedAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        DoctorName = state.User.Identity?.Name ?? "Bác sĩ";
+    }
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    // ==================== LOAD DASHBOARD ====================
+
+    private async Task LoadAsync()
+    {
+        var version = ++LoadVersion;
+
+        Loading = true;
+
+        ListError = null;
+        ScheduleError = null;
+        ScheduleLoaded = false;
+
+        Task? scheduleTask = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            scheduleTask = LoadSchedulesAsync(token, version);
+
+            var json = await Api.GetAsync<JsonElement>(
+                $"{AppointmentsUrl}/doctor/me",
+                token);
+
+            if (version != LoadVersion)
+                return;
+
+            Appointments =
+                AppointmentWorkflowRow.FromList(json);
+
+            var doctor = Appointments.FirstOrDefault(x =>
+                !string.IsNullOrWhiteSpace(x.DoctorName));
+
+            if (doctor is not null)
+            {
+                DoctorName = doctor.DoctorName.StartsWith(
+                    "BS.", StringComparison.OrdinalIgnoreCase)
+
+                    ? doctor.DoctorName
+
+                    : $"BS. {doctor.DoctorName}";
+
+                if (!string.IsNullOrWhiteSpace(
+                    doctor.DoctorSpecialty))
+                {
+                    DoctorSpecialty = doctor.DoctorSpecialty;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (version == LoadVersion)
+            {
+                ListError =
+                    "Không tải được Dashboard: " + ex.Message;
+            }
+        }
+        finally
+        {
+            if (scheduleTask is not null)
+            {
+                await scheduleTask;
+            }
+            else if (version == LoadVersion)
+            {
+                ScheduleError =
+                    "Không tải được lịch trực: phiên đăng nhập không hợp lệ.";
+                ScheduleLoaded = true;
+            }
+
+            if (version == LoadVersion)
+                Loading = false;
+        }
+    }
+
+    private async Task LoadSchedulesAsync(
+        string token,
+        int version)
+    {
+        try
+        {
+            var doctor =
+                await Api.GetAsync<DoctorClinicRoomRow>(
+                    "api/doctors/me/clinic-room",
+                    token);
+
+            if (version != LoadVersion)
+                return;
+
+            if (doctor is null || doctor.DoctorId <= 0)
+            {
+                throw new InvalidOperationException(
+                    "Không tìm thấy hồ sơ bác sĩ liên kết.");
+            }
+
+            var schedules =
+                await Api.GetAsync<List<DoctorScheduleRow>>(
+                    $"api/doctorschedules/{doctor.DoctorId}",
+                    token);
+
+            if (version != LoadVersion)
+                return;
+
+            DoctorSchedules = schedules
+                ?? throw new InvalidOperationException(
+                    "API chưa trả danh sách ca trực.");
+
+            if (DoctorSchedules.Any(schedule =>
+                    schedule.DoctorId != doctor.DoctorId))
+            {
+                throw new InvalidOperationException(
+                    "Danh sách ca trực không thuộc bác sĩ đang đăng nhập.");
+            }
+
+            ScheduleLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            if (version == LoadVersion)
+            {
+                DoctorSchedules = [];
+                ScheduleError =
+                    "Không tải được ca trực: " + ex.Message;
+                ScheduleLoaded = true;
+            }
+        }
+    }
+
+    // ==================== START APPOINTMENT ====================
+
+    private static string RecordUrl(int id) =>
+        $"/doctor/medical-records?appointmentId={id}";
+
+    private static string ShiftLabel(TimeOnly startTime)
+    {
+        if (startTime < new TimeOnly(12, 0))
+            return "Ca sáng";
+
+        return startTime < new TimeOnly(18, 0)
+            ? "Ca chiều"
+            : "Ca tối";
+    }
+
+    private static string ScheduleTimeRange(
+        DoctorScheduleRow schedule)
+    {
+        return $"{schedule.StartTime:HH:mm} - {schedule.EndTime:HH:mm}";
+    }
+
+    private static string ScheduleTime(
+        DoctorScheduleRow schedule)
+    {
+        return $"({ScheduleTimeRange(schedule)})";
+    }
+
+    private static string ScheduleRoom(
+        DoctorScheduleRow schedule)
+    {
+        return string.IsNullOrWhiteSpace(schedule.ClinicRoom)
+            ? "Chưa phân phòng"
+            : schedule.ClinicRoom;
+    }
+
+    private async Task StartAsync(int appointmentId)
+    {
+        if (Busy || Loading)
+            return;
+
+        var item = Appointments.FirstOrDefault(x =>
+            x.Id == appointmentId);
+
+        if (item is null || !item.CanStart)
+        {
+            Error =
+                "Bệnh nhân chưa Check-in hoặc lịch khám không hợp lệ.";
+
+            return;
+        }
+
+        Busy = true;
+
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await Api.PatchAsync<JsonElement>(
+                $"{AppointmentsUrl}/{item.Id}/start",
+                new { },
+                token);
+
+            Navigation.NavigateTo(RecordUrl(item.Id));
+        }
+        catch (Exception ex)
+        {
+            await LoadAsync();
+
+            Error =
+                "Không thể bắt đầu khám: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private sealed class DoctorClinicRoomRow
+    {
+        public int DoctorId { get; set; }
+
+        public string? ClinicRoom { get; set; }
+    }
+
+    private sealed class DoctorScheduleRow
+    {
+        public int Id { get; set; }
+
+        public int DoctorId { get; set; }
+
+        [JsonConverter(typeof(JsonStringEnumConverter))]
+        public DayOfWeek DayOfWeek { get; set; }
+
+        public TimeOnly StartTime { get; set; }
+
+        public TimeOnly EndTime { get; set; }
+
+        public bool IsActive { get; set; }
+
+        public int? ConsultationRoomId { get; set; }
+
+        public string? ClinicRoom { get; set; }
+    }
+}

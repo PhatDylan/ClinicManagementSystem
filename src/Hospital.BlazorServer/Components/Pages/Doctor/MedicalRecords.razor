@@ -1,0 +1,3259 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/doctor/medical-records"
+@attribute [Authorize(Roles = "Doctor")]
+
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+@using static Hospital.BlazorServer.Services.ClinicRecordUi
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
+
+<PageTitle>Hồ sơ khám – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="AppointmentsChanged,LabRequestsChanged,LabResultsChanged,PrescriptionsChanged"
+                 OnChanged="LoadAsync" />
+                 
+
+<SectionHeader Title="@(DetailMode
+                        ? "Chi tiết hồ sơ khám bệnh"
+                        : "Hồ sơ khám bệnh")" Subtitle="Quản lý bệnh án và toàn bộ quy trình khám của bệnh nhân" />
+
+@if (!DetailMode)
+{
+    @* ==================== LIST MODE ==================== *@
+
+
+
+    <div class="metric-grid">
+
+        <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
+            <span class="clinic-stat-heading">
+                <span class="clinic-stat-label">
+                    Tổng hồ sơ
+                </span>
+                <span class="clinic-stat-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true" focusable="false">
+                        <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                        <path d="M14 3v6h6M8 13h8M8 17h6" />
+                    </svg>
+                </span>
+            </span>
+
+            <b>@Records.Count</b>
+
+            <small class="clinic-stat-description">Hồ sơ khám trong danh sách</small>
+        </div>
+
+        <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
+            <span class="clinic-stat-heading">
+                <span class="clinic-stat-label">
+                    Đang khám
+                </span>
+                <span class="clinic-stat-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true" focusable="false">
+                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                        <path d="M9 5V3h6v2M12 10v7M8.5 13.5h7" />
+                    </svg>
+                </span>
+            </span>
+
+            <b>@Records.Count(IsDraft)</b>
+
+            <small class="clinic-stat-description">Lượt khám đang thực hiện</small>
+        </div>
+
+        <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-purple">
+            <span class="clinic-stat-heading">
+                <span class="clinic-stat-label">
+                    Đã có chẩn đoán
+                </span>
+                <span class="clinic-stat-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true" focusable="false">
+                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                        <path d="M9 5V3h6v2M12 10v7M8.5 13.5h7" />
+                    </svg>
+                </span>
+            </span>
+
+            <b>@Records.Count(x => !string.IsNullOrWhiteSpace(
+                                                                                                                                                                                                Str(x, "diagnosis")))</b>
+
+                <small class="clinic-stat-description">Hồ sơ đã ghi nhận chẩn đoán</small>
+            </div>
+
+            <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-green">
+                <span class="clinic-stat-heading">
+                    <span class="clinic-stat-label">
+                        Đã hoàn thành
+                    </span>
+                    <span class="clinic-stat-icon" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                             aria-hidden="true" focusable="false">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="m8 12 3 3 5-6" />
+                        </svg>
+                    </span>
+                </span>
+
+                <b>@Records.Count(IsCompleted)</b>
+
+                <small class="clinic-stat-description">Lượt khám đã hoàn tất</small>
+            </div>
+
+        </div>
+
+        <section class="panel">
+
+            <div class="panel-head">
+                <div>
+                    <h2>Danh sách hồ sơ khám</h2>
+                    <p>@FilteredRecords.Count hồ sơ phù hợp</p>
+                </div>
+
+                <a class="button-outline" href="/doctor/appointments">
+                    Về lịch khám
+                </a>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(LoadError))
+            {
+                <div class="error-banner">@LoadError</div>
+            }
+
+            <section class="clinic-ui-filter clinic-ui-workflow">
+
+                <div class="clinic-ui-filter-header">
+
+                    <div>
+                        <strong>Bộ lọc hồ sơ khám</strong>
+                        <small>Tra cứu hồ sơ đang khám và hồ sơ đã hoàn thành</small>
+                    </div>
+
+                    <button type="button" class="button-outline" @onclick="ResetRecordFilters">
+                        Đặt lại bộ lọc
+                    </button>
+
+                </div>
+
+                <div class="clinic-ui-filter-label">Trạng thái hồ sơ</div>
+
+                <div class="clinic-ui-filter-options">
+
+                    <button type="button" class="clinic-ui-filter-option @(RecordStatusFilter == "all" ? "active" : "")"
+                            @onclick='() => ChangeRecordFilter("all")'>
+                        Tất cả
+                        <span>@Records.Count</span>
+                    </button>
+
+                    <button type="button" class="clinic-ui-filter-option @(RecordStatusFilter == "draft" ? "active" : "")"
+                            @onclick='() => ChangeRecordFilter("draft")'>
+                        Đang khám
+                        <span>@Records.Count(IsDraft)</span>
+                    </button>
+
+                    <button type="button" class="clinic-ui-filter-option @(RecordStatusFilter == "completed" ? "active" : "")"
+                            @onclick='() => ChangeRecordFilter("completed")'>
+                        Đã hoàn thành
+                        <span>@Records.Count(IsCompleted)</span>
+                    </button>
+
+                </div>
+
+                <div class="clinic-ui-filter-grid">
+
+                    <label>
+                        Tìm kiếm hồ sơ
+
+                        <input class="admin-input" placeholder="Mã hồ sơ, tên bệnh nhân hoặc chẩn đoán..." @bind="Search"
+                               @bind:event="oninput" />
+                    </label>
+
+                    <div class="clinic-ui-filter-action">
+
+                        <button type="button" class="button-outline" disabled="@Busy" @onclick="LoadAsync">
+                            Làm mới
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </section>
+            @if (Busy && Records.Count == 0)
+            {
+                <div class="skeleton-line">Đang tải hồ sơ...</div>
+            }
+            else if (FilteredRecords.Count == 0)
+            {
+                <div class="empty-table">Chưa có hồ sơ khám.</div>
+            }
+            else
+            {
+                <div class="table-scroll">
+
+                    <table class="data-table">
+
+                        <thead>
+                            <tr>
+                                <th>Mã hồ sơ</th>
+                                <th>Bệnh nhân</th>
+                                <th>Mã lịch</th>
+                                <th>Ngày tạo</th>
+                                <th>Chẩn đoán</th>
+                                <th>Trạng thái</th>
+                                <th>Thao tác</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            @foreach (var item in PagedRecords)
+                            {
+                                <tr>
+
+                                    <td>#@Int(item, "id")</td>
+
+                                    <td>
+                                        <strong>@PatientName(item)</strong>
+
+                                        <div class="small-muted">
+                                            Mã bệnh nhân #@Int(item, "patientId")
+                                        </div>
+                                    </td>
+
+                                    <td>#@Int(item, "appointmentId")</td>
+
+                                    <td>@DateText(item, "createdAt")</td>
+
+                                    <td>@Display(Str(item, "diagnosis"))</td>
+
+                                    <td>
+                                        <span class="mr-badge @(IsCompleted(item)
+                                              ? "mr-green"
+                                              : "mr-blue")">
+                                            @RecordLabel(item)
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <button class="button-outline" disabled="@Busy" @onclick='() => OpenDetail(
+                                                    Int(item, "appointmentId"))'>
+Xem chi tiết →
+</button>
+                                    </td>
+
+                                </tr>
+
+                            }
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+                <div class="admin-pagination">
+
+                    <span>Trang @CurrentPage / @TotalPages</span>
+
+                    <div class="doctor-actions">
+
+                        <button class="button-outline" disabled="@(CurrentPage <= 1)" @onclick="() => CurrentPage--">
+                            Trước
+                        </button>
+
+                        <button class="button-outline" disabled="@(CurrentPage >= TotalPages)" @onclick="() => CurrentPage++">
+                            Sau
+                        </button>
+
+                    </div>
+
+                </div>
+            }
+
+        </section>
+    }
+
+else
+
+    {
+
+        @* ==================== DETAIL MODE ==================== *@
+
+
+        <div class="doctor-actions" style="margin-bottom:18px">
+
+            <button class="button-outline" disabled="@(Busy || Editing)" @onclick="BackToList">
+                ← Danh sách hồ sơ
+            </button>
+
+            <button class="button-outline" disabled="@(Busy || Editing)" @onclick="BackToAppointments">
+                Về lịch khám
+            </button>
+
+            <button class="button-outline" disabled="@Busy" @onclick="LoadAsync">
+                Làm mới
+            </button>
+
+        </div>
+
+        @if (Busy && !DetailReady)
+        {
+            <div class="panel skeleton-line">
+                Đang tải chi tiết hồ sơ khám...
+            </div>
+        }
+        else if (Int(Appointment, "id") > 0)
+        {
+            <section class="panel">
+
+                @if (!string.IsNullOrWhiteSpace(LoadError))
+                {
+                    <div class="error-banner">@LoadError</div>
+                }
+
+                <div class="mr-patient-header">
+
+                    <div class="mr-avatar">BN</div>
+
+                    <div class="mr-patient-info">
+
+                        <h2>@PatientName(Appointment)</h2>
+
+                        <p>
+                            Bệnh nhân #@Int(Appointment, "patientId")
+                            · @Age(Appointment)
+                            · @Gender(Appointment)
+                        </p>
+
+                        <p>
+                            Lịch khám #@Int(Appointment, "id")
+
+                            @if (HasRecord)
+                            {
+                                <span> · Hồ sơ #@RecordId</span>
+                            }
+                        </p>
+
+                    </div>
+
+                    <span class="mr-badge @(Completed ? "mr-green" : "mr-blue")">
+
+                        @(Completed ? "Đã hoàn thành" : "Đang khám")
+
+                    </span>
+
+                </div>
+
+                <div class="patient-detail-grid">
+
+                    <div>
+                        <span>Ngày giờ khám</span>
+                        <strong>@DateText(Appointment, "appointmentDate")</strong>
+                    </div>
+
+                    <div>
+                        <span>Ngày sinh</span>
+                        <strong>
+                            @(BirthDate(Appointment)?.ToString("dd/MM/yyyy")
+                                ?? "Chưa cập nhật")
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Giới tính</span>
+                        <strong>@Gender(Appointment)</strong>
+                    </div>
+
+                    <div>
+                        <span>Số điện thoại</span>
+                        <strong>@Display(Str(Record, "patientPhone"))</strong>
+                    </div>
+
+                </div>
+
+                @if (Completed)
+                {
+                    <div class="mr-locked">
+                        ✓ Hồ sơ đã hoàn thành.
+                        Toàn bộ nội dung bệnh án đang ở chế độ chỉ đọc.
+                    </div>
+                }
+
+                @if (!DetailReady)
+                {
+                    <div class="mr-warning">
+                        Chưa tải được đầy đủ hồ sơ.
+                        Các thao tác thay đổi dữ liệu đã được khóa.
+                    </div>
+                }
+                else
+                {
+                    @* ==================== MEDICAL FORM ==================== *@
+
+                    <div class="mr-section-head">
+
+                        <div>
+                            <h3>Thông tin bệnh án</h3>
+                            <p>Triệu chứng, chẩn đoán và hướng điều trị</p>
+                        </div>
+
+                        @if (HasRecord && !Editing)
+                        {
+                            <span class="mr-badge mr-green">
+                                @(Completed ? "Đã khóa" : "✓ Đã lưu")
+                            </span>
+                        }
+
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(
+                        Str(Appointment, "notes")))
+                    {
+                        <div class="mr-note">
+                            <strong>Lý do khám / Ghi chú đặt lịch:</strong>
+                            <p>@Str(Appointment, "notes")</p>
+                        </div>
+                    }
+
+                    @if (Int(Appointment, "previousMedicalRecordId") > 0)
+                    {
+                        <Hospital.BlazorServer.Components.Shared.PreviousMedicalRecord @key="RequestedAppointmentId"
+                                                                                       RecordId="@Int(Appointment, "previousMedicalRecordId")" PatientId="@Int(Appointment, "patientId")" />
+                    }
+
+
+                    <div class="admin-form-grid">
+                        <label class="admin-form-full">
+                            Triệu chứng
+                            <textarea class="admin-input mr-textarea" rows="4" maxlength="2000" readonly="@(Completed || Busy)"
+                                      @bind="Form.Symptoms" @bind:event="oninput"></textarea>
+                        </label>
+
+                        <label class="admin-form-full">
+                            Chẩn đoán
+                            <textarea class="admin-input mr-textarea" rows="4" maxlength="2000" readonly="@(Completed || Busy)"
+                                      @bind="Form.Diagnosis" @bind:event="oninput"></textarea>
+                        </label>
+
+                        <label class="admin-form-full">
+                            Hướng điều trị
+                            <textarea class="admin-input mr-textarea" rows="4" maxlength="2000" readonly="@(Completed || Busy)"
+                                      @bind="Form.Treatment" @bind:event="oninput"></textarea>
+                        </label>
+                    </div>
+
+                    @if (!Completed && !HasRecord)
+                    {
+                        <div class="doctor-actions" style="margin-top:16px">
+                            <button class="button-primary" disabled="@Busy" @onclick="SaveRecordAsync">
+                                Tạo hồ sơ khám
+                            </button>
+                        </div>
+                    }
+
+
+                    @* ==================== REGISTERED SERVICES ==================== *@
+
+                    <div class="mr-section-head">
+                        <div>
+                            <h3>Dịch vụ bệnh nhân đăng ký trước</h3>
+                            <p>Dịch vụ đăng ký chưa phải chỉ định thực hiện.</p>
+                        </div>
+                    </div>
+
+                    @if (RegisteredServices.Count == 0)
+                    {
+                        <p class="small-muted">Chưa có dịch vụ đăng ký trước.</p>
+                    }
+                    else
+                    {
+                        <div class="table-scroll">
+
+                            <table class="data-table">
+
+                                <thead>
+                                    <tr>
+                                        <th>Dịch vụ</th>
+                                        <th>Giá tham khảo</th>
+                                        <th>Trạng thái</th>
+                                        <th>Thao tác</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+
+                                    @foreach (var service in RegisteredServices)
+                                    {
+                                        var serviceId = Int(service, "serviceId");
+
+                                        var exists = Orders.Any(x =>
+                                            Int(x, "serviceId") == serviceId
+                                            && !OrderCancelled(x));
+
+                                        <tr>
+
+                                            <td>@Str(service, "serviceName")</td>
+
+                                            <td>
+                                                @Money(Dec(service, "referencePrice"))
+                                            </td>
+
+                                            <td>
+                                                <StatusPill Text="@(exists
+                                                            ? "Đã chỉ định"
+                                                            : !SummaryReady(Record)
+                                                            ? "Chưa xác minh"
+                                                            : "Chưa chỉ định")" Tone="@(exists ? "green" : !SummaryReady(Record) ? "neutral" : "amber")" />
+                                            </td>
+
+
+                                            <td>
+
+                                                @if (CanModifyServices && !exists)
+                                                {
+                                                    <button class="button-outline" disabled="@Busy" @onclick="() =>
+                                                                CreateServiceAsync(serviceId)">
+Chỉ định
+</button>
+                                                }
+                                                else
+                                                {
+                                                    <span class="small-muted">—</span>
+                                                }
+
+                                            </td>
+
+                                        </tr>
+                                    }
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+                    }
+
+                    @if (HasRecord)
+                    {
+                        @if (!SummaryReady(Record))
+                        {
+                            <div class="mr-warning">
+                                API chưa cung cấp đầy đủ dữ liệu tổng hợp.
+                                Chưa thể xác minh xét nghiệm, đơn thuốc
+                                và điều kiện hoàn thành hồ sơ.
+                            </div>
+                        }
+
+                        @* ==================== ADDITIONAL SERVICES ==================== *@
+
+                        @if (CanModifyServices)
+                        {
+                            <div class="mr-section-head">
+                                <div>
+                                    <h3>Chỉ định thêm dịch vụ</h3>
+                                    <p>Chọn dịch vụ thông thường cần thực hiện.</p>
+                                </div>
+                            </div>
+
+                            <div class="doctor-actions mr-inline-form">
+
+                                <select class="admin-input" disabled="@Busy" @bind="NewServiceId">
+
+                                    <option value="0">-- Chọn dịch vụ --</option>
+
+                                    @foreach (var service in AvailableServices)
+                                    {
+                                        <option value="@Int(service, "id")">
+                                            @Str(service, "name")
+                                            – @Money(Dec(service, "price"))
+                                        </option>
+                                    }
+
+                                </select>
+
+                                <button class="button-primary" disabled="@(Busy || NewServiceId <= 0)"
+                                        @onclick="() => CreateServiceAsync(NewServiceId)">
+                                    + Chỉ định dịch vụ
+                                </button>
+
+                            </div>
+                        }
+
+                        @* ==================== SERVICE ORDERS ==================== *@
+
+                        <div class="mr-section-head">
+                            <div>
+                                <h3>Các dịch vụ đã chỉ định</h3>
+                                <p>Giá chỉ định lấy từ dữ liệu đã lưu.</p>
+                            </div>
+                        </div>
+
+                        @if (!SummaryReady(Record))
+                        {
+                            <p class="small-muted">Chưa tải đủ dữ liệu dịch vụ.</p>
+                        }
+                        else if (Orders.Count == 0)
+                        {
+                            <p class="small-muted">Chưa có chỉ định.</p>
+                        }
+                        else
+                        {
+                            <div class="table-scroll">
+
+                                <table class="data-table">
+
+                                    <thead>
+                                        <tr>
+                                            <th>Dịch vụ</th>
+                                            <th>Loại</th>
+                                            <th>Giá chỉ định</th>
+                                            <th>Trạng thái</th>
+                                            <th>Thao tác</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody>
+
+                                        @foreach (var order in Orders)
+                                        {
+                                            var orderId = Int(order, "id");
+                                            var isLab = Bool(order, "requiresLabResult");
+
+                                            <tr>
+
+                                                <td>@Str(order, "serviceName")</td>
+
+                                                <td>
+                                                    @(isLab
+                                                        ? "Xét nghiệm / chẩn đoán"
+                                                        : "Dịch vụ thông thường")
+                                                </td>
+
+                                                <td>@Money(Dec(order, "unitPrice"))</td>
+
+                                                <td>
+                                                    <StatusPill Text="@OrderLabel(order)" />
+                                                </td>
+
+
+                                                <td>
+
+                                                    @if (CanModifyServices)
+                                                    {
+                                                        @if (!isLab &&
+                                                            Status(order) is
+                                                                "ordered" or "0"
+                                                                or "inprogress" or "1")
+                                                        {
+                                                            <button class="button-primary" disabled="@Busy" @onclick='() =>
+                                                                        ChangeOrderAsync(
+                                                                            orderId, "complete-non-lab")'>
+Đã thực hiện
+</button>
+                                                        }
+
+                                                        @if (Status(order) is "ordered" or "0")
+                                                        {
+                                                            <button class="button-outline"
+                                                                    disabled="@Busy"
+                                                                    @onclick='() => ChangeOrderAsync(orderId, "cancel")'>
+                                                                 Hủy chỉ định
+                                                            </button>
+                                                        }
+                                                    }
+
+                                                    @if (isLab)
+                                                    {
+                                                        <span class="small-muted">
+                                                            Theo quy trình Technician
+                                                        </span>
+                                                    }
+
+                                                </td>
+
+                                            </tr>
+                                        }
+
+                                    </tbody>
+
+                                </table>
+
+                            </div>
+                        }
+
+                        @* ==================== LAB RESULTS ==================== *@
+
+                        <div class="mr-section-head">
+                            <div>
+                                <h3>⚗ Kết quả xét nghiệm</h3>
+                                <p>Kết quả được kỹ thuật viên xác nhận.</p>
+                            </div>
+                        </div>
+
+                        @if (Bool(Record, "hasPendingLabOrders"))
+                        {
+                            <div class="mr-warning">
+                                ⚠ Bệnh nhân còn xét nghiệm đang chờ kết quả
+                                hoặc chưa được xác nhận.
+                            </div>
+                        }
+
+                        @if (!SummaryReady(Record))
+                        {
+                            <p class="small-muted">Chưa xác minh được kết quả.</p>
+                        }
+                        else if (LabResults.Count == 0)
+                        {
+                            <p class="small-muted">
+                                Chưa có kết quả xét nghiệm.
+                            </p>
+                        }
+                        else
+                        {
+                            @foreach (var result in LabResults)
+                            {
+                                <div class="mr-result-card">
+
+                                    <div class="panel-head">
+
+                                        <div>
+                                            <h3>@Str(result, "serviceName")</h3>
+                                            <p>Kết quả #@Int(result, "id")</p>
+                                        </div>
+
+                                        <span class="mr-badge @(IsConfirmed(result)
+                                              ? "mr-green"
+                                              : "mr-orange")">
+
+                                            @(IsConfirmed(result)
+                                                ? "Đã xác nhận"
+                                                : "Chờ xác nhận")
+
+                                        </span>
+
+                                    </div>
+
+                                    @if (IsConfirmed(result))
+                                    {
+                                        <details open>
+                                            <summary>Xem nội dung kết quả</summary>
+
+                                            <LabResultSheet ResultText="@Str(result, "resultText")" />
+
+                                        </details>
+                                    }
+                                </div>
+                            }
+                        }
+
+                        @* ==================== PRESCRIPTION ==================== *@
+
+                        <div class="mr-section-head">
+                            <div>
+                                <span class="mr-eyebrow">
+                                    THÔNG TIN ĐIỀU TRỊ
+                                </span>
+
+                                <h3>Đơn thuốc của lượt khám</h3>
+
+                                <p>
+                                    Danh sách thuốc và thông tin kê đơn
+                                    đã được lưu trong hồ sơ.
+                                </p>
+                            </div>
+                        </div>
+
+                        @if (!SummaryReady(Record))
+                        {
+                            <div class="mr-warning">
+                                Chưa xác minh được dữ liệu đơn thuốc.
+                            </div>
+                        }
+                        else if (!Bool(Record, "hasPrescription"))
+                        {
+                            <div class="mr-rx-empty">
+
+                                <div class="mr-rx-empty-icon">
+                                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                         stroke-linecap="round" stroke-linejoin="round">
+
+                                        <path d="M14 3H6a2 2 0 0 0-2 2v14
+                                        a2 2 0 0 0 2 2h12
+                                        a2 2 0 0 0 2-2V9z" />
+
+                                        <path d="M14 3v6h6M8 13h8M8 17h6" />
+
+                                    </svg>
+                                </div>
+
+                                <strong>Hồ sơ chưa có đơn thuốc</strong>
+
+                                <p>
+                                    Chưa có đơn thuốc được ghi nhận
+                                    cho lượt khám này.
+                                </p>
+
+                            </div>
+                        }
+                        else
+                        {
+                            var prescription = Prop(Record, "prescription");
+
+                            var details = Children(prescription, "details");
+
+                            var totalQuantity = details.Sum(x =>
+                                Int(x, "quantity"));
+
+                            var totalAmount = details.Sum(x =>
+                                Dec(x, "unitPrice") *
+                                Int(x, "quantity"));
+
+                            var draft = IsDraft(prescription);
+
+                            <div class="mr-rx-card">
+
+                                @* ==================== HEADER ==================== *@
+
+                                <div class="mr-rx-header">
+
+                                    <div class="mr-rx-icon">
+
+                                        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                             stroke-linecap="round" stroke-linejoin="round">
+
+                                            <path d="M8 4a5 5 0 0 1 7 0
+                                            l5 5a5 5 0 0 1-7 7
+                                            l-5-5a5 5 0 0 1 0-7z" />
+
+                                            <path d="M10 13l7-7" />
+
+                                        </svg>
+
+                                    </div>
+
+                                    <div class="mr-rx-title">
+
+                                        <span>ĐƠN THUỐC</span>
+
+                                        <h3>
+                                            Đơn thuốc #@Int(prescription, "id")
+                                        </h3>
+
+                                        <p>Thông tin thuốc của lượt khám</p>
+
+                                    </div>
+
+                                    <span class="mr-rx-status @(draft
+                                          ? "mr-rx-status-draft"
+                                          : "mr-rx-status-saved")">
+
+                                        @PrescriptionLabel(prescription)
+
+                                    </span>
+
+                                </div>
+
+                                @* ==================== SUMMARY ==================== *@
+
+                                <div class="mr-rx-summary">
+
+                                    <div class="mr-rx-stat">
+                                        <span>Số loại thuốc</span>
+
+                                        <strong>
+                                            @details.Count()
+                                        </strong>
+                                    </div>
+
+                                    <div class="mr-rx-stat">
+                                        <span>Tổng số lượng</span>
+
+                                        <strong>
+                                            @totalQuantity
+                                        </strong>
+                                    </div>
+
+                                    <div class="mr-rx-stat">
+                                        <span>Trạng thái</span>
+
+                                        <strong class="mr-rx-stat-status">
+                                            @PrescriptionLabel(prescription)
+                                        </strong>
+                                    </div>
+
+                                </div>
+
+                                @* ==================== MEDICATION TABLE ==================== *@
+
+                                <div class="mr-rx-table-title">
+
+                                    <h4>Danh sách thuốc đã kê</h4>
+
+                                    <p>Thông tin được lưu theo đơn thuốc của lượt khám.</p>
+
+                                </div>
+
+                                <div class="table-scroll mr-rx-table-wrap">
+
+                                    <table class="data-table mr-rx-table">
+
+                                        <thead>
+                                            <tr>
+                                                <th>Tên thuốc</th>
+                                                <th>Đơn vị</th>
+                                                <th>Số lượng</th>
+                                                <th>Hướng dẫn sử dụng</th>
+                                                <th>Đơn giá</th>
+                                                <th>Thành tiền</th>
+                                            </tr>
+                                        </thead>
+
+                                        <tbody>
+
+                                            @foreach (var medicine in details)
+                                            {
+                                                var quantity = Int(
+                                                    medicine, "quantity");
+
+                                                var unitPrice = Dec(
+                                                    medicine, "unitPrice");
+
+                                                <tr>
+
+                                                    <td>
+                                                        <strong class="mr-rx-med-name">
+                                                            @Str(medicine, "medicationName")
+                                                        </strong>
+                                                    </td>
+
+                                                    <td>
+                                                        @Str(medicine, "unit")
+                                                    </td>
+
+                                                    <td>
+                                                        <span class="mr-rx-quantity">
+                                                            @quantity
+                                                        </span>
+                                                    </td>
+
+                                                    <td class="mr-rx-dosage">
+                                                        @Display(Str(medicine, "dosage"))
+                                                    </td>
+
+                                                    <td class="mr-rx-price">
+                                                        @Money(unitPrice)
+                                                    </td>
+
+                                                    <td class="mr-rx-price">
+                                                        <strong>
+                                                            @Money(unitPrice * quantity)
+                                                        </strong>
+                                                    </td>
+
+                                                </tr>
+                                            }
+
+                                        </tbody>
+
+                                    </table>
+
+                                </div>
+
+                                @* ==================== NOTES ==================== *@
+
+                                @if (!string.IsNullOrWhiteSpace(
+                                    Str(prescription, "notes")))
+                                {
+                                    <div class="mr-rx-notes">
+
+                                        <strong>Ghi chú đơn thuốc</strong>
+
+                                        <p>
+                                            @Display(Str(prescription, "notes"))
+                                        </p>
+
+                                    </div>
+                                }
+
+                                @* ==================== TOTAL ==================== *@
+
+                                <div class="mr-rx-total">
+
+                                    <div>
+                                        <span>Tổng tiền thuốc theo đơn</span>
+
+                                        <small>
+                                            Tính theo đơn giá đã lưu
+                                        </small>
+                                    </div>
+
+                                    <strong>
+                                        @Money(totalAmount)
+                                    </strong>
+
+                                </div>
+
+                                @* ==================== ACTION ==================== *@
+
+                                @if (!Completed && draft)
+                                {
+                                    <div class="mr-rx-actions">
+
+                                        <button type="button" class="button-primary" disabled="@(Busy || Editing)" @onclick="OpenPrescription">
+
+                                            Tiếp tục xác nhận đơn nháp →
+
+                                        </button>
+
+                                    </div>
+                                }
+
+                                @if (Completed)
+                                {
+                                    <div class="mr-rx-readonly">
+
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                             stroke-linecap="round" stroke-linejoin="round">
+
+                                            <rect x="4" y="11" width="16" height="10" rx="2" />
+
+                                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+
+                                        </svg>
+
+                                        <span>
+                                            Hồ sơ đã hoàn thành.
+                                            Đơn thuốc đang ở chế độ chỉ xem.
+                                        </span>
+
+                                    </div>
+                                }
+
+                            </div>
+                        }
+
+                        @* ==================== FOLLOW-UP ==================== *@
+
+                        @if (HasRecord)
+                        {
+                            <section class="followup-card" style="margin-top: 24px;">
+                                <div class="followup-heading">
+                                    <div class="followup-icon">↺</div>
+                                    <div>
+                                        <span class="followup-eyebrow">KẾ HOẠCH SAU KHÁM</span>
+                                        <h3>Chỉ định tái khám</h3>
+                                        <p>Thiết lập lịch tái khám dự kiến sau khi đã có kết quả xét nghiệm và đơn thuốc.</p>
+                                    </div>
+                                </div>
+
+                                <label class="followup-confirm-check">
+                                    <input type="checkbox" @bind="Form.RequiresFollowUp" disabled="@(Completed || Busy || FollowUpLocked)" />
+                                    <span>Bệnh nhân cần tái khám</span>
+                                </label>
+
+                                @if (Form.RequiresFollowUp)
+                                {
+                                    <div class="followup-info-grid followup-grid-3">
+                                        <label>
+                                            Ngày dự kiến tái khám
+                                            <input type="date" class="admin-input" @bind="Form.FollowUpDate"
+                                                   disabled="@(Completed || Busy || FollowUpLocked)" />
+                                        </label>
+
+                                        <label>
+                                            Khung giờ dự kiến (tùy chọn)
+                                            <select class="admin-input" @bind="Form.FollowUpTimeSlot"
+                                                    disabled="@(Completed || Busy || FollowUpLocked)">
+                                                <option value="">-- Linh hoạt (Lễ tân / BN chốt sau) --</option>
+                                                <optgroup label="Ca sáng">
+                                                    <option value="07:30 - 08:00 (Ca sáng)">07:30 - 08:00 (Ca sáng)</option>
+                                                    <option value="08:00 - 08:30 (Ca sáng)">08:00 - 08:30 (Ca sáng)</option>
+                                                    <option value="08:30 - 09:00 (Ca sáng)">08:30 - 09:00 (Ca sáng)</option>
+                                                    <option value="09:00 - 09:30 (Ca sáng)">09:00 - 09:30 (Ca sáng)</option>
+                                                    <option value="09:30 - 10:00 (Ca sáng)">09:30 - 10:00 (Ca sáng)</option>
+                                                    <option value="10:00 - 10:30 (Ca sáng)">10:00 - 10:30 (Ca sáng)</option>
+                                                    <option value="10:30 - 11:00 (Ca sáng)">10:30 - 11:00 (Ca sáng)</option>
+                                                    <option value="11:00 - 11:30 (Ca sáng)">11:00 - 11:30 (Ca sáng)</option>
+                                                </optgroup>
+                                                <optgroup label="Ca chiều">
+                                                    <option value="13:30 - 14:00 (Ca chiều)">13:30 - 14:00 (Ca chiều)</option>
+                                                    <option value="14:00 - 14:30 (Ca chiều)">14:00 - 14:30 (Ca chiều)</option>
+                                                    <option value="14:30 - 15:00 (Ca chiều)">14:30 - 15:00 (Ca chiều)</option>
+                                                    <option value="15:00 - 15:30 (Ca chiều)">15:00 - 15:30 (Ca chiều)</option>
+                                                    <option value="15:30 - 16:00 (Ca chiều)">15:30 - 16:00 (Ca chiều)</option>
+                                                    <option value="16:00 - 16:30 (Ca chiều)">16:00 - 16:30 (Ca chiều)</option>
+                                                </optgroup>
+                                            </select>
+                                        </label>
+
+                                        <label>
+                                            Phí tái khám
+                                            <select class="admin-input" @bind="Form.IsFreeFollowUp"
+                                                    disabled="@(Completed || Busy || FollowUpLocked)">
+                                                <option value="false">Có phí tái khám</option>
+                                                <option value="true">Miễn phí khám lại</option>
+                                            </select>
+                                        </label>
+                                    </div>
+
+                                    <label style="display: block; margin-top: 35px;">
+                                        Ghi chú dặn dò
+                                        <textarea class="admin-input" rows="3" maxlength="420" @bind="Form.FollowUpNotes"
+                                                  readonly="@(Completed || Busy || FollowUpLocked)"
+                                                  placeholder="Nội dung dặn dò trước lần tái khám (ví dụ: Nhịn ăn sáng lấy máu, nhớ ăn sáng đầy đủ...)"></textarea>
+                                    </label>
+
+                                    <div class="followup-warning">
+                                        Hệ thống kiểm tra ngày và khung giờ tái khám theo lịch làm việc của bác sĩ khi lưu. Nếu để trống giờ,
+                                        bệnh nhân hoặc lễ tân sẽ chốt khung giờ cụ thể sau.
+                                    </div>
+
+                                    @if (Int(Record, "followUpAppointmentId") > 0)
+                                    {
+                                        <p class="small-muted">
+                                            Mã lịch tái khám: <strong>#@Int(Record, "followUpAppointmentId")</strong>
+                                        </p>
+                                    }
+                                }
+
+                                @if (FollowUpLocked)
+                                {
+                                    <div class="followup-warning">
+                                        Lịch tái khám không còn ở trạng thái đề xuất. Không chỉnh sửa lịch này từ bệnh án.
+                                    </div>
+                                }
+
+                                @if (!Completed && !FollowUpLocked)
+                                {
+                                    <div class="doctor-actions" style="margin-top: 14px;">
+                                        <button type="button" class="button-primary" disabled="@Busy" @onclick="SaveFollowUpAsync">
+                                            ✓ Lưu chỉ định tái khám
+                                        </button>
+
+                                        @if (!string.IsNullOrWhiteSpace(FollowUpSuccess))
+                                        {
+                                            <span class="mr-badge mr-green">✓ @FollowUpSuccess</span>
+                                        }
+                                    </div>
+                                }
+                            </section>
+                        }
+
+                        
+                        @* ==================== NEXT WORKFLOW ==================== *@
+
+                        @if (!Completed)
+                        {
+                            <div class="mr-section-head">
+                                <div>
+                                    <span class="mr-eyebrow">QUY TRÌNH KHÁM BỆNH</span>
+                                    <h3>Tiếp tục quy trình khám</h3>
+                                    <p>Thực hiện các bước còn lại của lượt khám.</p>
+                                </div>
+                            </div>
+
+                            <div class="mr-workflow-grid">
+
+                                <div class="mr-workflow-column">
+
+                                    <div class="mr-workflow-card">
+
+                                        <div class="mr-icon">⚗</div>
+
+                                        <h4>Chỉ định xét nghiệm</h4>
+
+                                        <p>
+                                            @(Bool(Record, "hasLabOrders")
+                                                ? "Hồ sơ đã có chỉ định xét nghiệm."
+                                                : "Tạo phiếu xét nghiệm nếu cần.")
+                                        </p>
+
+                                    </div>
+
+                                    <button class="mr-button mr-button-blue" disabled="@(Busy || Editing ||
+                                                !CanCreateLab(Record))" @onclick="OpenLabs">
+
+                                        @(Bool(Record, "hasLabOrders")
+                                            ? "✓ Đã chỉ định"
+                                            : "Chỉ định xét nghiệm →")
+
+                                    </button>
+
+                                </div>
+
+                                <div class="mr-workflow-column">
+
+                                    <div class="mr-workflow-card">
+
+                                        <div class="mr-icon">✎</div>
+
+                                        <h4>Kê đơn thuốc</h4>
+
+                                        <p>
+                                            @(Bool(Record, "hasPrescription")
+                                                ? "Hồ sơ đã có đơn thuốc."
+                                                : "Chuyển đến trang kê đơn.")
+                                        </p>
+
+                                    </div>
+
+                                    <button class="mr-button mr-button-blue" disabled="@(Busy || Editing ||
+                                                !CanCreatePrescription(Record))" @onclick="OpenPrescription">
+
+                                        @(Bool(Record, "hasPrescription")
+                                            ? "✓ Đã kê đơn"
+                                            : "Kê đơn thuốc →")
+
+                                    </button>
+
+                                </div>
+
+                                <div class="mr-workflow-column">
+
+                                    <div class="mr-workflow-card">
+
+                                        <div class="mr-icon mr-icon-green">✓</div>
+
+                                        <h4>Hoàn thành hồ sơ khám</h4>
+
+                                        <p>
+                                            Kết thúc lượt khám khi đủ điều kiện.
+                                        </p>
+
+                                    </div>
+
+                                    @if (!string.IsNullOrWhiteSpace(CompletionWarning))
+                                    {
+                                        <div class="mr-warning mr-warning-small">
+                                            @CompletionWarning
+                                        </div>
+                                    }
+
+                                    <button class="mr-button mr-button-green" disabled="@(!CanComplete)" @onclick="() => Confirming = true">
+                                        Hoàn thành hồ sơ ✓
+                                    </button>
+
+                                </div>
+
+                            </div>
+
+                            @if (Confirming)
+                            {
+                                <ClinicDetailModal Title="Xác nhận hoàn thành hồ sơ khám" OnClose="() => Confirming = false" CanClose="@(!Busy)"
+                                                   ErrorMessage="@Error">
+                                    <div class="mr-confirm-box">
+
+                                        <h3>Xác nhận hoàn thành hồ sơ #@RecordId</h3>
+
+                                        <p>
+                                            Sau khi hoàn thành, bác sĩ không thể
+                                            chỉnh sửa bệnh án, thêm xét nghiệm
+                                            hoặc thay đổi đơn thuốc.
+                                        </p>
+
+                                        <div class="doctor-actions">
+
+                                            <button class="mr-button mr-button-green" style="width:auto" disabled="@(Busy || !CanFinish(Record))"
+                                                    @onclick="CompleteRecordAsync">
+                                                Xác nhận hoàn thành
+                                            </button>
+
+                                            <button class="button-outline" disabled="@Busy" @onclick="() => Confirming = false">
+                                                Quay lại
+                                            </button>
+
+                                        </div>
+
+                                    </div>
+                                </ClinicDetailModal>
+                            }
+                        }
+                    }
+                }
+
+                @if (!Confirming && !string.IsNullOrWhiteSpace(Error))
+                {
+                    <div class="error-banner">@Error</div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Success))
+                {
+                    <div class="success-banner">@Success</div>
+                }
+
+            </section>
+        }
+        else
+        {
+            <div class="panel empty-table">
+                Không tìm thấy lịch khám thuộc quyền phụ trách.
+            </div>
+        }
+
+    }
+
+    <style>
+        .lab-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px 24px;
+            padding: 14px 16px;
+            background: #f4f8fd;
+            border: 1px solid #d7e4f4;
+            border-left: 4px solid #1762a6;
+            border-radius: 10px;
+            margin-bottom: 18px;
+        }
+
+        .lab-meta-item {
+            font-size: 13px;
+            color: #5b7594;
+        }
+
+        .lab-meta-val {
+            color: #122e52;
+            margin-left: 6px;
+        }
+
+        .lab-section-title {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.9px;
+            color: #6582a2;
+            margin-bottom: 10px;
+        }
+
+        .lab-table-wrap {
+            overflow-x: auto;
+            border: 1px solid #e1eaf4;
+            border-radius: 10px;
+            margin-bottom: 16px;
+        }
+
+        .lab-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .lab-table th {
+            background: #f8fafd;
+            color: #5b7594;
+            font-weight: 700;
+            padding: 10px 14px;
+            text-align: left;
+            border-bottom: 1px solid #e1eaf4;
+        }
+
+        .lab-table td {
+            padding: 11px 14px;
+            color: #18365a;
+            border-bottom: 1px solid #edf2f8;
+        }
+
+        .lab-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .lab-row-abnormal {
+            background: #fff9f9;
+        }
+
+        .lab-val-danger {
+            color: #dc2626;
+            font-weight: 800;
+            font-size: 14px;
+        }
+
+        .lab-val-normal {
+            color: #167a5c;
+            font-weight: 700;
+        }
+
+        .lab-badge-abnormal {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .lab-badge-normal {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            background: #e6f7f1;
+            color: #167a5c;
+        }
+
+        .lab-note-box {
+            padding: 13px 16px;
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-left: 4px solid #d97706;
+            border-radius: 10px;
+        }
+
+        .lab-note-title {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            color: #92400e;
+            margin-bottom: 5px;
+        }
+
+        .lab-note-text {
+            font-size: 13px;
+            color: #78350f;
+            line-height: 1.5;
+            white-space: pre-wrap;
+        }
+
+        .followup-info-grid.followup-grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 20px;
+            margin-top: 14px;
+        }
+
+        @@media (max-width: 900px) {
+            .followup-info-grid.followup-grid-3 {
+                grid-template-columns: 1fr;
+            }
+        }
+
+
+        @@media (max-width: 700px) {
+            .lab-meta-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .mr-patient-header {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            flex-wrap: wrap;
+            padding: 22px;
+            background: #edf6ff;
+            border: 1px solid #d5e6f7;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+
+        .mr-avatar {
+            width: 54px;
+            height: 54px;
+            display: grid;
+            place-items: center;
+            background: #d8eafe;
+            color: #176db5;
+            font-weight: 800;
+            border-radius: 50%;
+        }
+
+        .mr-patient-info {
+            flex: 1;
+        }
+
+        .mr-patient-info h2 {
+            margin: 0 0 6px;
+            color: #153a60;
+        }
+
+        .mr-patient-info p {
+            margin: 5px 0;
+            color: #71859a;
+            font-size: 13px;
+        }
+
+        .mr-badge {
+            padding: 7px 12px;
+            border-radius: 30px;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .mr-blue {
+            color: #176db5;
+            background: #e1efff;
+        }
+
+        .mr-green {
+            color: #25805f;
+            background: #e5f6ee;
+        }
+
+        .mr-orange {
+            color: #956321;
+            background: #fff4da;
+        }
+
+        .mr-section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding-top: 24px;
+            margin: 25px 0 18px;
+            border-top: 1px solid #e0e9f2;
+        }
+
+        .mr-section-head h3 {
+            margin: 0 0 7px;
+            color: #153a60;
+            font-size: 19px;
+        }
+
+        .mr-section-head p {
+            margin: 0;
+            color: #71859a;
+            font-size: 13px;
+        }
+
+        .mr-textarea[readonly] {
+            background: #f3f7fb;
+            color: #52677e;
+            cursor: default;
+            resize: none;
+        }
+
+        .mr-note,
+        .mr-result-card,
+        .mr-workflow-card {
+            padding: 20px;
+            background: #f5f9fc;
+            border: 1px solid #dce8f2;
+            border-radius: 12px;
+            margin-bottom: 14px;
+        }
+
+        .mr-note p {
+            margin: 8px 0;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .mr-result-text {
+            padding: 18px;
+            margin-top: 12px;
+            background: white;
+            border-radius: 8px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.8;
+        }
+
+        .mr-result-card summary {
+            color: #176db5;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 13px;
+        }
+
+        .mr-warning,
+        .mr-locked {
+            padding: 15px;
+            margin: 12px 0;
+            border-radius: 10px;
+            font-size: 13px;
+            line-height: 1.7;
+        }
+
+        .mr-warning {
+            color: #956321;
+            background: #fff8e9;
+            border: 1px solid #eed9b0;
+        }
+
+        .mr-warning-small {
+            padding: 10px 12px;
+            margin: 0;
+            font-size: 12px;
+        }
+
+        .mr-locked,
+        .mr-confirm-box {
+            color: #25805f;
+            background: #eaf7f0;
+            border: 1px solid #cbe9d8;
+        }
+
+        .mr-confirm-box {
+            padding: 20px;
+            margin-top: 20px;
+            border-radius: 12px;
+        }
+
+        .mr-eyebrow {
+            display: block;
+            margin-bottom: 10px;
+            font-size: 11px;
+            letter-spacing: 1.5px;
+            color: #4383b7;
+            font-weight: 800;
+        }
+
+        .mr-workflow-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .mr-workflow-column {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        .mr-workflow-card {
+            flex: 1;
+            margin: 0;
+        }
+
+        .mr-workflow-card h4 {
+            color: #153a60;
+            margin: 14px 0 8px;
+        }
+
+        .mr-workflow-card p {
+            color: #71859a;
+            font-size: 13px;
+            line-height: 1.8;
+        }
+
+        .mr-icon {
+            width: 44px;
+            height: 44px;
+            display: grid;
+            place-items: center;
+            border-radius: 10px;
+            color: #176db5;
+            background: #e1efff;
+            font-size: 23px;
+            font-weight: 700;
+        }
+
+        .mr-icon-green {
+            color: #25805f;
+            background: #e2f4eb;
+        }
+
+        .mr-button {
+            width: 100%;
+            min-height: 48px;
+            padding: 12px;
+            border: 0;
+            border-radius: 9px;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            color: white;
+            cursor: pointer;
+        }
+
+        .mr-button-blue {
+            background: #176db5;
+        }
+
+        .mr-button-green {
+            background: #25805f;
+        }
+
+        .mr-button:disabled {
+            background: #e7edf3;
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        .mr-total {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 16px;
+            margin: 14px 0;
+            background: #edf6ff;
+            border-radius: 9px;
+        }
+
+        .mr-inline-form {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        @@media (max-width: 1050px) {
+            .mr-workflow-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* =====================================================
+                                           PRESCRIPTION CARD
+                                           ===================================================== */
+
+        .app-shell .content .mr-rx-card {
+
+            box-sizing: border-box;
+
+            width: 100%;
+            min-width: 0;
+
+            margin: 20px 0 28px;
+            padding: 26px;
+
+            background: #ffffff !important;
+
+            border: 1.5px solid #bccfdf !important;
+            border-bottom: 4px solid #1769aa !important;
+
+            border-radius: 16px;
+
+            box-shadow:
+                0 5px 18px rgba(17, 47, 83, .06);
+        }
+
+        /* ==================== HEADER ==================== */
+
+        .mr-rx-card .mr-rx-header {
+
+            display: flex !important;
+
+            align-items: center;
+            flex-wrap: wrap;
+
+            gap: 16px;
+
+            padding: 0 0 22px;
+            margin: 0 0 22px;
+
+            border-bottom: 1px solid #d8e3ed;
+        }
+
+        .mr-rx-card .mr-rx-icon {
+
+            display: flex !important;
+
+            align-items: center;
+            justify-content: center;
+
+            flex-shrink: 0;
+
+            width: 56px;
+            height: 56px;
+
+            background: #e5f0fb !important;
+
+            color: #1769aa !important;
+
+            border: 1px solid #d1e2f2;
+            border-radius: 13px;
+        }
+
+        .mr-rx-card .mr-rx-title {
+
+            flex: 1;
+
+            min-width: 0;
+        }
+
+        .mr-rx-card .mr-rx-title>span {
+
+            display: block;
+
+            margin: 0 0 6px;
+
+            font-size: 11px;
+            font-weight: 800;
+
+            letter-spacing: 1.2px;
+
+            color: #6585a2;
+        }
+
+        .mr-rx-card .mr-rx-title h3 {
+
+            margin: 0 0 6px !important;
+
+            color: #163b60;
+
+            font-size: 23px;
+            font-weight: 800;
+
+            line-height: 1.4;
+        }
+
+        .mr-rx-card .mr-rx-title p {
+
+            margin: 0 !important;
+
+            color: #8295a6;
+
+            font-size: 13px;
+        }
+
+        /* ==================== STATUS ==================== */
+
+        .mr-rx-card .mr-rx-status {
+
+            display: inline-flex !important;
+
+            align-items: center;
+
+            gap: 8px;
+
+            padding: 9px 14px;
+
+            border-radius: 8px;
+
+            font-size: 12px;
+
+            font-weight: 700;
+
+            white-space: nowrap;
+        }
+
+        .mr-rx-card .mr-rx-status::before {
+
+            content: "";
+
+            width: 7px;
+            height: 7px;
+
+            background: currentColor;
+
+            border-radius: 50%;
+        }
+
+        .mr-rx-card .mr-rx-status-saved {
+
+            background: #e7f1fa !important;
+
+            color: #1769aa !important;
+
+            border: 1px solid #cddfee;
+        }
+
+        .mr-rx-card .mr-rx-status-draft {
+
+            background: #fff5df !important;
+
+            color: #aa791e !important;
+
+            border: 1px solid #eddbb3;
+        }
+
+        /* =====================================================
+                                           SUMMARY CARDS
+                                           ===================================================== */
+
+        .mr-rx-card .mr-rx-summary {
+
+            display: grid !important;
+
+            grid-template-columns:
+                repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+
+            gap: 16px;
+
+            margin: 0 0 28px;
+        }
+
+        .mr-rx-card .mr-rx-stat {
+
+            box-sizing: border-box;
+
+            display: flex !important;
+
+            flex-direction: column;
+            justify-content: center;
+
+            gap: 12px;
+
+            min-width: 0;
+            min-height: 110px;
+
+            padding: 18px 20px;
+
+            background: #f2f7fc !important;
+
+            border: 1px solid #d0deeb;
+            border-bottom: 3px solid #1769aa;
+
+            border-radius: 12px;
+        }
+
+        .mr-rx-card .mr-rx-stat>span {
+
+            display: block !important;
+
+            margin: 0;
+
+            font-size: 13px;
+
+            font-weight: 700;
+
+            color: #1769aa !important;
+        }
+
+        .mr-rx-card .mr-rx-stat>strong {
+
+            display: block !important;
+
+            margin: 0;
+
+            color: #1769aa !important;
+
+            font-size: 30px;
+
+            font-weight: 800;
+
+            line-height: 1.2;
+
+            overflow-wrap: anywhere;
+        }
+
+        .mr-rx-card .mr-rx-stat>.mr-rx-stat-status {
+
+            font-size: 18px;
+
+            line-height: 1.5;
+        }
+
+        /* ==================== TABLE TITLE ==================== */
+
+        .mr-rx-card .mr-rx-table-title {
+
+            display: flex;
+
+            flex-direction: column;
+
+            gap: 6px;
+
+            margin-bottom: 16px;
+        }
+
+        .mr-rx-card .mr-rx-table-title h4 {
+
+            margin: 0 !important;
+
+            color: #173b5c;
+
+            font-size: 17px;
+
+            font-weight: 800;
+        }
+
+        .mr-rx-card .mr-rx-table-title p {
+
+            margin: 0 !important;
+
+            color: #8093a5;
+
+            font-size: 13px;
+        }
+
+        /* =====================================================
+                                           MEDICATION TABLE
+                                           ===================================================== */
+
+        .mr-rx-card .mr-rx-table-wrap {
+
+            box-sizing: border-box;
+
+            width: 100%;
+            max-width: 100%;
+
+            overflow-x: auto;
+
+            border: 1px solid #cbd9e6;
+
+            border-radius: 11px;
+
+            margin: 0;
+        }
+
+        .mr-rx-card table.mr-rx-table {
+
+            width: 100%;
+
+            min-width: 720px;
+
+            border-collapse: collapse;
+
+            margin: 0 !important;
+        }
+
+        .mr-rx-card .mr-rx-table thead th {
+
+            padding: 16px 14px !important;
+
+            background: #e9f1fa !important;
+
+            color: #365e80 !important;
+
+            font-size: 12px;
+
+            font-weight: 700;
+
+            text-align: left;
+
+            white-space: nowrap;
+        }
+
+        .mr-rx-card .mr-rx-table tbody td {
+
+            padding: 19px 14px !important;
+
+            border-bottom: 1px solid #e0e8f0;
+
+            color: #36536e;
+
+            font-size: 13px;
+
+            vertical-align: middle;
+        }
+
+        .mr-rx-card .mr-rx-table tbody tr:last-child td {
+
+            border-bottom: none;
+        }
+
+        .mr-rx-card .mr-rx-table tbody tr:hover {
+
+            background: #f5f9fd;
+        }
+
+        .mr-rx-card .mr-rx-med-name {
+
+            color: #173b5c;
+
+            font-weight: 750;
+        }
+
+        /* Quantity badge */
+
+        .mr-rx-card .mr-rx-quantity {
+
+            display: inline-flex !important;
+
+            align-items: center;
+            justify-content: center;
+
+            min-width: 34px;
+
+            min-height: 30px;
+
+            padding: 4px 9px;
+
+            background: #e5effa !important;
+
+            color: #1769aa !important;
+
+            border-radius: 7px;
+
+            font-weight: 700;
+        }
+
+        .mr-rx-card .mr-rx-dosage {
+
+            min-width: 140px;
+
+            line-height: 1.7;
+
+            white-space: pre-wrap;
+
+            overflow-wrap: anywhere;
+        }
+
+        .mr-rx-card .mr-rx-price {
+
+            white-space: nowrap;
+
+            font-variant-numeric: tabular-nums;
+        }
+
+        .mr-rx-card .mr-rx-price strong {
+
+            color: #1769aa;
+
+            font-weight: 750;
+        }
+
+        /* =====================================================
+                                           PRESCRIPTION NOTES
+                                           ===================================================== */
+
+        .mr-rx-card .mr-rx-notes {
+
+            padding: 16px 18px;
+
+            margin-top: 20px;
+
+            background: #f2f7fc;
+
+            border: 1px solid #d4e1ed;
+
+            border-left: 4px solid #1769aa;
+
+            border-radius: 10px;
+        }
+
+        .mr-rx-card .mr-rx-notes>strong {
+
+            display: block;
+
+            color: #173b5c;
+
+            font-size: 13px;
+        }
+
+        .mr-rx-card .mr-rx-notes p {
+
+            margin: 8px 0 0 !important;
+
+            color: #526f8a;
+
+            line-height: 1.7;
+
+            white-space: pre-wrap;
+
+            overflow-wrap: anywhere;
+        }
+
+        /* =====================================================
+                                           TOTAL AMOUNT
+                                           ===================================================== */
+
+        .mr-rx-card .mr-rx-total {
+
+            display: flex !important;
+
+            justify-content: space-between;
+            align-items: center;
+
+            flex-wrap: wrap;
+
+            gap: 18px;
+
+            margin: 24px 0 0;
+
+            padding: 22px;
+
+            background: #eaf3fc !important;
+
+            border: 1px solid #c5daed;
+
+            border-radius: 12px;
+        }
+
+        .mr-rx-card .mr-rx-total>div {
+
+            display: flex !important;
+
+            flex-direction: column;
+
+            gap: 7px;
+        }
+
+        .mr-rx-card .mr-rx-total span {
+
+            display: block;
+
+            color: #1769aa;
+
+            font-size: 15px;
+
+            font-weight: 750;
+        }
+
+        .mr-rx-card .mr-rx-total small {
+
+            display: block;
+
+            color: #718ba4;
+
+            font-size: 12px;
+
+            font-weight: 400;
+        }
+
+        .mr-rx-card .mr-rx-total>strong {
+
+            color: #1769aa !important;
+
+            font-size: clamp(22px, 2vw, 29px);
+
+            font-weight: 850;
+
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* =====================================================
+                                           READ ONLY
+                                           ===================================================== */
+
+        .mr-rx-card .mr-rx-readonly {
+
+            display: flex !important;
+
+            align-items: center;
+
+            gap: 10px;
+
+            margin-top: 18px;
+
+            padding: 14px 16px;
+
+            background: #e9f6ef !important;
+
+            color: #25805f !important;
+
+            border: 1px solid #cce5d7;
+
+            border-radius: 9px;
+
+            font-size: 12px;
+
+            line-height: 1.7;
+        }
+
+        .mr-rx-card .mr-rx-readonly svg {
+
+            flex-shrink: 0;
+        }
+
+        /* ==================== ACTIONS ==================== */
+
+        .mr-rx-card .mr-rx-actions {
+
+            display: flex;
+
+            justify-content: flex-end;
+
+            margin-top: 20px;
+        }
+
+        .mr-rx-card .mr-rx-actions button {
+
+            min-height: 42px;
+
+            border-radius: 9px;
+        }
+
+        /* =====================================================
+                                           NO PRESCRIPTION
+                                           ===================================================== */
+
+        .app-shell .content .mr-rx-empty {
+
+            display: flex !important;
+
+            flex-direction: column;
+
+            justify-content: center;
+            align-items: center;
+
+            gap: 12px;
+
+            min-height: 155px;
+
+            margin: 18px 0 24px;
+
+            padding: 26px;
+
+            background: #f3f7fc;
+
+            border: 1px dashed #b5cadd;
+
+            border-radius: 13px;
+
+            text-align: center;
+        }
+
+        .mr-rx-empty .mr-rx-empty-icon {
+
+            display: flex;
+
+            align-items: center;
+            justify-content: center;
+
+            width: 48px;
+            height: 48px;
+
+            background: #e3effb;
+
+            color: #1769aa;
+
+            border-radius: 12px;
+        }
+
+        .mr-rx-empty strong {
+
+            color: #365d7d;
+
+            font-size: 15px;
+        }
+
+        .mr-rx-empty p {
+
+            color: #8093a5;
+
+            font-size: 13px;
+
+            margin: 0 !important;
+        }
+
+        /* =====================================================
+                                           RESPONSIVE
+                                           ===================================================== */
+
+        @@media (max-width: 700px) {
+
+            .app-shell .content .mr-rx-card {
+
+                padding: 16px;
+            }
+
+            .mr-rx-card .mr-rx-summary {
+
+                grid-template-columns: 1fr;
+            }
+
+            .mr-rx-card .mr-rx-stat {
+
+                min-height: 80px;
+            }
+
+            .mr-rx-card .mr-rx-total {
+
+                padding: 16px;
+            }
+
+            .mr-rx-card .mr-rx-title h3 {
+
+                font-size: 19px;
+            }
+        }
+    </style>
+
+@code {
+    private string RecordStatusFilter = "all";
+
+    private void ChangeRecordFilter(string status)
+    {
+        RecordStatusFilter = status;
+        CurrentPage = 1;
+    }
+
+    private void ResetRecordFilters()
+    {
+        Search = "";
+        RecordStatusFilter = "all";
+        CurrentPage = 1;
+    }
+
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "appointmentId")]
+    public int? RequestedAppointmentId { get; set; }
+
+    private bool DetailMode => RequestedAppointmentId is > 0;
+
+    private List<JsonElement> Records = [];
+    private List<JsonElement> Services = [];
+
+    private JsonElement Appointment;
+    private JsonElement Record;
+
+    private ClinicalForm Form = new();
+
+    private bool FollowUpLocked =>
+        Int(Record, "followUpAppointmentId") > 0 &&
+        Str(Record, "followUpStatus")
+            .Replace("_", "")
+            .Replace("-", "")
+            .ToLowerInvariant()
+            is not ("pendingfollowup" or "5" or "cancelled" or "4");
+
+    private static DateTime? ReadFollowUpDate(JsonElement record)
+    {
+        return DateTime.TryParseExact(
+            Str(record, "followUpProposedDate"),
+            "yyyy-MM-dd",
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None,
+            out var date)
+
+            ? date.Date
+
+            : null;
+    }
+
+    private bool Busy;
+    private bool Editing;
+    private bool Confirming;
+    private bool DetailReady;
+
+    private bool Started;
+    private bool RefreshPending;
+
+    private int? LoadedAppointmentId;
+    private int NewServiceId;
+
+    private string? Error;
+    private string? LoadError;
+    private string? Success;
+    private string? FollowUpSuccess;
+
+    private int RecordId => Int(Record, "id");
+
+    private bool HasRecord => RecordId > 0;
+
+    private bool Completed =>
+        AppointmentState(Appointment) == "completed"
+        || (HasRecord && IsCompleted(Record));
+
+    private bool CanModifyServices =>
+        DetailReady
+        && HasRecord
+        && !Completed
+        && IsDraft(Record)
+        && SummaryReady(Record)
+        && !Editing
+        && !Busy
+        && !Confirming;
+
+    private bool CanComplete =>
+        DetailReady
+        && !Busy
+        && !Editing
+        && !Completed
+        && !Confirming
+        && CanFinish(Record);
+
+    private List<JsonElement> RegisteredServices =>
+        Children(HasRecord ? Record : Appointment, "registeredServices");
+
+    private List<JsonElement> Orders =>
+        Children(Record, "serviceOrders");
+
+    private List<JsonElement> LabResults =>
+        Children(Record, "labResults");
+
+    private List<JsonElement> AvailableServices =>
+        Services
+            .Where(x =>
+                Bool(x, "isActive")
+                && !Bool(x, "requiresLabResult")
+                && !Orders.Any(o =>
+                    Int(o, "serviceId") == Int(x, "id")
+                    && !OrderCancelled(o)))
+            .OrderBy(x => Str(x, "name"))
+            .ToList();
+
+    private string? CompletionWarning
+    {
+        get
+        {
+            if (!SummaryReady(Record))
+                return "Chưa xác minh đầy đủ dữ liệu hồ sơ.";
+
+            if (Bool(Record, "hasPendingLabOrders"))
+                return "⚠ Đang chờ kết quả xét nghiệm hoặc xác nhận kết quả.";
+
+            if (Bool(Record, "hasPendingServiceOrders"))
+                return "⚠ Còn dịch vụ chưa hoàn thành.";
+
+            if (Bool(Record, "hasUnconfirmedPrescription"))
+                return "⚠ Đơn thuốc chưa được xác nhận.";
+
+            if (Editing)
+                return "Vui lòng lưu thay đổi trước khi tiếp tục.";
+
+            if (string.IsNullOrWhiteSpace(Str(Record, "diagnosis"))
+                || string.IsNullOrWhiteSpace(Str(Record, "treatment")))
+                return "Cần nhập đầy đủ chẩn đoán và hướng điều trị.";
+
+            return null;
+        }
+    }
+
+    // ==================== SEARCH / PAGINATION ====================
+
+    private string _search = "";
+
+    private string Search
+    {
+        get => _search;
+        set
+        {
+            _search = value;
+            CurrentPage = 1;
+        }
+    }
+
+    private int CurrentPage = 1;
+    private const int PageSize = 8;
+
+    private List<JsonElement> FilteredRecords =>
+        Records
+            .Where(x =>
+                RecordStatusFilter == "all" ||
+                (RecordStatusFilter == "draft" && IsDraft(x)) ||
+                (RecordStatusFilter == "completed" && IsCompleted(x)))
+            .Where(x =>
+                string.IsNullOrWhiteSpace(Search)
+                || Int(x, "id").ToString().Contains(Search.Trim())
+                || Int(x, "patientId").ToString().Contains(Search.Trim())
+                || PatientName(x).Contains(
+                    Search.Trim(),
+                    StringComparison.OrdinalIgnoreCase)
+                || Str(x, "diagnosis").Contains(
+                    Search.Trim(),
+                    StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => ReadTime(x, "createdAt"))
+            .ToList();
+
+    private int TotalPages =>
+        Math.Max(1, (int)Math.Ceiling(
+            FilteredRecords.Count / (double)PageSize));
+
+    private IEnumerable<JsonElement> PagedRecords =>
+        FilteredRecords
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+            .Take(PageSize);
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        Started = true;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Started && LoadedAppointmentId != RequestedAppointmentId)
+        {
+            Editing = false;
+            Confirming = false;
+            DetailReady = false;
+
+            Record = default;
+            Appointment = default;
+            Form = new();
+
+            await LoadAsync();
+        }
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    // ==================== LOAD DATA ====================
+
+    private async Task LoadAsync()
+    {
+        if (Busy)
+        {
+            RefreshPending = true;
+            return;
+        }
+
+        Busy = true;
+        LoadError = null;
+
+        try
+        {
+            do
+            {
+                RefreshPending = false;
+
+                var token = await TokenAsync();
+
+                if (DetailMode)
+                {
+                    await LoadDetailAsync(token);
+                }
+                else
+                {
+                    var json = await Api.GetAsync<JsonElement>(
+                        "api/medicalrecords/doctor/me",
+                        token);
+
+                    Records = Rows(json);
+
+                    CurrentPage =
+                        Math.Min(CurrentPage, TotalPages);
+                }
+
+                LoadedAppointmentId = RequestedAppointmentId;
+
+            } while (RefreshPending);
+        }
+        catch (Exception ex)
+        {
+            DetailReady = false;
+            Confirming = false;
+
+            LoadError = "Không tải được hồ sơ: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task LoadDetailAsync(string token)
+    {
+        DetailReady = false;
+
+        var appointmentId = RequestedAppointmentId ?? 0;
+
+        var appointmentJson = await Api.GetAsync<JsonElement>(
+            "api/appointments/doctor/me",
+            token);
+
+        Appointment = Rows(appointmentJson)
+            .FirstOrDefault(x =>
+                Int(x, "id") == appointmentId);
+
+        if (Int(Appointment, "id") <= 0)
+        {
+            Record = default;
+            Editing = false;
+
+            throw new InvalidOperationException(
+                "Không tìm thấy lịch khám được phân công.");
+        }
+
+        var state = AppointmentState(Appointment);
+
+        if (state is not ("inprogress" or "completed"))
+        {
+            throw new InvalidOperationException(
+                "Lịch khám chưa được bắt đầu.");
+        }
+
+        var hadRecord = HasRecord;
+
+        try
+        {
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/medicalrecords/appointment/{appointmentId}",
+                token);
+
+            var record = Unwrap(json);
+
+            if (Int(record, "id") <= 0
+                || Int(record, "appointmentId") != appointmentId)
+            {
+                throw new InvalidOperationException(
+                    "API trả hồ sơ không hợp lệ.");
+            }
+
+            Record = record.Clone();
+
+            // Giữ nội dung đang nhập khi SignalR cập nhật.
+            // Nếu hồ sơ đã hoàn thành thì bắt buộc khóa lại.
+
+            if (!Editing || Completed || !hadRecord)
+            {
+                LoadFormFromRecord();
+
+                Editing = false;
+            }
+
+            if (Completed || !CanFinish(Record))
+                Confirming = false;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            if (hadRecord
+                || Int(Appointment, "medicalRecordId") > 0
+                || state == "completed")
+            {
+                throw new InvalidOperationException(
+                    "Không tải được hồ sơ đã tồn tại.");
+            }
+
+            Record = default;
+
+            if (!Editing)
+            {
+                Form = new ClinicalForm
+                {
+                    Symptoms = Str(Appointment, "notes")
+                };
+            }
+
+            Editing = true;
+        }
+
+        if (HasRecord && !Completed)
+        {
+            var json = await Api.GetAsync<JsonElement>(
+                "api/Services",
+                token);
+
+            Services = Rows(json);
+        }
+        else
+        {
+            Services = [];
+        }
+
+        DetailReady = true;
+    }
+
+    // ==================== NAVIGATION ====================
+
+    private void OpenDetail(int appointmentId)
+    {
+        Navigation.NavigateTo(
+            $"/doctor/medical-records?appointmentId={appointmentId}");
+    }
+
+    private void BackToList()
+    {
+        Navigation.NavigateTo("/doctor/medical-records");
+    }
+
+    private void BackToAppointments()
+    {
+        Navigation.NavigateTo("/doctor/appointments");
+    }
+
+    private void OpenLabs()
+    {
+        if (Busy || Editing || !DetailReady
+            || !CanCreateLab(Record))
+            return;
+
+        Navigation.NavigateTo(
+            $"/doctor/lab-results?medicalRecordId={RecordId}"
+            + $"&appointmentId={RequestedAppointmentId}");
+    }
+
+    private void OpenPrescription()
+    {
+        if (Busy || Editing || Completed || !DetailReady)
+            return;
+
+        var prescription = Prop(Record, "prescription");
+
+        if (!CanCreatePrescription(Record)
+            && !IsDraft(prescription))
+            return;
+
+        Navigation.NavigateTo(
+            $"/doctor/prescriptions?medicalRecordId={RecordId}"
+            + $"&appointmentId={RequestedAppointmentId}");
+    }
+
+    // ==================== EDITING ====================
+
+    private const string TimeSlotPrefix = "[Khung giờ dự kiến: ";
+
+    private static (string TimeSlot, string CleanNotes) ParseFollowUpNotes(JsonElement record)
+    {
+        var serverSlot = Str(record, "followUpTimeSlot");
+        var rawNotes = Str(record, "followUpNotes");
+
+        if (!string.IsNullOrWhiteSpace(serverSlot))
+            return (serverSlot, rawNotes);
+
+        if (rawNotes.StartsWith(TimeSlotPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var endIdx = rawNotes.IndexOf(']');
+            if (endIdx > TimeSlotPrefix.Length)
+            {
+                var slot = rawNotes[TimeSlotPrefix.Length..endIdx].Trim();
+                var rest = rawNotes[(endIdx + 1)..].Trim();
+                return (slot, rest);
+            }
+        }
+
+        return ("", rawNotes);
+    }
+
+    private string? BuildFollowUpNotesPayload()
+    {
+        if (!Form.RequiresFollowUp)
+            return null;
+
+        var cleanNotes = Form.FollowUpNotes.Trim();
+        var hasSlot = !string.IsNullOrWhiteSpace(Form.FollowUpTimeSlot);
+
+        if (!hasSlot && string.IsNullOrWhiteSpace(cleanNotes))
+            return null;
+
+        if (!hasSlot)
+            return cleanNotes;
+
+        var prefix = $"{TimeSlotPrefix}{Form.FollowUpTimeSlot.Trim()}]";
+        return string.IsNullOrWhiteSpace(cleanNotes)
+            ? prefix
+            : $"{prefix} {cleanNotes}";
+    }
+
+    private void LoadFormFromRecord()
+    {
+        var (slot, cleanNotes) = ParseFollowUpNotes(Record);
+
+        Form = new ClinicalForm
+        {
+            Symptoms = Str(Record, "symptoms"),
+            Diagnosis = Str(Record, "diagnosis"),
+            Treatment = Str(Record, "treatment"),
+
+            RequiresFollowUp =
+                Bool(Record, "requiresFollowUp"),
+
+            FollowUpDate =
+                ReadFollowUpDate(Record),
+
+            FollowUpTimeSlot =
+                slot,
+
+            FollowUpNotes =
+                cleanNotes,
+
+            IsFreeFollowUp =
+                Bool(Record, "isFreeFollowUp")
+        };
+    }
+
+
+    private void BeginEditing()
+    {
+        if (Busy || Completed || !DetailReady || !IsDraft(Record))
+            return;
+
+        Confirming = false;
+
+        LoadFormFromRecord();
+
+        Editing = true;
+        Success = null;
+    }
+
+    private void CancelEditing()
+    {
+        if (Busy)
+            return;
+
+        Editing = false;
+
+        if (HasRecord)
+        {
+            LoadFormFromRecord();
+        }
+        else
+        {
+            BackToAppointments();
+        }
+    }
+
+    // ==================== SAVE RECORD ====================
+
+    private async Task SaveRecordAsync()
+    {
+        if (Busy || !Editing || Completed || !DetailReady)
+            return;
+
+        if (AppointmentState(Appointment) != "inprogress")
+            return;
+
+        if (HasRecord && !IsDraft(Record))
+            return;
+
+        if (Form.Symptoms.Length > 2000
+            || Form.Diagnosis.Length > 2000
+            || Form.Treatment.Length > 2000)
+        {
+            Error = "Mỗi trường hồ sơ tối đa 2000 ký tự.";
+            return;
+        }
+
+        await ExecuteAsync(async token =>
+        {
+            if (!FollowUpLocked &&
+                Form.RequiresFollowUp &&
+                !Form.FollowUpDate.HasValue)
+            {
+                throw new InvalidOperationException(
+                    "Vui lòng chọn ngày dự kiến tái khám.");
+            }
+
+            var combinedNotes = BuildFollowUpNotesPayload();
+
+            if (!FollowUpLocked &&
+                Form.RequiresFollowUp &&
+                (combinedNotes?.Length ?? 0) > 500)
+            {
+                throw new InvalidOperationException(
+                    "Ghi chú tái khám tối đa 500 ký tự.");
+            }
+
+            var payload = new
+            {
+                Symptoms = Form.Symptoms.Trim(),
+                Diagnosis = Form.Diagnosis.Trim(),
+                Treatment = Form.Treatment.Trim(),
+
+                RequiresFollowUp = FollowUpLocked
+                    ? (bool?)null
+                    : Form.RequiresFollowUp,
+
+                FollowUpProposedDate =
+                    Form.RequiresFollowUp &&
+                    Form.FollowUpDate.HasValue
+                        ? (DateOnly?)DateOnly.FromDateTime(
+                            Form.FollowUpDate.Value)
+                        : null,
+
+                FollowUpTimeSlot =
+                    Form.RequiresFollowUp &&
+                    !string.IsNullOrWhiteSpace(Form.FollowUpTimeSlot)
+                        ? Form.FollowUpTimeSlot.Trim()
+                        : null,
+
+                FollowUpNotes = combinedNotes,
+
+                IsFreeFollowUp =
+                    Form.RequiresFollowUp &&
+                    Form.IsFreeFollowUp
+            };
+
+            JsonElement result;
+
+            if (HasRecord)
+            {
+                result = await Api.PutAsync<JsonElement>(
+                    $"api/medicalrecords/{RecordId}",
+                    payload,
+                    token);
+            }
+            else
+            {
+                result = await Api.PostAsync<JsonElement>(
+                    "api/medicalrecords",
+                    new
+                    {
+                        AppointmentId = Int(Appointment, "id"),
+                        payload.Symptoms,
+                        payload.Diagnosis,
+                        payload.Treatment,
+                        payload.RequiresFollowUp,
+                        payload.FollowUpProposedDate,
+                        payload.FollowUpTimeSlot,
+                        payload.FollowUpNotes,
+                        payload.IsFreeFollowUp
+                    },
+                    token);
+            }
+
+            Editing = false;
+
+            var saved = Unwrap(result);
+
+            if (Int(saved, "id") > 0)
+                Record = saved.Clone();
+
+            Success = "Đã lưu hồ sơ khám.";
+
+            // Load lại từ server sau khi lưu.
+            // Form sẽ ở chế độ read-only.
+        });
+    }
+
+
+    // ==================== SERVICES ====================
+
+    private async Task CreateServiceAsync(int serviceId)
+    {
+        if (!CanModifyServices || serviceId <= 0)
+            return;
+
+        if (Orders.Any(x =>
+            Int(x, "serviceId") == serviceId
+            && !OrderCancelled(x)))
+        {
+            Error = "Dịch vụ đã được chỉ định.";
+            return;
+        }
+
+        var service = Services.FirstOrDefault(x =>
+            Int(x, "id") == serviceId && Bool(x, "isActive"));
+
+        if (Int(service, "id") <= 0)
+        {
+            Error = "Không tìm thấy dịch vụ.";
+            return;
+        }
+
+        if (Bool(service, "requiresLabResult"))
+        {
+            if (!CanCreateLab(Record))
+            {
+                Error = "Hồ sơ đã có chỉ định xét nghiệm.";
+                return;
+            }
+
+            OpenLabs();
+            return;
+        }
+
+        await ExecuteAsync(async token =>
+        {
+            await Api.PostAsync<JsonElement>(
+                "api/ServiceOrders",
+                new
+                {
+                    medicalRecordId = RecordId,
+                    serviceId,
+                    notes = (string?)null
+                },
+                token);
+
+            NewServiceId = 0;
+            Success = "Chỉ định dịch vụ thành công.";
+        });
+    }
+
+    private async Task ChangeOrderAsync(
+        int orderId, string operation)
+    {
+        if (!CanModifyServices)
+            return;
+
+        var order = Orders.FirstOrDefault(x =>
+            Int(x, "id") == orderId);
+
+        if (Int(order, "id") <= 0)
+            return;
+
+        var status = Status(order);
+
+        if (operation == "cancel")
+        {
+            if (status is not ("ordered" or "0"))
+                return;
+        }
+        else if (operation == "complete-non-lab")
+        {
+            if (Bool(order, "requiresLabResult")
+                || status is not (
+                    "ordered" or "0" or "inprogress" or "1"))
+                return;
+        }
+        else
+        {
+            return;
+        }
+
+        await ExecuteAsync(async token =>
+        {
+            await Api.PatchAsync<JsonElement>(
+                $"api/ServiceOrders/{orderId}/{operation}",
+                new { },
+                token);
+
+            Success = "Cập nhật chỉ định thành công.";
+        });
+    }
+
+    // ==================== COMPLETE ====================
+
+    private async Task CompleteRecordAsync()
+    {
+        if (Busy || !Confirming || Completed || !HasRecord)
+            return;
+
+        if (string.IsNullOrWhiteSpace(Form.Diagnosis) || string.IsNullOrWhiteSpace(Form.Treatment))
+        {
+            Error = "Cần nhập đầy đủ chẩn đoán và hướng điều trị trước khi hoàn thành.";
+            Confirming = false;
+            return;
+        }
+
+        await ExecuteAsync(async token =>
+        {
+            if (!FollowUpLocked && Form.RequiresFollowUp && !Form.FollowUpDate.HasValue)
+                throw new InvalidOperationException("Vui lòng chọn ngày dự kiến tái khám.");
+
+            var combinedNotes = BuildFollowUpNotesPayload();
+
+            if (!FollowUpLocked && Form.RequiresFollowUp && (combinedNotes?.Length ?? 0) > 500)
+                throw new InvalidOperationException("Ghi chú tái khám tối đa 500 ký tự.");
+
+            // 1. Tự động lưu toàn bộ cập nhật mới nhất (Triệu chứng, Chẩn đoán, Điều trị, Tái khám)
+            var payload = new
+            {
+                Symptoms = Form.Symptoms.Trim(),
+                Diagnosis = Form.Diagnosis.Trim(),
+                Treatment = Form.Treatment.Trim(),
+                RequiresFollowUp = FollowUpLocked ? (bool?)null : Form.RequiresFollowUp,
+                FollowUpProposedDate = Form.RequiresFollowUp && Form.FollowUpDate.HasValue
+                    ? (DateOnly?)DateOnly.FromDateTime(Form.FollowUpDate.Value)
+                    : null,
+                FollowUpTimeSlot = Form.RequiresFollowUp && !string.IsNullOrWhiteSpace(Form.FollowUpTimeSlot)
+                    ? Form.FollowUpTimeSlot.Trim()
+                    : null,
+                FollowUpNotes = combinedNotes,
+                IsFreeFollowUp = Form.RequiresFollowUp && Form.IsFreeFollowUp
+            };
+
+            await Api.PutAsync<JsonElement>($"api/medicalrecords/{RecordId}", payload, token);
+
+            // 2. Chốt hoàn thành hồ sơ khám
+            await Api.PatchAsync<JsonElement>($"api/medicalrecords/{RecordId}/complete", null, token);
+
+            Confirming = false;
+            Editing = false;
+            Success = "Đã lưu toàn bộ thông tin và hoàn thành hồ sơ khám thành công.";
+        });
+    }
+
+
+
+    // ==================== EXECUTE COMMAND ====================
+
+    private async Task ExecuteAsync(Func<string, Task> action)
+    {
+        if (Busy)
+            return;
+
+        Busy = true;
+        Error = null;
+        Success = null;
+        FollowUpSuccess = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await action(token);
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+
+        // Tải lại dữ liệu kể cả khi API báo lỗi,
+        // vì trạng thái có thể đã thay đổi ở actor khác.
+
+        var commandError = Error;
+
+        await LoadAsync();
+
+        if (!string.IsNullOrWhiteSpace(commandError))
+            Error = commandError;
+    }
+    
+
+    private async Task SaveFollowUpAsync()
+    {
+        if (Busy || Completed || !DetailReady || !HasRecord || FollowUpLocked)
+            return;
+
+        if (AppointmentState(Appointment) != "inprogress" || !IsDraft(Record))
+            return;
+
+        await ExecuteAsync(async token =>
+        {
+            if (Form.RequiresFollowUp && !Form.FollowUpDate.HasValue)
+                throw new InvalidOperationException("Vui lòng chọn ngày dự kiến tái khám.");
+
+            var combinedNotes = BuildFollowUpNotesPayload();
+
+            if (Form.RequiresFollowUp && (combinedNotes?.Length ?? 0) > 500)
+                throw new InvalidOperationException("Ghi chú tái khám tối đa 500 ký tự.");
+
+            var payload = new
+            {
+                Symptoms = Str(Record, "symptoms"),
+                Diagnosis = Str(Record, "diagnosis"),
+                Treatment = Str(Record, "treatment"),
+                RequiresFollowUp = (bool?)Form.RequiresFollowUp,
+                FollowUpProposedDate = Form.RequiresFollowUp && Form.FollowUpDate.HasValue
+                    ? (DateOnly?)DateOnly.FromDateTime(Form.FollowUpDate.Value)
+                    : null,
+                FollowUpTimeSlot = Form.RequiresFollowUp && !string.IsNullOrWhiteSpace(Form.FollowUpTimeSlot)
+                    ? Form.FollowUpTimeSlot.Trim()
+                    : null,
+                FollowUpNotes = combinedNotes,
+                IsFreeFollowUp = Form.RequiresFollowUp && Form.IsFreeFollowUp
+            };
+
+            var result = await Api.PutAsync<JsonElement>(
+                $"api/medicalrecords/{RecordId}",
+                payload,
+                token);
+
+            var saved = Unwrap(result);
+            if (Int(saved, "id") > 0)
+                Record = saved.Clone();
+
+            FollowUpSuccess = Form.RequiresFollowUp
+                ? "Đã lưu chỉ định tái khám và tạo lịch đề xuất."
+                : "Đã cập nhật trạng thái không cần tái khám.";
+        });
+    }
+
+
+    private sealed class ClinicalForm
+    {
+        public string Symptoms { get; set; } = "";
+        public string Diagnosis { get; set; } = "";
+        public string Treatment { get; set; } = "";
+
+        public bool RequiresFollowUp { get; set; }
+
+        public DateTime? FollowUpDate { get; set; }
+        public string FollowUpTimeSlot { get; set; } = "";
+
+        public string FollowUpNotes { get; set; } = "";
+
+        public bool IsFreeFollowUp { get; set; }
+    }
+}

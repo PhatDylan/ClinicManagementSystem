@@ -1,0 +1,182 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject IConfiguration Configuration
+@inject ClinicSessionContext Session
+@inject ILogger<ClinicRealtimeClient> Logger
+@inject AuthenticationStateProvider Authentication
+
+@implements IAsyncDisposable
+
+@code {
+
+    [Parameter]
+    public EventCallback OnRefresh { get; set; }
+
+    private readonly CancellationTokenSource Lifetime = new();
+
+    private ClinicRealtimeClient? Realtime;
+
+    private Task? TimerTask;
+
+    private bool Disposed;
+    private bool Refreshing;
+    private bool Pending;
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender || Disposed)
+            return;
+
+        // Component sở hữu connection riêng.
+        // Không Dispose connection của trang khác.
+
+        Realtime = new ClinicRealtimeClient(
+            Configuration,
+            Session,
+            Logger);
+
+        Realtime.ChatChanged += OnChatChangedAsync;
+
+        await RefreshAsync();
+
+        if (Disposed)
+            return;
+
+        TimerTask = RunAsync();
+
+        await ConnectAsync();
+    }
+
+    private async Task ConnectAsync()
+    {
+        if (Disposed || Realtime is null ||
+            Realtime.IsConnected ||
+            Realtime.IsReconnecting)
+        {
+            return;
+        }
+
+        try
+        {
+            var auth = await Authentication
+                .GetAuthenticationStateAsync();
+
+            var token = auth.User
+                .FindFirst("access_token")?.Value;
+
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                await Realtime.ConnectAsync(
+                    token,
+                    Lifetime.Token);
+            }
+        }
+        catch (OperationCanceledException)
+            when (Disposed)
+        {
+        }
+        catch (Exception)
+        {
+            // Timer sẽ thử kết nối lại.
+            // Không ngăn người dùng gửi tin qua API.
+        }
+    }
+
+    private Task OnChatChangedAsync()
+    {
+        return Disposed
+            ? Task.CompletedTask
+            : InvokeAsync(RefreshAsync);
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (Disposed)
+            return;
+
+        if (Refreshing)
+        {
+            Pending = true;
+            return;
+        }
+
+        Refreshing = true;
+
+        try
+        {
+            do
+            {
+                Pending = false;
+
+                await OnRefresh.InvokeAsync();
+
+            } while (Pending && !Disposed);
+        }
+        catch (Exception ex)
+        {
+            if (!Disposed)
+                Logger.LogDebug(
+                    ex,
+                    "Không thể cập nhật dữ liệu Chat.");
+        }
+        finally
+        {
+            Refreshing = false;
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        using var timer = new PeriodicTimer(
+            TimeSpan.FromSeconds(15));
+
+        try
+        {
+            while (await timer.WaitForNextTickAsync(
+                Lifetime.Token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await ConnectAsync();
+
+                    await RefreshAsync();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!Disposed)
+                Logger.LogDebug(ex, "Chat refresh stopped.");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Disposed)
+            return;
+
+        Disposed = true;
+
+        if (Realtime is not null)
+        {
+            Realtime.ChatChanged -= OnChatChangedAsync;
+        }
+
+        await Lifetime.CancelAsync();
+
+        if (TimerTask is not null)
+            await TimerTask;
+
+        if (Realtime is not null)
+            await Realtime.DisposeAsync();
+
+        Lifetime.Dispose();
+    }
+}

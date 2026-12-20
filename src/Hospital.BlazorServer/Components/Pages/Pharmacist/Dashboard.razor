@@ -1,0 +1,1824 @@
+@page "/pharmacist/dashboard"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Pharmacist")]
+
+@using System.Globalization
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Tổng quan Dược sĩ – An Nhiên</PageTitle>
+
+<div class="phd-dashboard">
+
+    
+            @* ==================== WELCOME ==================== *@
+
+<section class="patient-welcome">
+
+    <div class="patient-welcome-content">
+
+        
+        <div class="patient-welcome-eyebrow">
+            <span class="patient-welcome-dot"></span>
+
+            KHÔNG GIAN DƯỢC SĨ /
+
+            <span class="patient-welcome-date">
+                @DateTime.Now.ToString(
+                    "dddd, dd 'tháng' MM, yyyy",
+                    new System.Globalization.CultureInfo("vi-VN")
+                ).ToUpperInvariant()
+            </span>
+        </div>
+
+
+        <h1>
+            Xin chào, dược sĩ <span>@name</span>
+        </h1>
+
+        <p>
+            Tổng quan danh mục thuốc và cấp phát.
+            
+        </p>
+
+    </div>
+
+</section>
+
+    @* ==================== BANNER ==================== *@
+
+    <section class="phd-hero">
+        <div class="phd-hero-content">
+            <span class="phd-eyebrow">
+                <span class="phd-light-dot"></span>
+                QUẦY DƯỢC PHÒNG KHÁM
+            </span>
+
+            <h2>
+                Chăm chút từng loại thuốc,<br />
+                an tâm trong từng lần chăm sóc.
+            </h2>
+
+            <p>
+                Xem thông tin thuốc và thực hiện
+                cấp phát theo đơn bác sĩ.
+            </p>
+
+            <div class="phd-hero-links">
+                <a href="/pharmacist/prescriptions">
+                    Xem đơn thuốc
+                    <span aria-hidden="true">→</span>
+                </a>
+            </div>
+        </div>
+
+        <div class="phd-hero-decoration">
+            <span class="phd-hero-symbol">✚</span>
+        </div>
+    </section>
+
+    @* ==================== METRICS ==================== *@
+
+    <div class="phd-metrics">
+        <div class="phd-metric clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-blue">
+            <div class="phd-metric-heading">
+                <span>Danh mục thuốc</span>
+                <span class="phd-metric-icon">▤</span>
+            </div>
+
+            <strong>
+                @(MedicationsLoaded
+                    ? ActiveMedications.Count.ToString("D2")
+                    : "—")
+            </strong>
+
+            <small>Loại thuốc đang hoạt động</small>
+        </div>
+
+        <div class="phd-metric clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-green">
+            <div class="phd-metric-heading">
+                <span>Còn hàng</span>
+                <span class="phd-metric-icon">✓</span>
+            </div>
+
+            <strong>
+                @(MedicationsLoaded
+                    ? InStockCount.ToString("D2")
+                    : "—")
+            </strong>
+
+            <small>Loại thuốc có số lượng còn lại</small>
+        </div>
+
+        <div class="phd-metric clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-orange">
+            <div class="phd-metric-heading">
+                <span>Đơn chờ cấp phát</span>
+                <span class="phd-metric-icon">◷</span>
+            </div>
+
+            <strong>
+                @(PrescriptionsLoaded
+                    ? PendingPrescriptions.Count.ToString("D2")
+                    : "—")
+            </strong>
+
+            <small>Đơn bác sĩ đã xác nhận</small>
+        </div>
+
+        <div class="phd-metric clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric @(NearestExpiry is null ? "clinic-ui-tone-gray" : "clinic-ui-tone-orange") clinic-final-compact">
+            <div class="phd-metric-heading">
+                <span>Hạn sử dụng gần nhất</span>
+                <span class="phd-metric-icon">▣</span>
+            </div>
+
+            <strong class="phd-expiry-value">
+                @(NearestExpiry is null
+                    ? "—"
+                    : NearestExpiry.Value.ToString("MM/yyyy"))
+            </strong>
+
+            <small>
+                @(NearestExpiryMedication is null
+                    ? "API chưa có dữ liệu hạn sử dụng"
+                    : NearestExpiryMedication.Name)
+            </small>
+        </div>
+    </div>
+
+        @* ==================== MAIN ==================== *@
+
+    <div class="phd-content">
+
+        @* ==================== MEDICATION LIST ==================== *@
+
+        <section class="phd-panel phd-medications">
+
+            @if (!string.IsNullOrWhiteSpace(MedicationError))
+            {
+                <div class="error-banner" style="margin: 18px 22px 0;">
+                    Không tải được danh mục thuốc: @MedicationError
+                </div>
+            }
+
+            <div class="phd-panel-header">
+                <div>
+                    <span class="phd-overline">
+                        TRA CỨU THUỐC
+                    </span>
+
+                    <h3>Danh mục thuốc</h3>
+
+                    <p>
+                        Tra cứu nhanh tồn kho và đơn vị thuốc đang hoạt động tại quầy.
+                    </p>
+                </div>
+
+                <div class="phd-header-actions">
+                    <button type="button"
+                            class="button-outline"
+                            disabled="@Loading"
+                            @onclick="LoadDashboardAsync">
+                        @(Loading ? "Đang tải..." : "Làm mới")
+                    </button>
+
+                    <a class="phd-text-link" href="/pharmacist/inventory">
+                        Danh sách thuốc
+                        <span aria-hidden="true">→</span>
+                    </a>
+                </div>
+            </div>
+
+            @* Bộ lọc thu gọn 1 hàng *@
+            <div class="phd-compact-filter">
+                <div class="phd-filter-pills">
+                    <button type="button"
+                            class="phd-pill @(StockFilter == "all" ? "active" : "")"
+                            @onclick='() => { StockFilter = "all"; }'>
+                        Tất cả <span>@ActiveMedications.Count</span>
+                    </button>
+
+                    <button type="button"
+                            class="phd-pill @(StockFilter == "available" ? "active" : "")"
+                            @onclick='() => { StockFilter = "available"; }'>
+                        Còn hàng <span>@ActiveMedications.Count(x => x.QuantityForDisplay > 0)</span>
+                    </button>
+
+                    <button type="button"
+                            class="phd-pill @(StockFilter == "empty" ? "active" : "")"
+                            @onclick='() => { StockFilter = "empty"; }'>
+                        Hết hàng <span>@ActiveMedications.Count(x => x.QuantityForDisplay == 0)</span>
+                    </button>
+                </div>
+
+                <div class="phd-compact-search">
+                    <input class="admin-input"
+                           placeholder="Tìm tên thuốc hoặc mã..."
+                           @bind="Search"
+                           @bind:event="oninput" />
+
+                    @if (!string.IsNullOrWhiteSpace(Search) || StockFilter != "all")
+                    {
+                        <button type="button"
+                                class="phd-clear-btn"
+                                title="Đặt lại bộ lọc"
+                                @onclick="ResetClinicFilters">
+                            ×
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="phd-list-heading">
+                <span>THUỐC &amp; ĐƠN VỊ</span>
+                <span>SỐ LƯỢNG &amp; TRẠNG THÁI</span>
+            </div>
+
+            <div class="phd-medication-scroll">
+                @if (Loading && !MedicationsLoaded)
+                {
+                    <div class="phd-empty">
+                        Đang tải danh mục thuốc...
+                    </div>
+                }
+                else if (!MedicationsLoaded)
+                {
+                    <div class="phd-empty">
+                        Chưa tải được danh mục thuốc.
+                    </div>
+                }
+                else if (FilteredMedications.Count == 0)
+                {
+                    <div class="phd-empty">
+                        Không tìm thấy thuốc phù hợp.
+                    </div>
+                }
+                else
+                {
+                    @foreach (var medication in FilteredMedications)
+                    {
+                        <div class="phd-medication-row" @key="medication.Id">
+
+                            <div class="phd-medication-icon">
+                                <svg xmlns="http://w3.org" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M10.5 20.5a6.364 6.364 0 0 1-9-9l10-10a6.364 6.364 0 0 1 9 9l-10 10Z" />
+                                    <path d="m8.5 8.5 7 7" />
+                                </svg>
+                            </div>
+
+                            <div class="phd-medication-info">
+                                <strong>@medication.Name</strong>
+
+                                <span>
+                                    @medication.Unit · Mã thuốc #@medication.Id
+                                </span>
+                            </div>
+
+                            <div class="phd-medication-stock">
+                                <strong>
+                                    @medication.QuantityForDisplay
+                                </strong>
+
+                                @if (medication.QuantityForDisplay > 0)
+                                {
+                                    <span class="phd-status available">
+                                        Còn hàng
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="phd-status empty">
+                                        Hết hàng
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+
+
+                @if (FilteredMedications.Count > 3)
+                {
+                    <div class="phd-more">
+                        <a href="/pharmacist/inventory">
+                            Xem tất cả @FilteredMedications.Count thuốc →
+                        </a>
+                    </div>
+                }
+            
+
+            @if (MedicationsLoaded && !HasAvailabilityData)
+            {
+                <div class="phd-note">
+                    Số lượng hiện hiển thị là tồn thực tế.
+                    API chưa trả riêng số lượng đã giữ chỗ hoặc số lượng khả dụng.
+                </div>
+            }
+
+        </section>
+
+        @* ==================== PENDING PRESCRIPTIONS ==================== *@
+
+        <aside class="phd-panel phd-prescription-panel">
+
+            @if (!string.IsNullOrWhiteSpace(PrescriptionError))
+            {
+                <div class="error-banner" style="margin: 18px 22px 0;">
+                    Không tải được đơn chờ cấp phát: @PrescriptionError
+                </div>
+            }
+
+            <div class="phd-panel-header">
+                <div>
+                    <span class="phd-overline">
+                        CẦN XỬ LÝ
+                    </span>
+
+                    <h3>Đơn thuốc chờ cấp phát</h3>
+
+                    <p>
+                        Các đơn đã được bác sĩ xác nhận
+                        và đang chờ dược sĩ xử lý.
+                    </p>
+                </div>
+            </div>
+
+            @if (Loading && !PrescriptionsLoaded)
+            {
+                <div class="phd-empty">
+                    Đang tải đơn thuốc...
+                </div>
+            }
+            else if (!PrescriptionsLoaded)
+            {
+                <div class="phd-empty">
+                    Chưa tải được danh sách đơn thuốc.
+                </div>
+            }
+            else if (PendingPrescriptions.Count == 0)
+            {
+                <div class="phd-prescription-empty">
+                    <div class="phd-empty-symbol">✓</div>
+
+                    <strong>Không có đơn chờ cấp phát</strong>
+
+                    <p>
+                        Các đơn thuốc mới sẽ xuất hiện
+                        tại đây khi bác sĩ xác nhận.
+                    </p>
+                </div>
+            }
+            else
+            {
+                @foreach (var item in RecentPrescriptions)
+                {
+                    <div class="phd-prescription-row" @key="item.Id">
+
+                        <div class="phd-prescription-avatar">
+                            ✎
+                        </div>
+
+                        <div class="phd-prescription-info">
+                            <strong>Đơn thuốc #@item.Id</strong>
+
+                            <span>
+                                Hồ sơ khám #@item.MedicalRecordId
+                            </span>
+
+                            <small>
+                                @item.Details.Count loại thuốc
+                                · @FormatDate(item.CreatedAt)
+                            </small>
+                        </div>
+
+                        <a class="phd-dispense-link" href="@($"/pharmacist/dispensations?prescriptionId={item.Id}")">
+                            Cấp phát
+                        </a>
+
+                    </div>
+                }
+
+                @if (PendingPrescriptions.Count > 5)
+                {
+                    <p class="phd-other-count">
+                        Còn @(PendingPrescriptions.Count - 5)
+                        đơn thuốc khác đang chờ.
+                    </p>
+                }
+            }
+
+            <a class="phd-primary-link" href="/pharmacist/prescriptions">
+                Xem tất cả đơn chờ cấp phát
+                <span aria-hidden="true">→</span>
+            </a>
+
+            <div class="phd-action-note">
+                Dược sĩ kiểm tra thuốc và xác nhận
+                trước khi thực hiện cấp phát.
+            </div>
+
+        </aside>
+
+    </div>
+
+        @* ==================== QUICK ACCESS ==================== *@
+
+    <section class="phd-panel phd-quick-access-sticky" style="margin-top: 35px; padding: 22px;">
+
+        <div class="phd-panel-header" style="padding: 0 0 16px 0;">
+            <div>
+                <span class="phd-overline">LỐI TẮT</span>
+                <h3>Truy cập nhanh</h3>
+                <p>Các chức năng nghiệp vụ tại quầy dược</p>
+            </div>
+        </div>
+
+        <div class="phd-shortcuts">
+
+            <a href="/pharmacist/prescriptions" class="phd-shortcut-card tone-orange">
+                <div class="phd-shortcut-icon" aria-hidden="true">
+                    <svg xmlns="http://w3.org" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="16" y1="13" x2="8" y2="13" />
+                        <line x1="16" y1="17" x2="8" y2="17" />
+                    </svg>
+                </div>
+
+                <div class="phd-shortcut-body">
+                    <strong>Đơn chờ cấp</strong>
+                    <small>Kiểm tra và duyệt đơn bác sĩ kê</small>
+                </div>
+
+                <span class="phd-shortcut-arrow" aria-hidden="true">→</span>
+            </a>
+
+            <a href="/pharmacist/dispensations" class="phd-shortcut-card tone-blue">
+                <div class="phd-shortcut-icon" aria-hidden="true">
+                    <svg xmlns="http://w3.org" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z" />
+                        <path d="m8.5 8.5 7 7" />
+                    </svg>
+                </div>
+
+                <div class="phd-shortcut-body">
+                    <strong>Cấp phát thuốc</strong>
+                    <small>Xuất thuốc theo lô và tra cứu lịch sử</small>
+                </div>
+
+                <span class="phd-shortcut-arrow" aria-hidden="true">→</span>
+            </a>
+
+            <a href="/pharmacist/inventory" class="phd-shortcut-card tone-green">
+                <div class="phd-shortcut-icon" aria-hidden="true">
+                    <svg xmlns="http://w3.org" width="22" height="22" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                        <line x1="12" y1="22.08" x2="12" y2="12" />
+                    </svg>
+                </div>
+
+                <div class="phd-shortcut-body">
+                    <strong>Danh mục thuốc</strong>
+                    <small>Quản lý tồn kho, giá bán và hạn dùng</small>
+                </div>
+
+                <span class="phd-shortcut-arrow" aria-hidden="true">→</span>
+            </a>
+
+        </div>
+
+    </section>
+
+
+
+
+</div>
+
+<style>
+
+     /* ==================== HEADER ACTIONS & COMPACT FILTER ==================== */
+
+    .phd-medications {
+        display: flex;
+        flex-direction: column;
+        height: 465px;
+    }
+
+    .phd-medication-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .phd-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-shrink: 0;
+    }
+
+    .phd-compact-filter {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 0 20px 16px;
+        padding: 12px 14px;
+        border: 1px solid #e1ebf5;
+        border-radius: 12px;
+        background: #f6faff;
+    }
+
+    .phd-filter-pills {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .phd-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 12px;
+        border: 1px solid #d5e3f1;
+        border-radius: 9px;
+        background: #ffffff;
+        color: #355a7b;
+        font-size: 12px;
+        font-weight: 650;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .phd-pill span {
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: #eaf2fa;
+        color: #1769aa;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .phd-pill.active {
+        border-color: #176db4;
+        background: #176db4;
+        color: #ffffff;
+    }
+
+    .phd-pill.active span {
+        background: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+    }
+
+    .phd-compact-search {
+        position: relative;
+        flex: 1;
+        min-width: 210px;
+        max-width: 290px;
+    }
+
+    .phd-compact-search .admin-input {
+        height: 36px;
+        padding-right: 30px;
+        font-size: 12.5px;
+    }
+
+    .phd-clear-btn {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: 0;
+        background: transparent;
+        color: #7d92a6;
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+    }
+
+    /* ==================== SHORTCUTS ==================== */
+
+    .phd-shortcuts {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+    }
+
+    .phd-shortcut-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 10px;
+        padding: 20px 16px;
+        border: 1px solid #e1ebf5;
+        border-radius: 12px;
+        background: #ffffff;
+        text-decoration: none;
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .phd-shortcut-card:hover {
+        transform: translateY(-2px);
+        background: #f8fbff;
+        border-color: #b8d6f3;
+        box-shadow: 0 8px 20px rgba(23, 105, 170, 0.08);
+    }
+
+    .phd-shortcut-icon {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        border-radius: 11px;
+        transition: transform 0.18s ease;
+    }
+
+    .phd-shortcut-card:hover .phd-shortcut-icon {
+        transform: scale(1.05);
+    }
+
+    .phd-shortcut-card.tone-orange .phd-shortcut-icon {
+        background: #fff3e2;
+        color: #c7741a;
+    }
+
+    .phd-shortcut-card.tone-blue .phd-shortcut-icon {
+        background: #e8f2fd;
+        color: #1769aa;
+    }
+
+    .phd-shortcut-card.tone-green .phd-shortcut-icon {
+        background: #e6f6ee;
+        color: #1f8a62;
+    }
+
+    .phd-shortcut-body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        width: 100%;
+        gap: 4px;
+    }
+
+    .phd-shortcut-body strong {
+        width: 100%;
+        text-align: center;
+        color: #153a60;
+        font-size: 14.5px;
+        font-weight: 700;
+    }
+
+    .phd-shortcut-body small {
+        width: 100%;
+        text-align: center;
+        color: #71869b;
+        font-size: 12px;
+        line-height: 1.4;
+    }
+
+    .phd-shortcut-arrow {
+        color: #9ab0c6;
+        font-size: 16px;
+        font-weight: 600;
+        transition: transform 0.18s ease, color 0.18s ease;
+    }
+
+    .phd-shortcut-card:hover .phd-shortcut-arrow {
+        color: #1769aa;
+        transform: translateX(3px);
+    }
+
+    @@media (max-width: 900px) {
+        .phd-shortcuts {
+            grid-template-columns: 1fr;
+        }
+
+        .phd-compact-search {
+            max-width: 100%;
+        }
+    }
+
+    /* ==========================================
+       WELCOME
+       ========================================== */
+
+    .patient-welcome {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        margin-bottom: 25px;
+        padding: 5px 0;
+    }
+
+    .patient-welcome-content {
+        max-width: 900px;
+    }
+
+    .patient-welcome-eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+
+        color: #5482ad;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1.5px;
+    }
+
+    .patient-welcome-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+
+        background: #2180c7;
+    }
+
+    .patient-welcome h1 {
+        margin: 14px 0 10px;
+
+        color: #143d68;
+        font-size: clamp(25px, 2.4vw, 34px);
+        font-weight: 750;
+        line-height: 1.35;
+        letter-spacing: -0.6px;
+    }
+
+    .patient-welcome h1 span {
+        color: #176db4;
+    }
+
+    .patient-welcome p {
+        max-width: 750px;
+        margin: 0;
+
+        color: #7a91a8;
+        font-size: 13px;
+        line-height: 1.8;
+    }
+
+
+    .patient-welcome-date {
+        color: #7394b3;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1.3px;
+    }
+
+    @@media (max-width: 600px) {
+        .patient-welcome-eyebrow {
+            flex-wrap: wrap;
+            line-height: 1.7;
+        }
+    }
+
+
+    .phd-dashboard {
+        --phd-navy: #15385d;
+        --phd-primary: #186bac;
+        --phd-muted: #8093a6;
+        --phd-border: #e1e9f2;
+
+        width: 100%;
+        color: var(--phd-navy);
+    }
+
+    /* ==================== HERO ==================== */
+
+    .phd-hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+
+        position: relative;
+        min-height: 182px;
+        margin-bottom: 18px;
+        padding: 30px 34px;
+
+        border-radius: 17px;
+
+        background: linear-gradient(115deg,
+                #113a64 0%,
+                #145b98 58%,
+                #207fc4 100%);
+
+        color: #ffffff;
+        overflow: hidden;
+    }
+
+    .phd-hero-content {
+        position: relative;
+        z-index: 2;
+    }
+
+    .phd-eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-bottom: 15px;
+
+        color: #cce8ff;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 1.6px;
+    }
+
+    .phd-light-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #d9efff;
+    }
+
+    .phd-hero h2 {
+        color: #fff;
+        margin: 0 0 12px;
+        font-size: clamp(23px, 2vw, 30px);
+        line-height: 1.35;
+    }
+
+    .phd-hero p {
+        margin: 0 0 16px;
+        font-size: 12px;
+        color: #d6eafb;
+    }
+
+    .phd-hero-links a {
+        display: inline-flex;
+        align-items: center;
+        gap: 15px;
+        padding: 9px 13px;
+
+        border-radius: 8px;
+        border: 1px solid #96c8ee;
+
+        color: white;
+        text-decoration: none;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .phd-hero-links a:hover {
+        background: rgba(255, 255, 255, .12);
+    }
+
+    .phd-hero-decoration {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        position: relative;
+        z-index: 1;
+        width: 100px;
+        height: 100px;
+        flex-shrink: 0;
+
+        border: 1px solid rgba(255, 255, 255, .22);
+        border-radius: 22px;
+
+        background: rgba(255, 255, 255, .09);
+    }
+
+    .phd-hero-symbol {
+        color: #d5ecff;
+        font-size: 50px;
+        font-weight: 300;
+    }
+
+    /* ==================== METRICS ==================== */
+
+    .phd-metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        margin-bottom: 18px;
+    }
+
+    .phd-metric {
+        display: flex;
+        flex-direction: column;
+
+        min-height: 139px;
+        padding: 20px;
+
+        border: 1px solid var(--phd-border);
+        border-radius: 15px;
+        background: white;
+    }
+
+    .phd-metric-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+
+        font-size: 12px;
+        color: #7d8fa3;
+    }
+
+    .phd-metric-icon {
+        color: #267bb9;
+        font-size: 22px;
+    }
+
+    .phd-metric>strong {
+        margin-top: 18px;
+        font-size: 30px;
+        line-height: 1;
+        font-weight: 800;
+        color: #173e68;
+    }
+
+    .phd-metric>strong.phd-expiry-value {
+        font-size: 26px;
+    }
+
+    .phd-metric>small {
+        margin-top: 13px;
+        font-size: 11px;
+        color: #8b9bab;
+        line-height: 1.5;
+    }
+
+    /* ==================== MAIN ==================== */
+
+    .phd-content {
+        display: grid;
+        grid-template-columns:
+            minmax(0, 2fr) minmax(300px, 1fr);
+        gap: 18px;
+        align-items: start;
+    }
+
+    .phd-panel {
+        min-width: 0;
+
+        border: 1px solid var(--phd-border);
+        border-radius: 17px;
+        background: white;
+        overflow: hidden;
+    }
+
+    .phd-panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+
+        padding: 25px 22px;
+    }
+
+    .phd-overline {
+        display: block;
+        margin-bottom: 12px;
+        color: #3986bf;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 1.2px;
+    }
+
+    .phd-panel-header h3 {
+        margin: 0 0 9px;
+        font-size: 19px;
+        font-weight: 700;
+        color: #183e65;
+    }
+
+    .phd-panel-header p {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #8798aa;
+    }
+
+    .phd-text-link {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+
+        font-size: 11px;
+        font-weight: 700;
+        color: #176eb4;
+        text-decoration: none;
+    }
+
+    .phd-text-link:hover {
+        text-decoration: underline;
+    }
+
+    /* ==================== FILTERS ==================== */
+
+    .phd-filter-bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 13px 18px;
+
+        border-top: 1px solid #edf1f6;
+        border-bottom: 1px solid #edf1f6;
+    }
+
+    .phd-search {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex: 1;
+    }
+
+    .phd-search span {
+        color: #87a0b5;
+        font-size: 23px;
+    }
+
+    .phd-search input {
+        width: 100%;
+        min-width: 0;
+        border: 0;
+        outline: none;
+
+        font-size: 12px;
+        color: #24496f;
+        background: transparent;
+    }
+
+    .phd-filter {
+        width: 135px;
+        padding: 8px 10px;
+
+        border: 1px solid #dce7f1;
+        border-radius: 9px;
+
+        background: white;
+        color: #355a7b;
+        font-size: 12px;
+    }
+
+    /* ==================== MEDICATION LIST ==================== */
+
+    .phd-list-heading {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+
+        padding: 12px 20px;
+
+        background: #f5f9fd;
+        color: #8a9eaf;
+
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: .6px;
+    }
+
+    .phd-medication-row {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        padding: 16px 2px;
+        margin: 0 18px;
+
+        border-bottom: 1px solid #edf1f6;
+    }
+
+    .phd-medication-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        width: 40px;
+        height: 40px;
+        flex-shrink: 0;
+
+        border-radius: 10px;
+        background: #e9f4ff;
+        color: #287db8;
+    }
+
+    .phd-medication-info {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        flex: 1;
+        min-width: 0;
+    }
+
+    .phd-medication-info strong {
+        color: #264568;
+        font-size: 12px;
+    }
+
+    .phd-medication-info span {
+        color: #8699ab;
+        font-size: 11px;
+    }
+
+    .phd-medication-stock {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+        white-space: nowrap;
+    }
+
+    .phd-medication-stock strong {
+        color: #284b6d;
+        font-size: 12px;
+    }
+
+    .phd-status {
+        border-radius: 20px;
+        padding: 6px 9px;
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    .phd-status.available {
+        color: #237c62;
+        background: #e9f7ef;
+    }
+
+    .phd-status.empty {
+        color: #b06354;
+        background: #fff0e9;
+    }
+
+    .phd-more {
+        text-align: center;
+        padding: 17px;
+    }
+
+    .phd-more a {
+        color: #1673b6;
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .phd-note {
+        padding: 12px 20px;
+        border-top: 1px solid #e8eef5;
+        background: #f7faff;
+        color: #758ba0;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    /* ==================== PRESCRIPTIONS ==================== */
+
+    .phd-prescription-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 0;
+        margin: 0 20px;
+
+        border-top: 1px solid #edf1f6;
+    }
+
+    .phd-prescription-avatar {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        width: 40px;
+        height: 40px;
+        flex-shrink: 0;
+        border-radius: 10px;
+
+        background: #eaf4ff;
+        color: #2678b5;
+        font-size: 20px;
+    }
+
+    .phd-prescription-info {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        flex: 1;
+        min-width: 0;
+    }
+
+    .phd-prescription-info strong {
+        color: #25476a;
+        font-size: 12px;
+    }
+
+    .phd-prescription-info span,
+    .phd-prescription-info small {
+        color: #8296a8;
+        font-size: 11px;
+    }
+
+    .phd-dispense-link {
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: #edf6ff;
+        color: #1469af;
+        font-size: 11px;
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .phd-dispense-link:hover {
+        background: #dbeeff;
+    }
+
+    .phd-other-count {
+        margin: 15px 20px;
+        color: #8294a6;
+        font-size: 11px;
+    }
+
+    .phd-primary-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+
+        padding: 13px;
+        margin: 20px;
+
+        border-radius: 9px;
+        background: #176db4;
+        color: #fff;
+
+        font-size: 12px;
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .phd-primary-link:hover {
+        color: #fff;
+        background: #105b9a;
+    }
+
+    .phd-action-note {
+        margin: -7px 20px 20px;
+        color: #8799a9;
+        line-height: 1.6;
+        font-size: 11px;
+        text-align: center;
+    }
+
+    .phd-prescription-empty {
+        padding: 28px 20px;
+        text-align: center;
+    }
+
+    .phd-empty-symbol {
+        font-size: 26px;
+        color: #2d84bd;
+        margin-bottom: 10px;
+    }
+
+    .phd-prescription-empty strong {
+        display: block;
+        color: #2c5378;
+        font-size: 13px;
+    }
+
+    .phd-prescription-empty p {
+        color: #8598ab;
+        font-size: 11px;
+        line-height: 1.7;
+    }
+
+    .phd-empty {
+        padding: 35px 18px;
+        color: #8799aa;
+        font-size: 12px;
+        text-align: center;
+    }
+
+    /* ==================== FOOTER ==================== */
+
+    .phd-footer-actions {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 12px;
+        margin-top: 18px;
+    }
+
+    .phd-refresh-button {
+        padding: 10px 15px;
+
+        border: 1px solid #d4e4f1;
+        border-radius: 9px;
+
+        background: white;
+        color: #1767a8;
+        cursor: pointer;
+        font-weight: 700;
+        font-size: 12px;
+    }
+
+    .phd-secondary-link {
+        color: #1767a8;
+        font-size: 12px;
+        text-decoration: none;
+        font-weight: 700;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @@media (max-width: 1100px) {
+        .phd-metrics {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .phd-content {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @@media (max-width: 680px) {
+        .phd-hero {
+            padding: 24px;
+        }
+
+        .phd-hero-decoration {
+            display: none;
+        }
+
+        .phd-metrics {
+            gap: 10px;
+        }
+
+        .phd-metric {
+            padding: 15px;
+        }
+
+        .phd-medication-stock {
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 5px;
+        }
+
+        .phd-filter-bar {
+            flex-wrap: wrap;
+        }
+
+        .phd-filter {
+            width: 100%;
+        }
+
+        .phd-footer-actions {
+            flex-wrap: wrap;
+        }
+    }
+</style>
+
+@code {
+    private void ResetClinicFilters()
+    {
+        Search = "";
+        StockFilter = "all";
+    }
+
+
+    private string name = "Dược sĩ";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState =
+            await Authentication.GetAuthenticationStateAsync();
+
+        var user = authState.User;
+
+        if (user.Identity?.IsAuthenticated == true)
+        {
+            name = string.IsNullOrWhiteSpace(user.Identity.Name)
+                ? "Dược Sĩ"
+                : user.Identity.Name;
+        }
+        else
+        {
+            name = "Dược Sĩ";
+        }
+    }
+    // ==================== DATA ====================
+
+    private List<MedicationRow> Medications = [];
+    private List<PrescriptionRow> PendingPrescriptions = [];
+
+    private bool Loading = true;
+    private bool IsLoadingInProgress;
+
+    private bool MedicationsLoaded;
+    private bool PrescriptionsLoaded;
+
+    private string? MedicationError;
+    private string? PrescriptionError;
+
+    // ==================== MEDICATION FILTER ====================
+
+    private string Search = "";
+    private string StockFilter = "all";
+
+    private List<MedicationRow> ActiveMedications =>
+        Medications
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.Name)
+            .ToList();
+
+    private List<MedicationRow> FilteredMedications =>
+        ActiveMedications
+            .Where(x =>
+                string.IsNullOrWhiteSpace(Search) ||
+                x.Name.Contains(
+                    Search.Trim(),
+                    StringComparison.OrdinalIgnoreCase) ||
+                x.Id.ToString().Contains(Search.Trim()))
+            .Where(x =>
+                StockFilter == "all" ||
+                (StockFilter == "available" &&
+                    x.QuantityForDisplay > 0) ||
+                (StockFilter == "empty" &&
+                    x.QuantityForDisplay == 0))
+            .ToList();
+
+    private int InStockCount =>
+        ActiveMedications.Count(x =>
+            x.QuantityForDisplay > 0);
+
+    private bool HasAvailabilityData =>
+        ActiveMedications.All(x =>
+            x.AvailableStock.HasValue ||
+            x.ReservedStock.HasValue);
+
+    // ==================== EXPIRY ====================
+
+    private MedicationRow? NearestExpiryMedication =>
+        ActiveMedications
+            .Where(x => x.ExpiryDate.HasValue)
+            .OrderBy(x => x.ExpiryDate)
+            .FirstOrDefault();
+
+    private DateTime? NearestExpiry =>
+        NearestExpiryMedication?.ExpiryDate;
+
+    // ==================== PRESCRIPTIONS ====================
+
+    private IEnumerable<PrescriptionRow> RecentPrescriptions =>
+        PendingPrescriptions
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .Take(5);
+
+    // ==================== INITIALIZE ====================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadDashboardAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ==================== TOKEN ====================
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User
+            .FindFirst("access_token")?.Value
+            ?? throw new ApiException(
+                "Phiên đăng nhập hết hạn.",
+                401);
+    }
+
+    // ==================== LOAD ====================
+
+    private async Task LoadDashboardAsync()
+    {
+        if (IsLoadingInProgress)
+            return;
+
+        IsLoadingInProgress = true;
+        Loading = true;
+
+        MedicationError = null;
+        PrescriptionError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            try
+            {
+                var json = await Api.GetAsync<JsonElement>(
+                    "api/Medications",
+                    token);
+
+                var array = FindArray(json);
+
+                if (array.ValueKind != JsonValueKind.Array)
+                    throw new InvalidOperationException(
+                        "API chưa trả danh mục thuốc hợp lệ.");
+
+                Medications = array
+                    .EnumerateArray()
+                    .Select(ParseMedication)
+                    .Where(x => x.Id > 0)
+                    .ToList();
+
+                MedicationsLoaded = true;
+            }
+            catch (Exception ex)
+            {
+                MedicationsLoaded = false;
+                MedicationError = ex.Message;
+            }
+
+            try
+            {
+                var json = await Api.GetAsync<JsonElement>(
+                    "api/Prescriptions/pharmacy/pending",
+                    token);
+
+                var array = FindArray(json);
+
+                if (array.ValueKind != JsonValueKind.Array)
+                    throw new InvalidOperationException(
+                        "API chưa trả danh sách đơn thuốc hợp lệ.");
+
+                PendingPrescriptions = array
+                    .EnumerateArray()
+                    .Select(ParsePrescription)
+                    .Where(x => x.Id > 0)
+                    .ToList();
+
+                PrescriptionsLoaded = true;
+            }
+            catch (Exception ex)
+            {
+                PrescriptionsLoaded = false;
+                PrescriptionError = ex.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            MedicationError = ex.Message;
+            PrescriptionError = ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+            IsLoadingInProgress = false;
+        }
+    }
+
+    // ==================== JSON HELPERS ====================
+
+    private static JsonElement Property(
+        JsonElement json,
+        string key)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var p in json.EnumerateObject())
+        {
+            if (p.Name.Equals(
+                key,
+                StringComparison.OrdinalIgnoreCase))
+                return p.Value;
+        }
+
+        return default;
+    }
+
+    private static JsonElement FindArray(JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Array)
+            return json;
+
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var key in new[]
+        {
+            "data",
+            "items",
+            "results",
+            "medications",
+            "prescriptions"
+        })
+        {
+            var found = FindArray(Property(json, key));
+
+            if (found.ValueKind == JsonValueKind.Array)
+                return found;
+        }
+
+        return default;
+    }
+
+    private static string Str(
+        JsonElement json,
+        string key)
+    {
+        var value = Property(json, key);
+
+        return value.ValueKind is
+            JsonValueKind.Null or JsonValueKind.Undefined
+            ? "" : value.ToString();
+    }
+
+    private static int Int(
+        JsonElement json,
+        string key)
+    {
+        return int.TryParse(
+            Str(json, key),
+            out var value)
+            ? value : 0;
+    }
+
+    private static int? NullableInt(
+        JsonElement json,
+        string key)
+    {
+        var value = Property(json, key);
+
+        if (value.ValueKind is
+            JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+
+        return int.TryParse(
+            value.ToString(),
+            out var result)
+            ? result : null;
+    }
+
+    private static bool Bool(
+        JsonElement json,
+        string key)
+    {
+        return bool.TryParse(
+            Str(json, key),
+            out var value) && value;
+    }
+
+    private static DateTime Date(
+        JsonElement json,
+        string key)
+    {
+        return DateTime.TryParse(
+            Str(json, key),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind,
+            out var date)
+            ? date : default;
+    }
+
+    private static DateTime? NullableDate(
+        JsonElement json,
+        string key)
+    {
+        return DateTime.TryParse(
+            Str(json, key),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date)
+            ? date : null;
+    }
+
+    // ==================== PARSE ====================
+
+    private static MedicationRow ParseMedication(
+        JsonElement json)
+    {
+        return new MedicationRow
+        {
+            Id = Int(json, "id"),
+            Name = Str(json, "name"),
+            Unit = Str(json, "unit"),
+            Stock = Int(json, "stock"),
+            ReservedStock = NullableInt(
+                json, "reservedStock"),
+            AvailableStock = NullableInt(
+                json, "availableStock"),
+            IsActive = Bool(json, "isActive"),
+
+            ExpiryDate =
+                NullableDate(json, "expiryDate") ??
+                NullableDate(json, "expirationDate")
+        };
+    }
+
+    private static PrescriptionRow ParsePrescription(
+        JsonElement json)
+    {
+        var row = new PrescriptionRow
+        {
+            Id = Int(json, "id"),
+            MedicalRecordId =
+                Int(json, "medicalRecordId"),
+            Status = Str(json, "status"),
+            CreatedAt = Date(json, "createdAt")
+        };
+
+        var details = Property(json, "details");
+
+        if (details.ValueKind == JsonValueKind.Array)
+        {
+            row.Details = details.EnumerateArray()
+                .Select(d => new PrescriptionDetailRow
+                {
+                    MedicationId = Int(d, "medicationId")
+                })
+                .ToList();
+        }
+
+        return row;
+    }
+
+    // ==================== DATE ====================
+
+    private static string FormatDate(DateTime value)
+    {
+        if (value == default)
+            return "Chưa có ngày";
+
+        var utc = value.Kind == DateTimeKind.Local
+            ? value.ToUniversalTime()
+            : DateTime.SpecifyKind(
+                value, DateTimeKind.Utc);
+
+        return utc.AddHours(7)
+            .ToString("dd/MM/yyyy HH:mm");
+    }
+
+    // ==================== MODELS ====================
+
+    private sealed class MedicationRow
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public string Unit { get; set; } = "";
+
+        public int Stock { get; set; }
+
+        public int? ReservedStock { get; set; }
+
+        public int? AvailableStock { get; set; }
+
+        public bool IsActive { get; set; }
+
+        public DateTime? ExpiryDate { get; set; }
+
+        public int QuantityForDisplay =>
+            Math.Max(0,
+                AvailableStock ??
+                (ReservedStock.HasValue
+                    ? Stock - ReservedStock.Value
+                    : Stock));
+    }
+
+    private sealed class PrescriptionRow
+    {
+        public int Id { get; set; }
+
+        public int MedicalRecordId { get; set; }
+
+        public string Status { get; set; } = "";
+
+        public DateTime CreatedAt { get; set; }
+
+        public List<PrescriptionDetailRow> Details
+        { get; set; } = [];
+    }
+
+    private sealed class PrescriptionDetailRow
+    {
+        public int MedicationId { get; set; }
+    }
+}

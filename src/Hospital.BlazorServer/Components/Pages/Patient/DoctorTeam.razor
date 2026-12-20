@@ -1,0 +1,1457 @@
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.JSInterop
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject IJSRuntime JS
+
+@implements IAsyncDisposable
+
+<section class="doctor-team-section">
+
+    @* ==================== HEADER ==================== *@
+
+    <div class="doctor-team-header">
+
+        <div>
+
+            <span class="doctor-team-eyebrow">
+                ĐỘI NGŨ CHUYÊN MÔN
+            </span>
+
+            <h2>Đội ngũ bác sĩ giỏi An Nhiên</h2>
+
+            <p>
+                Khám phá đội ngũ bác sĩ và lựa chọn
+                chuyên khoa phù hợp với nhu cầu thăm khám.
+            </p>
+
+        </div>
+
+    </div>
+
+    @if (Loading)
+    {
+        <div class="doctor-team-message">
+            Đang tải danh sách bác sĩ...
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="doctor-team-message">
+            @Error
+        </div>
+    }
+    else if (Doctors.Count == 0)
+    {
+        <div class="doctor-team-message">
+            Chưa có thông tin bác sĩ đang hoạt động.
+        </div>
+    }
+    else
+    {
+        @* ==================== FILTER CHUYÊN KHOA ==================== *@
+
+        <div class="doctor-specialty-filters">
+
+            @foreach (var specialty in Specialties)
+            {
+                <button type="button" class="doctor-filter-btn @(SelectedSpecialty == specialty ? "active" : "")"
+                        aria-pressed="@(SelectedSpecialty == specialty ? "true" : "false")"
+                        @onclick="() => SelectSpecialty(specialty)">
+
+                    @specialty
+
+                </button>
+            }
+
+            <button type="button" class="doctor-filter-btn @(SelectedSpecialty == "Tất cả" ? "active" : "")"
+                    aria-pressed="@(SelectedSpecialty == "Tất cả" ? "true" : "false")" @onclick="ResetSpecialty">
+
+                Tất cả
+
+            </button>
+
+        </div>
+
+        @* ==================== DOCTOR SLIDER ==================== *@
+
+        @if (FilteredDoctors.Count == 0)
+        {
+            <div class="doctor-team-message">
+                Không tìm thấy bác sĩ thuộc chuyên khoa đã chọn.
+            </div>
+        }
+        else
+        {
+            <div class="doctor-team-slider" @ref="SliderElement">
+
+                @* ==================== PREVIOUS BUTTON ==================== *@
+
+                <button type="button" class="doctor-slider-arrow doctor-slider-prev" data-doctor-prev title="Xem bác sĩ trước"
+                        aria-label="Xem bác sĩ trước" disabled>
+
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round">
+
+                        <path d="M19 12H5" />
+
+                        <path d="m12 5-7 7 7 7" />
+
+                    </svg>
+
+                </button>
+
+                @* ==================== SLIDER TRACK ==================== *@
+
+                <div class="doctor-team-grid" data-doctor-track tabindex="0" role="region"
+                     aria-label="Danh sách đội ngũ bác sĩ">
+
+                    @foreach (var doctor in FilteredDoctors)
+                    {
+                        <article class="doctor-team-card" @key="doctor.Id">
+
+                            @* ==================== ẢNH ==================== *@
+
+                            <div class="doctor-team-photo">
+
+                                @if (!doctor.ImageFailed)
+                                {
+                                    <img src="@DoctorImage(doctor.Id)" alt="@($"Bác sĩ {doctor.FullName}")" loading="lazy"
+                                         draggable="false" @onerror="() => doctor.ImageFailed = true" />
+                                }
+                                else
+                                {
+                                    <div class="doctor-image-placeholder">
+
+                                        <div class="doctor-placeholder-avatar">
+
+                                            @Initials(doctor.FullName)
+
+                                        </div>
+
+                                        <span>
+                                            Ảnh bác sĩ đang cập nhật
+                                        </span>
+
+                                    </div>
+                                }
+
+                            </div>
+
+                            @* ==================== CONTENT ==================== *@
+
+                            <div class="doctor-team-content">
+
+                                <h3>@doctor.FullName</h3>
+
+                                <div class="doctor-team-details">
+
+                                    @if (!string.IsNullOrWhiteSpace(doctor.Position))
+                                    {
+                                        <p class="doctor-position">
+
+                                            @doctor.Position
+
+                                        </p>
+                                    }
+
+                                    <p class="doctor-specialty">
+
+                                        @SpecialtyLabel(doctor.Specialty)
+
+                                    </p>
+
+                                    @if (!string.IsNullOrWhiteSpace(doctor.Description))
+                                    {
+                                        <p class="doctor-description">
+
+                                            @doctor.Description
+
+                                        </p>
+                                    }
+
+                                </div>
+
+                                @* ==================== EXPERIENCE ==================== *@
+
+                                <div class="doctor-experience-box">
+
+                                    <div class="doctor-experience-icon">
+
+                                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+
+                                            <circle cx="12" cy="12" r="9" />
+
+                                            <path d="M12 7v5l3 2" />
+
+                                        </svg>
+
+                                    </div>
+
+                                    <div class="doctor-experience-text">
+
+                                        @if (doctor.ExperienceYears.HasValue)
+                                        {
+                                            <strong>
+
+                                                @doctor.ExperienceYears.Value+ năm
+
+                                            </strong>
+
+                                            <span>
+                                                kinh nghiệm chuyên môn
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <strong>
+                                                Lịch khám bác sĩ
+                                            </strong>
+
+                                            <span>
+                                                Xem ngày và giờ làm việc
+                                            </span>
+                                        }
+
+                                    </div>
+
+                                </div>
+
+                                @* ==================== BOOKING ==================== *@
+
+                                <a href="/patient/appointments" class="doctor-book-btn">
+
+                                    <span class="doctor-book-arrow">
+
+                                        ➜
+
+                                    </span>
+
+                                    Đặt hẹn khám nhanh
+
+                                </a>
+
+                            </div>
+
+                        </article>
+                    }
+
+                </div>
+
+                @* ==================== NEXT BUTTON ==================== *@
+
+                <button type="button" class="doctor-slider-arrow doctor-slider-next" data-doctor-next
+                        title="Xem bác sĩ tiếp theo" aria-label="Xem bác sĩ tiếp theo" disabled>
+
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round">
+
+                        <path d="M5 12h14" />
+
+                        <path d="m12 5 7 7-7 7" />
+
+                    </svg>
+
+                </button>
+
+            </div>
+        }
+    }
+
+</section>
+
+<style>
+    /* ==================== MAIN SECTION ==================== */
+
+    .doctor-team-section {
+        width: 100%;
+        min-width: 0;
+        margin-top: 32px;
+        padding: 30px 24px 34px;
+        background: #07599f;
+        border-radius: 18px;
+        box-sizing: border-box;
+        overflow: hidden;
+    }
+
+    /* ==================== HEADER ==================== */
+
+    .doctor-team-header {
+        margin-bottom: 24px;
+    }
+
+    .doctor-team-eyebrow {
+        display: block;
+        color: #c6e3ff;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 1.5px;
+        margin-bottom: 9px;
+    }
+
+    .doctor-team-header h2 {
+        margin: 0 0 10px;
+        color: #ffffff;
+        font-size: 27px;
+        font-weight: 800;
+    }
+
+    .doctor-team-header p {
+        margin: 0;
+        color: #d2e7fa;
+        font-size: 14px;
+        line-height: 1.7;
+    }
+
+    /* ==================== FILTER ==================== */
+
+    .doctor-specialty-filters {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 9px;
+        margin-bottom: 28px;
+    }
+
+    .doctor-filter-btn {
+        border: 1px solid rgba(255, 255, 255, .18);
+        border-radius: 30px;
+        padding: 9px 15px;
+        background: rgba(255, 255, 255, .09);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.3;
+        cursor: pointer;
+        transition: background .2s, border-color .2s;
+    }
+
+    .doctor-filter-btn:hover {
+        background: rgba(255, 255, 255, .22);
+        border-color: rgba(255, 255, 255, .55);
+    }
+
+    .doctor-filter-btn.active {
+        background: rgba(255, 255, 255, .24);
+        border-color: #ffffff;
+        color: #ffffff;
+    }
+
+    /* =====================================================
+       DOCTOR SLIDER - NEW
+       ===================================================== */
+
+    .doctor-team-slider {
+        position: relative;
+
+        display: grid;
+
+        grid-template-columns:
+            42px minmax(0, 1fr) 42px;
+
+        align-items: center;
+
+        gap: 12px;
+
+        width: 100%;
+
+        min-width: 0;
+
+        container-type: inline-size;
+    }
+
+    /* ==================== SLIDER TRACK ==================== */
+
+    .doctor-team-grid {
+
+        --doctor-card-width: calc((100% - 48px) / 4);
+
+        display: flex;
+
+        /* Không cho bác sĩ xuống hàng thứ hai */
+
+        flex-wrap: nowrap !important;
+
+        align-items: stretch;
+
+        gap: 16px;
+
+        width: 100%;
+
+        min-width: 0;
+
+        padding: 5px 0 12px;
+
+        overflow-x: auto;
+
+        overflow-y: hidden;
+
+        /* Tự căn vào đúng vị trí card */
+
+        scroll-snap-type: x mandatory;
+
+        overscroll-behavior-x: contain;
+
+        scroll-behavior: auto;
+
+        scrollbar-width: none;
+
+        -ms-overflow-style: none;
+
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .doctor-team-grid::-webkit-scrollbar {
+        display: none;
+    }
+
+    .doctor-team-grid:focus-visible {
+        outline: 2px solid #c6e3ff;
+        outline-offset: 3px;
+        border-radius: 17px;
+    }
+
+    /* ==================== SLIDER BUTTONS ==================== */
+
+    .doctor-slider-arrow {
+        width: 42px;
+        height: 42px;
+        padding: 0;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        flex-shrink: 0;
+
+        border: 0;
+        border-radius: 50%;
+
+        background: #ffffff;
+        color: #07599f;
+
+        box-shadow: 0 4px 12px rgba(0, 30, 65, .13);
+
+        cursor: pointer;
+
+        transition:
+            background .2s ease,
+            opacity .2s ease,
+            transform .2s ease;
+    }
+
+    .doctor-slider-arrow:hover:not(:disabled) {
+        background: #e6f2ff;
+        transform: scale(1.08);
+    }
+
+    .doctor-slider-arrow:active:not(:disabled) {
+        transform: scale(.96);
+    }
+
+    .doctor-slider-arrow:disabled {
+        opacity: .3;
+        box-shadow: none;
+        cursor: default;
+    }
+
+    .doctor-slider-arrow:focus-visible {
+        outline: 2px solid #ffffff;
+        outline-offset: 4px;
+    }
+
+    .doctor-slider-prev {
+        grid-column: 1;
+    }
+
+    .doctor-team-grid {
+        grid-column: 2;
+    }
+
+    .doctor-slider-next {
+        grid-column: 3;
+    }
+
+    /* ==================== CARD ==================== */
+
+    .doctor-team-card {
+
+        /* Card có chiều rộng cố định theo vùng slider.
+           Không co lại khi danh sách có nhiều bác sĩ. */
+
+        flex: 0 0 var(--doctor-card-width);
+
+        display: flex;
+
+        flex-direction: column;
+
+        min-width: 0;
+
+        align-self: stretch;
+
+        scroll-snap-align: start;
+
+        overflow: hidden;
+
+        background: #ffffff;
+
+        border-radius: 17px;
+
+        transition:
+            transform .2s ease,
+            box-shadow .2s ease;
+    }
+
+    .doctor-team-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 10px 20px rgba(0, 30, 65, .16);
+    }
+
+    /* ==================== IMAGE ==================== */
+
+    .doctor-team-photo {
+        width: 100%;
+        height: 185px;
+        overflow: hidden;
+        flex-shrink: 0;
+        background: #dddddd;
+    }
+
+    .doctor-team-photo img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center top;
+        user-select: none;
+        -webkit-user-drag: none;
+    }
+
+    .doctor-image-placeholder {
+        width: 100%;
+        height: 100%;
+
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+
+        gap: 10px;
+
+        background: linear-gradient(135deg,
+                #e7f1fb,
+                #c8def2);
+    }
+
+    .doctor-placeholder-avatar {
+        width: 75px;
+        height: 75px;
+        border-radius: 50%;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        background: #ffffff;
+        color: #07599f;
+
+        font-size: 24px;
+        font-weight: 800;
+    }
+
+    .doctor-image-placeholder span {
+        color: #607d9b;
+        font-size: 11px;
+    }
+
+    /* ==================== CARD CONTENT ==================== */
+
+    .doctor-team-content {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+
+        padding: 16px;
+
+        min-width: 0;
+    }
+
+    .doctor-team-content h3 {
+        margin: 0;
+
+        min-height: 48px;
+
+        color: #182338;
+
+        font-size: 14px;
+
+        font-weight: 800;
+
+        line-height: 1.5;
+
+        text-transform: uppercase;
+
+        overflow-wrap: anywhere;
+    }
+
+    .doctor-team-details {
+        min-height: 100px;
+        padding-top: 10px;
+        padding-bottom: 16px;
+    }
+
+    .doctor-position {
+        margin: 0 0 10px;
+        color: #7b8596;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .doctor-specialty {
+        margin: 0;
+        color: #667489;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .doctor-description {
+        margin: 12px 0 0;
+        color: #75859b;
+        font-size: 12px;
+        line-height: 1.7;
+        overflow-wrap: anywhere;
+    }
+
+    /* ==================== EXPERIENCE ==================== */
+
+    .doctor-experience-box {
+
+        /* Đẩy box kinh nghiệm và nút đặt lịch
+           về cuối card để các card bằng nhau. */
+
+        margin-top: auto;
+
+        display: flex;
+        align-items: center;
+
+        gap: 12px;
+
+        min-height: 68px;
+
+        padding: 12px;
+
+        background: #f3f5f9;
+
+        border-radius: 14px;
+    }
+
+    .doctor-experience-icon {
+        flex-shrink: 0;
+
+        width: 36px;
+        height: 36px;
+
+        border-radius: 50%;
+
+        background: #ffffff;
+        color: #0064b5;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .doctor-experience-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 4px;
+    }
+
+    .doctor-experience-text strong {
+        color: #0065b5;
+        font-size: 14px;
+        font-weight: 800;
+    }
+
+    .doctor-experience-text span {
+        color: #7b8698;
+        font-size: 11px;
+        line-height: 1.5;
+    }
+
+    /* ==================== BOOK BUTTON ==================== */
+
+    .doctor-team-section .doctor-book-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 48px;
+        margin-top: 16px;
+        padding: 11px 12px;
+
+        background: #1769aa;
+        color: #ffffff;
+
+        border-radius: 40px;
+        font-size: 12px;
+        font-weight: 800;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+
+        transition:
+            background-color .25s ease,
+            color .25s ease;
+    }
+
+    /* ==================== HOVER ==================== */
+
+    #clinic-app-shell .doctor-team-section a.doctor-book-btn:hover {
+    background: #ffcb4f !important;
+    border-color: #ffcb4f !important;
+    color: #075392 !important;
+    }
+
+    /* ==================== ARROW ICON ==================== */
+
+    .doctor-book-arrow {
+        flex-shrink: 0;
+        width: 23px;
+        height: 23px;
+
+        border-radius: 50%;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        background: #0064b5;
+        color: #ffffff;
+
+        font-size: 13px;
+
+        transition: background-color .25s ease;
+    }
+
+    #clinic-app-shell .doctor-team-section a.doctor-book-btn:hover .doctor-book-arrow {
+    background: #075392;
+    color: #ffffff;
+    }
+
+    /* ==================== MESSAGES ==================== */
+
+    .doctor-team-message {
+        padding: 22px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, .12);
+        color: #ffffff;
+    }
+
+    /* =====================================================
+       RESPONSIVE SLIDER
+       ===================================================== */
+
+    /* Dựa vào chiều rộng thực tế của component,
+       thay vì toàn bộ màn hình có chứa Sidebar. */
+
+    /* Màn hình vừa: 3 bác sĩ */
+
+    @@container (max-width: 1000px) {
+
+        .doctor-team-grid {
+            --doctor-card-width: calc((100% - 32px) / 3);
+        }
+
+        .doctor-team-photo {
+            height: 205px;
+        }
+    }
+
+    /* Tablet: 2 bác sĩ */
+
+    @@container (max-width: 760px) {
+
+        .doctor-team-grid {
+            --doctor-card-width: calc((100% - 16px) / 2);
+        }
+
+        .doctor-team-photo {
+            height: 230px;
+        }
+    }
+
+    /* Mobile: 1 bác sĩ */
+
+    @@container (max-width: 520px) {
+
+        .doctor-team-grid {
+            --doctor-card-width: 100%;
+        }
+
+        .doctor-team-photo {
+            height: 260px;
+        }
+
+        .doctor-team-content h3 {
+            min-height: auto;
+        }
+
+        .doctor-team-details {
+            min-height: auto;
+            padding-bottom: 18px;
+        }
+
+        .doctor-slider-arrow {
+            width: 32px;
+            height: 32px;
+        }
+
+        .doctor-slider-arrow svg {
+            width: 18px;
+            height: 18px;
+        }
+    }
+
+    @@media (max-width: 650px) {
+
+        .doctor-team-section {
+            padding: 22px 12px;
+        }
+
+        .doctor-team-slider {
+            grid-template-columns:
+                32px minmax(0, 1fr) 32px;
+
+            gap: 6px;
+        }
+
+        .doctor-team-header h2 {
+            font-size: 23px;
+        }
+
+        .doctor-team-header p {
+            font-size: 12px;
+        }
+
+        .doctor-team-content {
+            padding: 12px;
+        }
+
+        .doctor-experience-box {
+            gap: 8px;
+            padding: 10px;
+        }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+
+        .doctor-team-card,
+        .doctor-slider-arrow,
+        .doctor-book-btn {
+            transition: none;
+        }
+    }
+</style>
+
+@code {
+
+    // =====================================================
+    // DOCTOR INTRODUCTIONS
+    // =====================================================
+
+    private static readonly Dictionary<int, DoctorIntroduction>
+        DoctorIntroductions = new()
+        {
+            [1] = new DoctorIntroduction
+            {
+                Position = "TS.BS CKI Nội tổng quát",
+
+                Description = "Trưởng khoa Nội tổng quát.",
+
+                ExperienceYears = 27
+            },
+
+            [2] = new DoctorIntroduction
+            {
+                Position = "TS.BS Ngoại khoa",
+
+                Description = "Trưởng khoa Ngoại tổng quát.",
+
+                ExperienceYears = 32
+            },
+
+            [1002] = new DoctorIntroduction
+            {
+                Position = "TS.BS CKI Tim mạch",
+
+                Description =
+                "Phó giám đốc chuyên môn, Trưởng khoa Tim mạch.",
+
+                ExperienceYears = 30
+            },
+
+            [2002] = new DoctorIntroduction
+            {
+                Position = "TS.BS Thần kinh",
+
+                Description = "Trưởng khoa Thần kinh.",
+
+                ExperienceYears = 22
+            },
+
+            [3002] = new DoctorIntroduction
+            {
+                Position = "BS CKII Chấn thương chỉnh hình",
+
+                Description =
+                "Trưởng khoa Chấn thương chỉnh hình.",
+
+                ExperienceYears = 27
+            }
+        };
+
+    // ==================== DATA ====================
+
+    private List<DoctorItem> Doctors = [];
+
+    private bool Loading = true;
+
+    private string? Error;
+
+    // ==================== SLIDER STATE ====================
+
+    private ElementReference SliderElement;
+
+    private IJSObjectReference? SliderModule;
+
+    private IJSObjectReference? SliderInstance;
+
+    private bool ResetSliderPosition = true;
+
+    private bool InitializingSlider;
+
+    private bool Disposed;
+
+    // ==================== FILTER ====================
+
+    private string SelectedSpecialty = "Tất cả";
+
+    private List<string> Specialties =>
+        Doctors
+
+            .Where(x =>
+                !string.IsNullOrWhiteSpace(x.Specialty))
+
+            .Select(x =>
+                x.Specialty.Trim())
+
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+
+            .OrderBy(x => x)
+
+            .ToList();
+
+    private List<DoctorItem> FilteredDoctors =>
+        Doctors
+
+            .Where(x =>
+
+                SelectedSpecialty == "Tất cả" ||
+
+                string.Equals(
+                    x.Specialty.Trim(),
+                    SelectedSpecialty,
+                    StringComparison.OrdinalIgnoreCase))
+
+            .ToList();
+
+    // ==================== SELECT SPECIALTY ====================
+
+    private void SelectSpecialty(string specialty)
+    {
+        SelectedSpecialty = specialty;
+
+        // Sau khi render danh sách chuyên khoa mới,
+        // slider sẽ tự trở về card đầu tiên.
+
+        ResetSliderPosition = true;
+    }
+
+    private void ResetSpecialty()
+    {
+        SelectedSpecialty = "Tất cả";
+
+        ResetSliderPosition = true;
+    }
+
+    // =====================================================
+    // INITIALIZATION
+    // =====================================================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (Disposed)
+            return;
+
+        if (firstRender)
+        {
+            await LoadDoctorsAsync();
+
+            if (!Disposed)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+
+            return;
+        }
+
+        if (Loading ||
+
+            !string.IsNullOrWhiteSpace(Error) ||
+
+            FilteredDoctors.Count == 0)
+        {
+            return;
+        }
+
+        await InitializeSliderAsync();
+    }
+
+    // =====================================================
+    // INITIALIZE JAVASCRIPT SLIDER
+    // =====================================================
+
+    private async Task InitializeSliderAsync()
+    {
+        if (Disposed || InitializingSlider)
+            return;
+
+        InitializingSlider = true;
+
+        try
+        {
+            if (SliderModule is null)
+            {
+                var module =
+                    await JS.InvokeAsync<IJSObjectReference>(
+                        "import",
+                        "./js/doctor-team-slider.js");
+
+                if (Disposed)
+                {
+                    await module.DisposeAsync();
+
+                    return;
+                }
+
+                SliderModule = module;
+            }
+
+            if (SliderInstance is null)
+            {
+                var instance =
+                    await SliderModule
+                        .InvokeAsync<IJSObjectReference>(
+                            "createSlider",
+                            SliderElement);
+
+                if (Disposed)
+                {
+                    await instance.InvokeVoidAsync("dispose");
+
+                    await instance.DisposeAsync();
+
+                    return;
+                }
+
+                SliderInstance = instance;
+            }
+
+            if (Disposed)
+                return;
+
+            var reset = ResetSliderPosition;
+
+            ResetSliderPosition = false;
+
+            await SliderInstance.InvokeVoidAsync(
+                "refresh",
+                reset);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Blazor circuit đã ngắt kết nối.
+        }
+        catch (JSException)
+        {
+            // Nếu JavaScript chưa tải được,
+            // người dùng vẫn có thể cuộn ngang bằng CSS.
+
+            ResetSliderPosition = true;
+        }
+        finally
+        {
+            InitializingSlider = false;
+        }
+    }
+
+    // =====================================================
+    // LOAD DOCTORS
+    // =====================================================
+
+    private async Task LoadDoctorsAsync()
+    {
+        Loading = true;
+
+        Error = null;
+
+        try
+        {
+            var state =
+                await Authentication
+                    .GetAuthenticationStateAsync();
+
+            var token = state.User
+
+                .FindFirst("access_token")?.Value
+
+                ?? throw new InvalidOperationException(
+                    "Phiên đăng nhập hết hạn.");
+
+            var json = await Api.GetAsync<JsonElement>(
+                "api/doctors",
+                token);
+
+            var array = FindArray(json);
+
+            if (array.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách bác sĩ hợp lệ.");
+            }
+
+            if (Disposed)
+                return;
+
+            Doctors = array
+
+                .EnumerateArray()
+
+                .Select(x =>
+                {
+                    var id = ReadInt(
+                        x,
+                        "id",
+                        "doctorId");
+
+                    DoctorIntroductions.TryGetValue(
+                        id,
+                        out var introduction);
+
+                    return new DoctorItem
+                    {
+                        Id = id,
+
+                        FullName = ReadString(
+                            x,
+                            "fullName",
+                            "name"),
+
+                        Specialty = ReadString(
+                            x,
+                            "specialty"),
+
+                        Position = introduction?.Position
+
+                            ?? ReadString(
+                                x,
+                                "position",
+                                "title"),
+
+                        Description =
+                            introduction?.Description ?? "",
+
+                        ExperienceYears =
+                            introduction?.ExperienceYears
+
+                            ?? ReadNullableInt(
+                                x,
+                                "experienceYears",
+                                "yearsOfExperience"),
+
+                        IsActive = ReadBool(
+                            x,
+                            "isActive",
+                            true)
+                    };
+                })
+
+                .Where(x =>
+
+                    x.Id > 0 &&
+
+                    x.IsActive &&
+
+                    !string.IsNullOrWhiteSpace(x.FullName))
+
+                .OrderBy(x => x.Id)
+
+                .ToList();
+
+            SelectedSpecialty = "Tất cả";
+
+            ResetSliderPosition = true;
+        }
+        catch (Exception ex)
+        {
+            if (!Disposed)
+            {
+                Error =
+                    "Không tải được danh sách bác sĩ: " +
+                    ex.Message;
+            }
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // ==================== IMAGE ====================
+
+    private static string DoctorImage(int doctorId)
+    {
+        return $"/images/doctors/{doctorId}.jpg";
+    }
+
+    // ==================== HELPERS ====================
+
+    private static string SpecialtyLabel(string? specialty)
+    {
+        return string.IsNullOrWhiteSpace(specialty)
+
+            ? "Chuyên khoa đang cập nhật"
+
+            : specialty;
+    }
+
+    private static string Initials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "BS";
+
+        var parts = name.Split(
+            ' ',
+            StringSplitOptions.RemoveEmptyEntries);
+
+        return string.Concat(
+
+            parts.TakeLast(2)
+
+                .Select(x =>
+                    char.ToUpperInvariant(x[0])));
+    }
+
+    // =====================================================
+    // JSON HELPERS
+    // =====================================================
+
+    private static JsonElement FindArray(
+        JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Array)
+            return json;
+
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var key in new[]
+        {
+            "data",
+            "items",
+            "results",
+            "doctors"
+        })
+        {
+            foreach (var property in json.EnumerateObject())
+            {
+                if (!property.Name.Equals(
+                        key,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var result =
+                    FindArray(property.Value);
+
+                if (result.ValueKind == JsonValueKind.Array)
+                    return result;
+            }
+        }
+
+        return default;
+    }
+
+    private static string ReadString(
+        JsonElement json,
+        params string[] keys)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return "";
+
+        foreach (var key in keys)
+        {
+            foreach (var property in json.EnumerateObject())
+            {
+                if (!property.Name.Equals(
+                        key,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                return property.Value.ValueKind switch
+                {
+                    JsonValueKind.String =>
+                        property.Value.GetString() ?? "",
+
+                    JsonValueKind.Null => "",
+
+                    _ => property.Value.ToString()
+                };
+            }
+        }
+
+        return "";
+    }
+
+    private static int ReadInt(
+        JsonElement json,
+        params string[] keys)
+    {
+        return int.TryParse(
+            ReadString(json, keys),
+            out var value)
+
+            ? value
+
+            : 0;
+    }
+
+    private static int? ReadNullableInt(
+        JsonElement json,
+        params string[] keys)
+    {
+        return int.TryParse(
+            ReadString(json, keys),
+            out var value)
+
+            ? value
+
+            : null;
+    }
+
+    private static bool ReadBool(
+        JsonElement json,
+        string key,
+        bool defaultValue)
+    {
+        var value = ReadString(
+            json,
+            key);
+
+        return bool.TryParse(
+            value,
+            out var result)
+
+            ? result
+
+            : defaultValue;
+    }
+
+    // =====================================================
+    // DISPOSE JAVASCRIPT
+    // =====================================================
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Disposed)
+            return;
+
+        Disposed = true;
+
+        if (SliderInstance is not null)
+        {
+            try
+            {
+                await SliderInstance
+                    .InvokeVoidAsync("dispose");
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            catch (JSException)
+            {
+            }
+
+            try
+            {
+                await SliderInstance.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+
+        if (SliderModule is not null)
+        {
+            try
+            {
+                await SliderModule.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    // =====================================================
+    // MODELS
+    // =====================================================
+
+    private sealed class DoctorItem
+    {
+        public int Id { get; set; }
+
+        public string FullName { get; set; } = "";
+
+        public string Specialty { get; set; } = "";
+
+        public string Position { get; set; } = "";
+
+        public string Description { get; set; } = "";
+
+        public int? ExperienceYears { get; set; }
+
+        public bool IsActive { get; set; }
+
+        public bool ImageFailed { get; set; }
+    }
+
+    private sealed class DoctorIntroduction
+    {
+        public string Position { get; set; } = "";
+
+        public string Description { get; set; } = "";
+
+        public int? ExperienceYears { get; set; }
+    }
+}

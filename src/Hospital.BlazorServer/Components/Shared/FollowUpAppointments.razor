@@ -1,0 +1,2161 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using System.Globalization
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using static Hospital.BlazorServer.Services.ClinicRecordUi
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
+
+<RealTimeRefresh Events="AppointmentsChanged" OnChanged="LoadAsync" />
+
+
+<section id="follow-up-section" class="followup-card" style="scroll-margin-top: 90px;">
+
+
+    @* ==================== HEADING ==================== *@
+
+    <div class="followup-heading">
+
+        <div class="followup-icon">
+
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round">
+
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+
+                <path d="M8 3v4M16 3v4M3 10h18" />
+
+                <path d="m8 15 3 3 5-5" />
+
+            </svg>
+
+        </div>
+
+        <div>
+
+            <span class="followup-eyebrow">
+
+                THEO DÕI SAU KHÁM
+
+            </span>
+
+            <h3>Quản lý lịch tái khám</h3>
+
+            <p>
+                Theo dõi lịch bác sĩ đề xuất,
+                thời gian và phòng khám đã xác nhận.
+            </p>
+
+        </div>
+
+        <span class="followup-badge followup-orange">
+
+            @PendingCount chờ xác nhận
+
+        </span>
+
+    </div>
+
+    @* ==================== FILTER ==================== *@
+
+    @if (!Compact)
+    {
+        <div class="followup-tabs">
+
+            @foreach (var tab in Tabs)
+            {
+                <button type="button" class="followup-tab @(Filter == tab.Key ? "active" : "")"
+                        @onclick="() => ChangeFilter(tab.Key)">
+
+                    @tab.Label
+
+                    <span>@CountFilter(tab.Key)</span>
+
+                </button>
+            }
+
+            <button type="button" class="button-outline" disabled="@(Loading || Busy)" @onclick="LoadAsync">
+
+                Làm mới
+
+            </button>
+
+        </div>
+    }
+
+    @* ==================== FOLLOW-UP LIST ==================== *@
+
+    @if (!string.IsNullOrWhiteSpace(ListError))
+    {
+        <div class="error-banner">@ListError</div>
+    }
+
+    @if (Loading && !Loaded)
+    {
+        <div class="skeleton-line">
+
+            Đang tải lịch tái khám...
+
+        </div>
+    }
+
+    else if (Loaded && VisibleRows.Count == 0)
+    {
+        <div class="followup-empty">
+
+            <strong>Không có lịch tái khám phù hợp</strong>
+
+            <p>
+                Khi bác sĩ chỉ định tái khám,
+                lịch hẹn sẽ xuất hiện tại đây.
+            </p>
+
+        </div>
+    }
+    else
+    {
+        <div class="followup-list">
+
+            @foreach (var item in VisibleRows)
+            {
+                var id = Int(item, "id");
+                var status = AppointmentState(item);
+                var (proposedSlot, cleanNotes) = ParseFollowUpInfo(item);
+                var patientPhone = ReadPatientPhone(item);
+
+                <article @key="id" class="followup-item @(TargetId == id ? "selected" : "")">
+
+                    <div class="followup-item-top">
+
+                        <div>
+
+                            <span class="small-muted">
+                                Lịch tái khám #@id
+                            </span>
+
+                            <h4>
+                                @(IsReceptionist
+                                    ? Str(item, "patientName")
+                                    : Str(item, "doctorName"))
+                            </h4>
+
+                            <p class="small-muted fu-subline">
+                                @if (IsReceptionist)
+                                {
+                                    <span>BS. @Str(item, "doctorName")</span>
+                                    @if (!string.IsNullOrWhiteSpace(patientPhone))
+                                    {
+                                        <span> • SĐT: @patientPhone</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span>@Str(item, "doctorSpecialty")</span>
+                                }
+                            </p>
+
+
+                        </div>
+
+                        <span class="@BadgeClass(status)">
+                            @AppointmentLabel(item)
+                        </span>
+
+                    </div>
+
+                    <div class="followup-info-grid">
+
+                        <div>
+
+                            <span>
+                                @(status == "pendingfollowup"
+                                    ? "Ngày & Khung giờ dự kiến"
+                                    : "Ngày giờ hẹn")
+                            </span>
+
+                            <strong>
+                                @AppointmentTime(item, proposedSlot)
+                            </strong>
+
+                            @if (status == "pendingfollowup" && !string.IsNullOrWhiteSpace(proposedSlot))
+                            {
+                                <div style="margin-top: 6px;">
+                                    <span class="fu-doctor-slot-tag">
+                                        Bác sĩ đề xuất giờ
+                                    </span>
+                                </div>
+                            }
+
+                        </div>
+
+                        <div>
+
+                            <span>Hình thức tái khám</span>
+
+                            <strong>
+                                @(Bool(item, "isFreeFollowUp")
+                                    ? "Miễn phí khám lại"
+                                    : "Có phí khám lại")
+                            </strong>
+
+                        </div>
+
+                        <div>
+
+                            <span>Bệnh án lần trước</span>
+
+                            <strong>
+                                #@Int(item, "previousMedicalRecordId")
+                            </strong>
+
+                        </div>
+
+                        @* ==================== ROOM SNAPSHOT ==================== *@
+
+                        <div>
+
+                            <span>Phòng khám / Khu vực</span>
+
+                            <strong class="fu-room-text">
+                                @DisplayRoom(item)
+                            </strong>
+
+                            @if (status == "pendingfollowup" && !string.IsNullOrWhiteSpace(Str(item, "doctorName")))
+                            {
+                                <small class="fu-room-hint">
+                                    (Theo lịch trực BS. @Str(item, "doctorName"))
+                                </small>
+                            }
+
+                        </div>
+
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(cleanNotes))
+                    {
+                        <div class="followup-record-text">
+
+                            <h4>Ghi chú dặn dò của bác sĩ</h4>
+
+                            <p>@cleanNotes</p>
+
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(
+                        Str(item, "cancellationReason")))
+                    {
+                        <div class="followup-warning">
+
+                            @Str(item, "cancellationReason")
+
+                        </div>
+                    }
+
+                    <div class="followup-actions">
+
+                        @if (Compact)
+                        {
+                            <a class="button-primary" href="@DetailUrl(id)">
+
+                                Xem lịch tái khám →
+
+                            </a>
+                        }
+                        else
+                        {
+                            @if (CanManageBooking(item))
+                            {
+                                <button type="button" class="button-primary" disabled="@Busy" @onclick="() => OpenBookingAsync(item)">
+
+                                    @(status == "pendingfollowup"
+                                        ? "Xác nhận & Chốt lịch"
+                                        : "Đổi khung giờ")
+
+                                </button>
+
+                                @if (status == "pendingfollowup")
+                                {
+                                    <button type="button" class="button-outline" disabled="@Busy" @onclick="() => OpenBookingAsync(item)">
+
+                                        Đổi ngày / giờ
+
+                                    </button>
+                                }
+                            }
+
+                            @if (status == "pendingfollowup")
+                            {
+                                <button type="button" class="button-outline fu-cancel-outline" disabled="@Busy"
+                                        @onclick="() => AskCancel(item)">
+
+                                    Hủy lịch
+
+                                </button>
+                            }
+
+                            @if (IsReceptionist && CanCheckIn(item))
+                            {
+                                <button type="button" class="button-primary" disabled="@Busy" @onclick="() => CheckInAsync(item)">
+
+                                    Check-in
+
+                                </button>
+                            }
+
+                            @if (IsReceptionist && status is "pendingfollowup" or "booked")
+                            {
+                                <button type="button" class="button-outline" disabled="@Busy"
+                                        title="Nhắn tin xác nhận lịch tái khám cho bệnh nhân" @onclick="() => OpenConfirmMessageChat(item)">
+                                    ✉ Nhắn xác nhận
+                                </button>
+                            }
+
+
+                            @if (status != "pendingfollowup")
+                            {
+                                <button type="button" class="button-outline fu-history-button" @onclick="() => OpenHistory(id)">
+
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                                         stroke-linecap="round" stroke-linejoin="round">
+
+                                        <path d="M3 12a9 9 0 1 1 3 6.7M3 4v8h8M12 7v5l4 2" />
+
+                                    </svg>
+
+                                    Lịch sử phòng
+
+                                </button>
+                            }
+
+                            @if (status == "booked")
+                            {
+                                <span class="fu-locked-hint">
+                                    ✓ Lịch tái khám đã được chốt (chỉ xem).
+                                </span>
+                            }
+                        }
+
+                    </div>
+
+
+                    @if (FeedbackId == id && SelectedId == 0 && CancelId == 0 &&
+                         !string.IsNullOrWhiteSpace(Error))
+                    {
+                        <div class="error-banner">@Error</div>
+                    }
+
+                    @if (FeedbackId == id && SelectedId == 0 && CancelId == 0 &&
+                         !string.IsNullOrWhiteSpace(Success))
+                    {
+                        <div class="success-banner">@Success</div>
+                    }
+
+                </article>
+            }
+
+
+        </div>
+    }
+
+    @* =====================================================
+       CONFIRM / RESCHEDULE
+       ===================================================== *@
+
+
+    @if (SelectedId > 0 && !Compact)
+    {
+        <ClinicDetailModal Title="@(EditingBooked ? "Đổi lịch tái khám" : "Xác nhận lịch tái khám")" ShowCloseButton="true"
+                           OnClose="CloseBooking" CanClose="@(!Busy)" ErrorMessage="@Error">
+
+            <div class="followup-editor">
+
+                <div class="followup-heading">
+
+                    <div class="followup-icon">▣</div>
+
+                    <div>
+
+                        <h3>
+                            @(EditingBooked
+                                ? "Đổi lịch tái khám"
+                                : "Xác nhận lịch tái khám")
+                        </h3>
+
+                        <p>
+                            Lịch #@SelectedId
+                            @if (!string.IsNullOrWhiteSpace(SelectedDoctorName))
+                            {
+                                <span> · BS. @SelectedDoctorName</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(PendingProposedSummary))
+                            {
+                                <span> · <strong style="color:#1769aa;">Đề xuất ban đầu: @PendingProposedSummary</strong></span>
+                            }
+                        </p>
+
+                    </div>
+
+                </div>
+
+                @* ==================== UPCOMING WORKING DAYS CHIPS ==================== *@
+
+                <div class="fu-upcoming-box">
+                    <div class="fu-upcoming-label">
+                        Ngày làm việc tiếp theo của @(string.IsNullOrWhiteSpace(SelectedDoctorName) ? "bác sĩ" : $"BS.                 {SelectedDoctorName}") (chọn nhanh):
+                    </div>
+
+                    @if (LoadingUpcomingDays)
+                    {
+                        <div class="small-muted" style="font-size: 12px;">Đang tìm các ngày bác sĩ có lịch làm việc...</div>
+                    }
+                    else if (UpcomingDays.Count == 0)
+                    {
+                        <div class="small-muted" style="font-size: 12px;">Chưa tìm thấy lịch làm việc có phân phòng trong 14
+                            ngày tới.</div>
+                        }
+                    else
+                        {
+                            <div class="fu-day-chips">
+                                @foreach (var day in UpcomingDays)
+                                {
+                                    var isCurrent = day.Date == SelectedDate.Date;
+                                    <button type="button" class="fu-day-chip @(isCurrent ? "active" : "")"
+                                            disabled="@(Busy || LoadingSlots)" @onclick="() => JumpToDateAsync(day.Date)">
+                                        @day.Label
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    @* ==================== DATE & SLOT ==================== *@
+
+                    <div class="followup-info-grid">
+
+                        <label>
+
+                            Ngày tái khám *
+
+                            <input type="date" class="admin-input" min="@Today.ToString("yyyy-MM-dd")" @bind="SelectedDate"
+                                   @bind:after="LoadSlotsAsync" disabled="@Busy" />
+
+                        </label>
+
+                        <label>
+
+                            Khung giờ còn trống *
+
+                            <select class="admin-input" @bind="SelectedSlot" @bind:after="ResetConfirmation"
+                                    disabled="@(Busy || LoadingSlots || Slots.Count == 0)">
+
+                                <option value="">
+                                    -- Chọn giờ khám --
+                                </option>
+
+                                @foreach (var slot in Slots)
+                                {
+                                    <option value="@SlotKey(slot)">
+                                        @SlotLabel(slot)
+                                    </option>
+                                }
+
+                            </select>
+
+                        </label>
+
+                    </div>
+
+                    <div class="followup-actions" style="margin-top:10px">
+
+                        <button type="button" class="button-outline" disabled="@(Busy || LoadingSlots)"
+                                @onclick="RefreshSlotsAsync">
+
+                            ↻ Làm mới giờ trống
+
+                        </button>
+
+                    </div>
+
+                    @if (LoadingSlots)
+                    {
+                        <p class="small-muted">
+                            Đang kiểm tra giờ và phòng khám...
+                        </p>
+                    }
+                    else if (Slots.Count == 0 && Error is null)
+                    {
+                        var nextDay = UpcomingDays.FirstOrDefault(d => d.Date != SelectedDate.Date);
+
+                        <div class="followup-warning fu-warning-flex">
+                            <span>
+                                @(string.IsNullOrWhiteSpace(SelectedDoctorName) ? "Bác sĩ" : $"BS. {SelectedDoctorName}")
+                                không có giờ khám khả dụng ngày <strong>@SelectedDate.ToString("dd/MM/yyyy")</strong>.
+                                @if (nextDay is not null)
+                                {
+                                    <span> Ngày làm việc gần nhất tiếp theo: <strong>@nextDay.FullDateText</strong>.</span>
+                                }
+                                else
+                                {
+                                    <span> Vui lòng chọn ngày khác.</span>
+                                }
+                            </span>
+
+                            @if (nextDay is not null)
+                            {
+                                <button type="button" class="fu-jump-btn" disabled="@Busy"
+                                        @onclick="() => JumpToDateAsync(nextDay.Date)">
+                                    Chuyển sang @nextDay.Date.ToString("dd/MM/yyyy") →
+                                </button>
+                            }
+                        </div>
+                    }
+
+                    @* ==================== ROOM PREVIEW ==================== *@
+
+                    @if (SelectedSlotRow is { } selected)
+                    {
+                        <div class="fu-selected-room">
+
+                            <div class="fu-room-icon">
+
+                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                                     stroke-linecap="round" stroke-linejoin="round">
+
+                                    <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+
+                                    <circle cx="12" cy="10" r="2.5" />
+
+                                </svg>
+
+                            </div>
+
+                            <div class="fu-room-description">
+
+                                <span>Phòng khám được phân công</span>
+
+                                <strong>
+                                    @selected.DoctorClinicRoom
+                                </strong>
+
+                                <small>
+                                    @ClinicRoomUi.FormatDate(
+                                        selected.AppointmentDate)
+                                </small>
+
+                                <small>
+                                    Thông tin phòng sẽ được lưu
+                                    vào lịch hẹn sau khi xác nhận.
+                                </small>
+
+                            </div>
+
+                        </div>
+                    }
+
+                    @if (EditingBooked)
+                    {
+                        <div class="fu-history-note">
+
+                            Khi đổi lịch, hệ thống sẽ lưu thêm
+                            một bản ghi lịch sử phòng khám mới.
+                            Lịch sử trước đó vẫn được giữ nguyên.
+
+                        </div>
+                    }
+
+                    <label class="followup-confirm-check">
+
+                        <input type="checkbox" @bind="Confirmed"
+                               disabled="@(Busy || SelectedSlotRow is null || LoadingSlots)" />
+
+                        <span>
+                            Tôi đã kiểm tra ngày giờ và phòng khám,
+                            đồng ý với lịch tái khám đã chọn.
+                        </span>
+
+                    </label>
+
+                    <div class="followup-actions">
+
+                        <button type="button" class="button-primary" disabled="@(!CanSave)" @onclick="SaveAsync">
+
+                            @(Busy
+                                ? "Đang xử lý..."
+                                : EditingBooked
+                                    ? "Xác nhận đổi lịch"
+                                    : "Hoàn tất xác nhận")
+
+                        </button>
+
+                        <button type="button" class="button-outline" disabled="@Busy" @onclick="CloseBooking">
+
+                            Đóng
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </ClinicDetailModal>
+        }
+
+
+        @* ==================== CANCEL CONFIRMATION ==================== *@
+
+        @if (CancelId > 0)
+        {
+            <ClinicDetailModal Title="Xác nhận hủy lịch tái khám" ShowCloseButton="true" OnClose="CloseCancel"
+                               CanClose="@(!Busy)" ErrorMessage="@Error">
+
+                <div class="followup-editor">
+
+                    <h3>
+                        Xác nhận hủy lịch tái khám #@CancelId
+                    </h3>
+
+                    <p class="small-muted">
+
+                        Lịch hẹn sẽ không còn hiệu lực
+                        sau khi Backend xác nhận hủy thành công.
+
+                        Lịch sử phòng khám vẫn được lưu lại.
+
+                    </p>
+
+                    <div class="followup-actions">
+
+                        <button type="button" class="button-primary" disabled="@Busy" @onclick="CancelAsync">
+
+                            @(Busy
+
+                                ? "Đang xử lý..."
+
+                                : "Xác nhận hủy")
+
+                        </button>
+
+                        <button type="button" class="button-outline" disabled="@Busy" @onclick="CloseCancel">
+
+                            Quay lại
+
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </ClinicDetailModal>
+        }
+
+    </section>
+
+    @* ==================== ROOM HISTORY MODAL ==================== *@
+
+    @if (HistoryId > 0)
+    {
+        <AppointmentRoomHistory @key="HistoryId" AppointmentId="@HistoryId" AutoOpen="true" OnClose="CloseHistory" />
+    }
+
+    <style>
+        .fu-upcoming-box {
+            margin: 14px 0 16px;
+            padding: 12px 14px;
+            background: #f8fbff;
+            border: 1px solid #dce7f2;
+            border-radius: 10px;
+        }
+
+        .fu-upcoming-label {
+            font-size: 12.5px;
+            font-weight: 650;
+            color: #456987;
+            margin-bottom: 9px;
+        }
+
+        .fu-locked-hint {
+            display: inline-flex;
+            align-items: center;
+            padding: 7px 12px;
+            border-radius: 8px;
+            background: #eef6ff;
+            border: 1px solid #d2e4f8;
+            color: #1769aa;
+            font-size: 12.5px;
+            font-weight: 500;
+        }
+
+
+        .fu-day-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .fu-day-chip {
+            padding: 6px 13px;
+            border-radius: 999px;
+            border: 1px solid #c3d7eb;
+            background: #ffffff;
+            color: #1769aa;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .fu-day-chip:hover:not(:disabled) {
+            background: #edf5fd;
+            border-color: #1769aa;
+        }
+
+        .fu-day-chip.active {
+            background: #1769aa;
+            border-color: #1769aa;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(23, 105, 170, 0.22);
+        }
+
+        .fu-warning-flex {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .fu-jump-btn {
+            background: transparent;
+            border: 1px solid #1769aa;
+            color: #1769aa;
+            padding: 5px 11px;
+            border-radius: 7px;
+            font-size: 12.5px;
+            font-weight: 650;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.15s ease;
+        }
+
+        .fu-jump-btn:hover:not(:disabled) {
+            background: #1769aa;
+            color: #ffffff;
+        }
+
+
+        .fu-subline {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 4px;
+        }
+
+        .fu-phone-link {
+            color: #1769aa;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        .fu-phone-link:hover {
+            text-decoration: underline;
+        }
+
+        .fu-doctor-slot-tag {
+            display: inline-block;
+            padding: 3px 9px;
+            border-radius: 6px;
+            background: #e6f1fc;
+            color: #1769aa;
+            font-size: 11px;
+            font-weight: 650;
+        }
+
+        .fu-room-hint {
+            display: block;
+            margin-top: 3px;
+            color: #71869b;
+            font-size: 12px;
+        }
+
+        .fu-cancel-outline {
+            color: #c93b3b !important;
+            border-color: #ebc2c2 !important;
+            background: #fffafa !important;
+        }
+
+        .fu-cancel-outline:hover:not(:disabled) {
+            background: #fff0f0 !important;
+            border-color: #df9a9a !important;
+        }
+
+
+        .fu-room-text {
+            color: #1769aa;
+            line-height: 1.6;
+            overflow-wrap: anywhere;
+        }
+
+        .fu-history-button {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .fu-selected-room {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            margin-top: 16px;
+            padding: 17px;
+            background: #f0f7fd;
+            border: 1px solid #d6e7f7;
+            border-radius: 11px;
+        }
+
+        .fu-room-icon {
+            width: 44px;
+            height: 44px;
+            display: grid;
+            place-items: center;
+            flex-shrink: 0;
+            background: #dcecfb;
+            border-radius: 10px;
+            color: #1769aa;
+        }
+
+        .fu-room-description {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+            min-width: 0;
+        }
+
+        .fu-room-description>span {
+            font-size: 12px;
+            color: #60778e;
+        }
+
+        .fu-room-description strong {
+            color: #1769aa;
+            font-size: 15px;
+            overflow-wrap: anywhere;
+        }
+
+        .fu-room-description small {
+            color: #71869b;
+            font-size: 12px;
+            line-height: 1.6;
+        }
+
+        .fu-history-note {
+            margin-top: 13px;
+            padding: 12px 14px;
+            border-radius: 8px;
+            background: #f5f8fb;
+            border: 1px solid #e1e8ef;
+            color: #71869b;
+            line-height: 1.7;
+            font-size: 12px;
+        }
+    </style>
+
+@code {
+
+    // =====================================================
+    // PARAMETERS
+    // =====================================================
+
+    [Parameter]
+    public string Actor { get; set; } = "Patient";
+
+    [Parameter]
+    public bool Compact { get; set; }
+
+    [Parameter]
+    public int? TargetId { get; set; }
+
+    [Parameter]
+    public int? SourceAppointmentId { get; set; }
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    // =====================================================
+    // STATE
+    // =====================================================
+
+    private List<JsonElement> AllRows = [];
+
+    private List<ClinicBookingSlotRow> Slots = [];
+
+    private bool Started;
+
+    private bool Loading;
+
+    private bool Loaded;
+
+    private bool LoadingSlots;
+
+    private bool Busy;
+
+    private bool Confirmed;
+
+    private bool RefreshPending;
+
+    private bool EditingBooked;
+
+    private int SelectedId;
+
+    private int CancelId;
+
+    private int HistoryId;
+
+    private int SlotVersion;
+
+    private string Filter = "pending";
+
+    private string SelectedSlot = "";
+
+    private string? Error;
+
+    private string? ListError;
+
+    private string? Success;
+    private int? FeedbackId;
+
+    private static readonly TimeSpan VietnamOffset =
+        TimeSpan.FromHours(7);
+
+    private static DateTime Today =>
+        DateTimeOffset.UtcNow
+            .ToOffset(VietnamOffset)
+            .Date;
+
+    private DateTime SelectedDate =
+        Today.AddDays(1);
+
+    private bool IsReceptionist =>
+        Actor.Equals(
+            "Receptionist",
+            StringComparison.OrdinalIgnoreCase);
+
+    private bool IsPatient =>
+        Actor.Equals(
+            "Patient",
+            StringComparison.OrdinalIgnoreCase);
+
+    private readonly
+        (string Key, string Label)[] Tabs =
+    [
+        ("all", "Tất cả"),
+
+        ("pending", "Chờ xác nhận"),
+
+        ("booked", "Đã xác nhận"),
+
+        ("history", "Lịch sử")
+    ];
+
+    private string PendingProposedSlot = "";
+
+    private const string TimeSlotPrefix = "[Khung giờ dự kiến: ";
+
+    private static (string ProposedSlot, string CleanNotes) ParseFollowUpInfo(JsonElement item)
+    {
+        var serverSlot = Str(item, "followUpTimeSlot");
+        var rawNotes = Str(item, "followUpNotes");
+
+        if (!string.IsNullOrWhiteSpace(serverSlot))
+            return (serverSlot, rawNotes);
+
+        if (rawNotes.StartsWith(TimeSlotPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var endIdx = rawNotes.IndexOf(']');
+            if (endIdx > TimeSlotPrefix.Length)
+            {
+                var slot = rawNotes[TimeSlotPrefix.Length..endIdx].Trim();
+                var rest = rawNotes[(endIdx + 1)..].Trim();
+                return (slot, rest);
+            }
+        }
+
+        return ("", rawNotes);
+    }
+
+    private static string ReadPatientPhone(JsonElement item)
+    {
+        foreach (var key in new[] { "patientPhone", "phoneNumber", "phone" })
+        {
+            var val = Str(item, key);
+            if (!string.IsNullOrWhiteSpace(val))
+                return val;
+        }
+        return "";
+    }
+
+    private string SelectedDoctorName = "";
+    private string PendingProposedSummary = "";
+    private bool LoadingUpcomingDays;
+    private List<UpcomingDayOption> UpcomingDays = [];
+
+    private sealed class UpcomingDayOption
+    {
+        public DateTime Date { get; set; }
+        public string Label { get; set; } = "";
+        public string FullDateText { get; set; } = "";
+    }
+
+    private static string ShortDayOfWeekVi(DayOfWeek dow) => dow switch
+    {
+        DayOfWeek.Monday => "T2",
+        DayOfWeek.Tuesday => "T3",
+        DayOfWeek.Wednesday => "T4",
+        DayOfWeek.Thursday => "T5",
+        DayOfWeek.Friday => "T6",
+        DayOfWeek.Saturday => "T7",
+        DayOfWeek.Sunday => "CN",
+        _ => ""
+    };
+
+    private static string FullDayOfWeekVi(DayOfWeek dow) => dow switch
+    {
+        DayOfWeek.Monday => "Thứ 2",
+        DayOfWeek.Tuesday => "Thứ 3",
+        DayOfWeek.Wednesday => "Thứ 4",
+        DayOfWeek.Thursday => "Thứ 5",
+        DayOfWeek.Friday => "Thứ 6",
+        DayOfWeek.Saturday => "Thứ 7",
+        DayOfWeek.Sunday => "Chủ nhật",
+        _ => ""
+    };
+
+    private void OpenConfirmMessageChat(JsonElement item)
+    {
+        var patientId = Int(item, "patientId");
+        if (patientId <= 0)
+            return;
+
+        var id = Int(item, "id");
+        var patientName = Str(item, "patientName");
+        var doctorName = Str(item, "doctorName");
+        var status = AppointmentState(item);
+        var (proposedSlot, cleanNotes) = ParseFollowUpInfo(item);
+
+        string timeInfo;
+        if (status == "pendingfollowup")
+        {
+            var timeText = AppointmentTime(item, proposedSlot);
+            timeInfo = $"được đề xuất vào {timeText}";
+        }
+        else
+        {
+            var localTime = ReadAppointmentTime(item)?.ToOffset(VietnamOffset);
+            var roomText = DisplayRoom(item);
+            timeInfo = localTime.HasValue
+                ? $"vào lúc {localTime.Value:HH:mm} ngày {localTime.Value:dd/MM/yyyy} tại {roomText}"
+                : $"tại {roomText}";
+        }
+
+        var noteText = string.IsNullOrWhiteSpace(cleanNotes)
+            ? ""
+            : $" Lưu ý của bác sĩ: {cleanNotes}.";
+
+        var draftMessage =
+            $"Chào {(string.IsNullOrWhiteSpace(patientName) ? "bạn" : patientName)}, " +
+            $"Phòng khám Đa khoa An Nhiên xin trao đổi về lịch tái khám #{id} với BS. {doctorName} {timeInfo}.{noteText} " +
+            $"Bạn vui lòng phản hồi xác nhận lịch hẹn nhé!";
+
+        var encodedMsg = Uri.EscapeDataString(draftMessage);
+        Navigation.NavigateTo($"/receptionist/chat?patientId={patientId}&prefill={encodedMsg}");
+    }
+
+
+    private async Task JumpToDateAsync(DateTime targetDate)
+    {
+        if (Busy || LoadingSlots)
+            return;
+
+        SelectedDate = targetDate.Date;
+        await LoadSlotsAsync();
+    }
+
+    private async Task OpenBookingAsync(JsonElement item)
+    {
+        if (Busy || Compact || !CanManageBooking(item))
+            return;
+
+        Error = null;
+        Success = null;
+        CancelId = 0;
+        HistoryId = 0;
+
+        SelectedId = Int(item, "id");
+        SelectedDoctorName = Str(item, "doctorName");
+        EditingBooked = AppointmentState(item) == "booked";
+        Confirmed = false;
+        SelectedSlot = "";
+        Slots = [];
+        UpcomingDays = [];
+
+        var (proposedSlot, _) = ParseFollowUpInfo(item);
+        PendingProposedSlot = proposedSlot;
+
+        var proposedDateStr = Str(item, "followUpProposedDate");
+        if (DateTime.TryParseExact(
+            proposedDateStr,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var proposed))
+        {
+            PendingProposedSummary = !string.IsNullOrWhiteSpace(proposedSlot)
+                ? $"{proposed:dd/MM/yyyy} ({proposedSlot})"
+                : $"{proposed:dd/MM/yyyy} (Chưa chỉ định ca)";
+        }
+        else
+        {
+            PendingProposedSummary = proposedSlot;
+        }
+
+        if (EditingBooked && ReadAppointmentTime(item) is DateTimeOffset booked)
+        {
+            SelectedDate = booked.ToOffset(VietnamOffset).Date;
+        }
+        else if (DateTime.TryParseExact(
+            proposedDateStr,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var proposedDate))
+        {
+            SelectedDate = proposedDate.Date;
+        }
+        else
+        {
+            SelectedDate = Today.AddDays(1);
+        }
+
+        if (SelectedDate < Today)
+        {
+            SelectedDate = Today;
+        }
+
+        // Tải song song khung giờ của ngày đang chọn và danh sách ngày làm việc tiếp theo của bác sĩ
+        await Task.WhenAll(
+            LoadSlotsAsync(),
+            LoadUpcomingWorkingDaysAsync(SelectedId));
+    }
+
+    private async Task LoadUpcomingWorkingDaysAsync(int appointmentId)
+    {
+        if (appointmentId <= 0)
+            return;
+
+        LoadingUpcomingDays = true;
+        UpcomingDays = [];
+
+        try
+        {
+            var token = await TokenAsync();
+            var candidateDates = Enumerable.Range(0, 14)
+                .Select(offset => Today.AddDays(offset))
+                .ToList();
+
+            var tasks = candidateDates.Select(async date =>
+            {
+                try
+                {
+                    var dOnly = DateOnly.FromDateTime(date);
+                    var path = $"api/appointments/follow-ups/{appointmentId}/available-slots?date={dOnly:yyyy-MM-dd}";
+                    var res = await Api.GetAsync<List<ClinicBookingSlotRow>>(path, token);
+
+                    var validSlots = (res ?? [])
+                        .Where(x =>
+                            x.AppointmentDate > DateTimeOffset.UtcNow &&
+                            DateOnly.FromDateTime(x.AppointmentDate.ToOffset(VietnamOffset).Date) == dOnly &&
+                            x.DoctorScheduleId > 0 &&
+                            x.ConsultationRoomId > 0 &&
+                            !string.IsNullOrWhiteSpace(x.DoctorClinicRoom))
+                        .DistinctBy(SlotKey)
+                        .ToList();
+
+                    return (Date: date, Slots: validSlots);
+                }
+                catch
+                {
+                    return (Date: date, Slots: new List<ClinicBookingSlotRow>());
+                }
+            });
+
+            var results = await Task.WhenAll(tasks);
+
+            if (SelectedId != appointmentId)
+                return;
+
+            UpcomingDays = results
+                .Where(r => r.Slots.Count > 0)
+                .Take(5)
+                .Select(r =>
+                {
+                    var hasMorning = r.Slots.Any(s => s.AppointmentDate.ToOffset(VietnamOffset).Hour < 12);
+                    var hasAfternoon = r.Slots.Any(s => s.AppointmentDate.ToOffset(VietnamOffset).Hour >= 12);
+
+                    var shiftText = (hasMorning, hasAfternoon) switch
+                    {
+                        (true, true) => "Cả ngày",
+                        (true, false) => "Sáng",
+                        (false, true) => "Chiều",
+                        _ => "Có lịch"
+                    };
+
+                    return new UpcomingDayOption
+                    {
+                        Date = r.Date,
+                        Label = $"{ShortDayOfWeekVi(r.Date.DayOfWeek)}, {r.Date:dd/MM} • {shiftText} ({r.Slots.Count} trống)",
+                        FullDateText = $"{FullDayOfWeekVi(r.Date.DayOfWeek)}, {r.Date:dd/MM/yyyy}"
+                    };
+                })
+                .ToList();
+        }
+        finally
+        {
+            LoadingUpcomingDays = false;
+        }
+    }
+
+
+
+    // =====================================================
+    // SELECTED SLOT
+    // =====================================================
+
+    private ClinicBookingSlotRow? SelectedSlotRow =>
+        Slots.FirstOrDefault(x =>
+            SlotKey(x) == SelectedSlot);
+
+    private bool CanSave =>
+        !Busy &&
+
+        !LoadingSlots &&
+
+        SelectedId > 0 &&
+
+        Confirmed &&
+
+        SelectedDate.Date >= Today &&
+
+        SelectedSlotRow is { } slot &&
+
+        slot.DoctorScheduleId > 0 &&
+
+        slot.ConsultationRoomId > 0 &&
+
+        slot.AppointmentDate > DateTimeOffset.UtcNow;
+
+    private static string SlotKey(
+        ClinicBookingSlotRow slot)
+    {
+        return
+            slot.AppointmentDate.ToUniversalTime()
+                .ToString("O", CultureInfo.InvariantCulture)
+
+            + $"|{slot.DoctorScheduleId}"
+
+            + $"|{slot.ConsultationRoomId}";
+    }
+
+    private static string SlotLabel(
+        ClinicBookingSlotRow slot)
+    {
+        var local = slot.AppointmentDate
+            .ToOffset(VietnamOffset);
+
+        return
+            $"{local:HH:mm} - {slot.DoctorClinicRoom}";
+    }
+
+    private void ResetConfirmation()
+    {
+        Confirmed = false;
+    }
+
+    // =====================================================
+    // FILTER
+    // =====================================================
+
+    private List<JsonElement> FollowUps
+    {
+        get
+        {
+            var rows = AllRows.Where(x =>
+                Int(x, "previousMedicalRecordId") > 0);
+
+            // Dùng tại hóa đơn và thu tiền.
+
+            if (SourceAppointmentId.HasValue)
+            {
+                var original = AllRows.FirstOrDefault(x =>
+                    Int(x, "id") ==
+                        SourceAppointmentId.Value);
+
+                var recordId =
+                    Int(original, "medicalRecordId");
+
+                if (recordId <= 0)
+                    return [];
+
+                rows = rows.Where(x =>
+                    Int(x, "previousMedicalRecordId")
+                        == recordId);
+            }
+
+            return rows.ToList();
+        }
+    }
+
+    private int PendingCount =>
+        FollowUps.Count(x =>
+            AppointmentState(x) == "pendingfollowup");
+
+    private List<JsonElement> VisibleRows =>
+        FollowUps
+
+            .Where(x => Compact
+
+                ? AppointmentState(x)
+                    is "pendingfollowup" or "booked"
+
+                : MatchesFilter(x, Filter))
+
+            .OrderByDescending(x =>
+                Int(x, "id") == TargetId)
+
+            .ThenBy(x =>
+                AppointmentState(x) == "pendingfollowup"
+                    ? 0
+                    : 1)
+
+            .ThenByDescending(x =>
+                Int(x, "id"))
+
+            .Take(Compact ? 5 : int.MaxValue)
+
+            .ToList();
+
+    private static bool MatchesFilter(
+        JsonElement row,
+        string filter)
+    {
+        var status = AppointmentState(row);
+
+        return filter switch
+        {
+            "pending" =>
+                status == "pendingfollowup",
+
+            "booked" =>
+                status == "booked",
+
+            "history" =>
+                status is "waiting"
+                    or "inprogress"
+                    or "completed"
+                    or "cancelled"
+                    or "missed",
+
+            _ => true
+        };
+    }
+
+    private int CountFilter(string filter) =>
+        FollowUps.Count(x =>
+            MatchesFilter(x, filter));
+
+    private void ChangeFilter(string filter)
+    {
+        Filter = filter;
+    }
+
+    // =====================================================
+    // INITIALIZATION
+    // =====================================================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        Started = true;
+
+        if (TargetId is > 0)
+            Filter = "all";
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // =====================================================
+    // AUTHENTICATION
+    // =====================================================
+
+    private async Task<string> TokenAsync()
+    {
+        var state = await Authentication
+            .GetAuthenticationStateAsync();
+
+        if ((!IsReceptionist && !IsPatient) ||
+
+            !state.User.IsInRole(Actor))
+        {
+            throw new InvalidOperationException(
+                "Bạn không có quyền xử lý lịch tái khám.");
+        }
+
+        return state.User.FindFirst("access_token")?.Value
+
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập không hợp lệ.");
+    }
+
+    // =====================================================
+    // LOAD APPOINTMENTS
+    // =====================================================
+
+    private async Task LoadAsync()
+    {
+        if (!Started)
+            return;
+
+        if (Loading || Busy)
+        {
+            RefreshPending = true;
+
+            return;
+        }
+
+        Loading = true;
+
+        ListError = null;
+
+        try
+        {
+            do
+            {
+                RefreshPending = false;
+
+                var token = await TokenAsync();
+
+                var path = IsReceptionist
+
+                    ? "api/appointments/all"
+
+                    : "api/appointments/patient/me";
+
+                var json =
+                    await Api.GetAsync<JsonElement>(
+                        path,
+                        token);
+
+                AllRows = Rows(json);
+
+                Loaded = true;
+
+                // Kiểm tra trạng thái lịch đang mở.
+
+                if (SelectedId > 0)
+                {
+                    var current =
+                        AllRows.FirstOrDefault(x =>
+                            Int(x, "id") == SelectedId);
+
+                    var expected = EditingBooked
+
+                        ? "booked"
+
+                        : "pendingfollowup";
+
+                    if (AppointmentState(current) != expected ||
+                        !CanManageBooking(current))
+                    {
+                        CloseBookingInternal();
+
+                        Error =
+                            "Lịch tái khám vừa được cập nhật. " +
+                            "Vui lòng kiểm tra lại.";
+                    }
+                }
+
+            } while (RefreshPending && !Busy);
+        }
+        catch (Exception ex)
+        {
+            ListError =
+                "Không tải được lịch tái khám: "
+                + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    // =====================================================
+    // BOOKING PERMISSION
+    // =====================================================
+
+    private bool CanManageBooking(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object)
+            return false;
+
+        // Chỉ cho phép chọn giờ/chốt lịch khi còn ở trạng thái đề xuất (pendingfollowup).
+        // Khi đã chốt thành "booked" thì cả Bệnh nhân lẫn Lễ tân đều khóa chỉnh sửa.
+        return AppointmentState(item) == "pendingfollowup"
+               && Bool(item, "canConfirmFollowUp");
+    }
+
+
+
+    // =====================================================
+    // OPEN CONFIRMATION / RESCHEDULE
+    // =====================================================
+
+    @* private async Task OpenBookingAsync(
+        JsonElement item)
+    {
+        if (Busy ||
+            Compact ||
+            !CanManageBooking(item))
+        {
+            return;
+        }
+
+        Error = null;
+        Success = null;
+        CancelId = 0;
+        HistoryId = 0;
+
+        SelectedId = Int(item, "id");
+        EditingBooked = AppointmentState(item) == "booked";
+        Confirmed = false;
+        SelectedSlot = "";
+        Slots = [];
+
+        var (proposedSlot, _) = ParseFollowUpInfo(item);
+        PendingProposedSlot = proposedSlot;
+
+        if (EditingBooked &&
+            ReadAppointmentTime(item) is DateTimeOffset booked)
+        {
+            SelectedDate = booked.ToOffset(VietnamOffset).Date;
+        }
+        else if (DateTime.TryParseExact(
+            Str(item, "followUpProposedDate"),
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var proposed))
+        {
+            SelectedDate = proposed.Date;
+        }
+        else
+        {
+            SelectedDate = Today.AddDays(1);
+        }
+
+        if (SelectedDate < Today)
+        {
+            SelectedDate = Today;
+        }
+
+        await LoadSlotsAsync();
+    } *@
+
+
+    // =====================================================
+    // LOAD AVAILABLE SLOTS
+    // =====================================================
+
+    private Task RefreshSlotsAsync()
+    {
+        return LoadSlotsAsync();
+    }
+
+    private async Task LoadSlotsAsync()
+    {
+        if (Busy || SelectedId <= 0)
+            return;
+
+        var version = ++SlotVersion;
+
+        var appointmentId = SelectedId;
+
+        var selectedDate =
+            DateOnly.FromDateTime(SelectedDate);
+
+        Slots = [];
+
+        SelectedSlot = "";
+
+        Confirmed = false;
+
+        Error = null;
+
+        LoadingSlots = false;
+
+        if (SelectedDate.Date < Today)
+        {
+            Error =
+                "Không thể chọn ngày trong quá khứ.";
+
+            return;
+        }
+
+        LoadingSlots = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var path =
+                $"api/appointments/follow-ups/" +
+
+                $"{appointmentId}/available-slots" +
+
+                $"?date={selectedDate:yyyy-MM-dd}";
+
+            var result =
+                await Api.GetAsync<List<ClinicBookingSlotRow>>(
+                    path,
+                    token);
+
+            // Bỏ kết quả cũ nếu người dùng
+            // vừa đổi ngày hoặc đóng form.
+
+            if (version != SlotVersion ||
+                SelectedId != appointmentId)
+            {
+                return;
+            }
+
+            Slots = (result ?? [])
+
+                .Where(x =>
+
+                    x.AppointmentDate > DateTimeOffset.UtcNow &&
+
+                    DateOnly.FromDateTime(
+
+                        x.AppointmentDate
+                            .ToOffset(VietnamOffset)
+                            .Date)
+
+                        == selectedDate &&
+
+                    x.DoctorScheduleId > 0 &&
+
+                    x.ConsultationRoomId > 0 &&
+
+                    !string.IsNullOrWhiteSpace(
+                        x.DoctorClinicRoom))
+
+                .DistinctBy(SlotKey)
+
+                .OrderBy(x => x.AppointmentDate)
+
+                .ToList();
+
+            if (!string.IsNullOrWhiteSpace(PendingProposedSlot) && Slots.Count > 0)
+            {
+                var startHourText = PendingProposedSlot.Split('-')[0].Trim();
+                var matchedSlot = Slots.FirstOrDefault(s =>
+                    s.AppointmentDate.ToOffset(VietnamOffset).ToString("HH:mm")
+                        .Equals(startHourText, StringComparison.OrdinalIgnoreCase));
+
+                if (matchedSlot is not null)
+                {
+                    SelectedSlot = SlotKey(matchedSlot);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (version == SlotVersion)
+            {
+                Slots = [];
+
+                Error =
+                    "Không lấy được giờ và phòng khả dụng: "
+                    + ex.Message;
+            }
+        }
+        finally
+        {
+            if (version == SlotVersion)
+            {
+                LoadingSlots = false;
+            }
+        }
+    }
+
+
+    // =====================================================
+    // SAVE CONFIRMATION / RESCHEDULE
+    // =====================================================
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave ||
+            SelectedSlotRow is not { } slot)
+        {
+            return;
+        }
+
+        var appointmentId = SelectedId;
+
+        var wasEditing = EditingBooked;
+        FeedbackId = SelectedId;
+
+        var command = wasEditing
+
+            ? "reschedule"
+
+            : "confirm";
+
+        var path =
+            $"api/appointments/follow-ups/" +
+
+            $"{appointmentId}/{command}";
+
+        // Backend sẽ đối chiếu lại cả ca,
+        // phòng khám và thời gian thực tế.
+
+        var payload = new
+        {
+            appointmentDate = slot.AppointmentDate,
+
+            doctorScheduleId = slot.DoctorScheduleId,
+
+            consultationRoomId = slot.ConsultationRoomId
+        };
+
+        Busy = true;
+
+        Error = null;
+
+        Success = null;
+
+        var saved = false;
+
+        var conflict = false;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await Api.PatchAsync<JsonElement>(
+                path,
+                payload,
+                token);
+
+            saved = true;
+
+            CloseBookingInternal();
+
+            Filter = "all";
+
+            Success = wasEditing
+
+                ? "Đổi lịch tái khám thành công."
+
+                : "Xác nhận lịch tái khám thành công.";
+        }
+        catch (ApiException ex)
+            when (ex.StatusCode == 409)
+        {
+            conflict = true;
+
+            Error = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+
+        if (saved)
+        {
+            await RefreshAfterMutationAsync();
+
+            return;
+        }
+
+        if (conflict)
+        {
+            var conflictMessage = Error;
+
+            await LoadAsync();
+
+            if (SelectedId == appointmentId)
+            {
+                await LoadSlotsAsync();
+
+                Error =
+                    conflictMessage +
+
+                    " Vui lòng chọn lại giờ và phòng khám."
+
+                    + (string.IsNullOrWhiteSpace(Error)
+                        ? ""
+                        : " " + Error);
+            }
+        }
+    }
+
+    // =====================================================
+    // CHECK-IN
+    // =====================================================
+
+    private static bool CanCheckIn(
+        JsonElement item)
+    {
+        return AppointmentState(item) == "booked" &&
+
+            ReadAppointmentTime(item)
+                is DateTimeOffset time &&
+
+            time.ToOffset(VietnamOffset).Date == Today;
+    }
+
+    private async Task CheckInAsync(
+        JsonElement item)
+    {
+        if (!IsReceptionist ||
+            !CanCheckIn(item))
+        {
+            return;
+        }
+
+        var id = Int(item, "id");
+        FeedbackId = id;
+
+        await ExecuteAsync(async token =>
+        {
+            await Api.PatchAsync<JsonElement>(
+                $"api/appointments/{id}/checkin",
+                new { },
+                token);
+
+        }, "Đã tiếp nhận bệnh nhân tái khám.");
+    }
+
+    // =====================================================
+    // CANCEL
+    // =====================================================
+
+    private void AskCancel(
+        JsonElement item)
+    {
+        if (Busy)
+            return;
+
+        var status = AppointmentState(item);
+
+        if (status is not ("pendingfollowup" or "booked"))
+            return;
+
+        CloseBookingInternal();
+
+        HistoryId = 0;
+
+        Error = null;
+
+        Success = null;
+
+        CancelId = Int(item, "id");
+    }
+
+    private void CloseCancel()
+    {
+        if (Busy)
+            return;
+
+        CancelId = 0;
+
+        Error = null;
+    }
+
+    private async Task CancelAsync()
+    {
+        var id = CancelId;
+
+        if (id <= 0 || Busy)
+            return;
+
+        FeedbackId = id;
+
+        await ExecuteAsync(async token =>
+        {
+            // Dùng endpoint riêng của tái khám.
+
+            await Api.PatchAsync<JsonElement>(
+                $"api/appointments/follow-ups/{id}/cancel",
+                new { },
+                token);
+
+            CancelId = 0;
+
+            if (SelectedId == id)
+            {
+                CloseBookingInternal();
+            }
+
+        }, "Đã hủy lịch tái khám.");
+    }
+
+    // =====================================================
+    // MUTATION WRAPPER
+    // =====================================================
+
+    private async Task ExecuteAsync(
+        Func<string, Task> action,
+        string message)
+    {
+        if (Busy)
+            return;
+
+        Busy = true;
+
+        Error = null;
+
+        Success = null;
+
+        var saved = false;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await action(token);
+
+            saved = true;
+
+            Success = message;
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+
+        if (saved)
+        {
+            await RefreshAfterMutationAsync();
+        }
+        else
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task RefreshAfterMutationAsync()
+    {
+        await LoadAsync();
+
+        if (OnChanged.HasDelegate)
+        {
+            try
+            {
+                await OnChanged.InvokeAsync();
+            }
+            catch
+            {
+                ListError =
+                    "Đã lưu thành công nhưng chưa tải lại " +
+                    "được danh sách lịch hẹn chính.";
+            }
+        }
+    }
+
+    // =====================================================
+    // CLOSE BOOKING
+    // =====================================================
+
+    private void CloseBooking()
+    {
+        if (Busy)
+            return;
+
+        CloseBookingInternal();
+
+        Error = null;
+    }
+
+    private void CloseBookingInternal()
+    {
+        SlotVersion++;
+
+        LoadingSlots = false;
+
+        SelectedId = 0;
+
+        SelectedSlot = "";
+
+        Confirmed = false;
+
+        EditingBooked = false;
+
+        Slots = [];
+    }
+
+    // =====================================================
+    // ROOM HISTORY
+    // =====================================================
+    [Parameter]
+    public EventCallback<int> OnOpenHistory { get; set; }
+
+    private async Task OpenHistory(int id)
+    {
+        if (id <= 0)
+            return;
+
+        CloseBookingInternal();
+        CancelId = 0;
+        Error = null;
+
+        if (OnOpenHistory.HasDelegate)
+        {
+            await OnOpenHistory.InvokeAsync(id);
+            return;
+        }
+
+        HistoryId = id;
+    }
+
+
+    private void CloseHistory()
+    {
+        HistoryId = 0;
+    }
+
+    // =====================================================
+    // DISPLAY HELPERS
+    // =====================================================
+
+    private string DetailUrl(int id)
+    {
+        return IsReceptionist
+
+            ? $"/receptionist/appointments#follow-up-section"
+
+            : $"/patient/appointments#follow-up-section";
+    }
+
+    private static DateTimeOffset? ReadAppointmentTime(
+        JsonElement item)
+    {
+        return DateTimeOffset.TryParse(
+
+            Str(item, "appointmentDate"),
+
+            CultureInfo.InvariantCulture,
+
+            DateTimeStyles.AssumeUniversal,
+
+            out var time)
+
+            ? time
+
+            : null;
+    }
+
+    private static string AppointmentTime(
+    JsonElement item,
+    string proposedSlot = "")
+    {
+        if (AppointmentState(item) == "pendingfollowup")
+        {
+            if (DateTime.TryParseExact(
+                Str(item, "followUpProposedDate"),
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var proposed))
+            {
+                return !string.IsNullOrWhiteSpace(proposedSlot)
+                    ? $"{proposed:dd/MM/yyyy} • {proposedSlot}"
+                    : $"{proposed:dd/MM/yyyy} • Chưa chốt giờ";
+            }
+
+            return "Chưa xác định";
+        }
+
+        return ReadAppointmentTime(item)
+            ?.ToOffset(VietnamOffset)
+            .ToString("dd/MM/yyyy • HH:mm")
+            ?? "Chưa xác định";
+    }
+
+
+    private static string DisplayRoom(
+        JsonElement item)
+    {
+        if (AppointmentState(item) == "pendingfollowup")
+        {
+            return "Chưa xác nhận phòng";
+        }
+
+        // Chỉ sử dụng snapshot của lịch hẹn.
+        // Không đọc phòng mặc định của Doctor.
+
+        var snapshot =
+            Str(item, "clinicRoomSnapshot");
+
+        if (string.IsNullOrWhiteSpace(snapshot))
+        {
+            snapshot =
+                Str(item, "doctorClinicRoom");
+        }
+
+        return ClinicRoomUi.DisplaySnapshot(snapshot);
+    }
+
+    private static string BadgeClass(
+        string status)
+    {
+        return "followup-badge " + (status switch
+        {
+            "pendingfollowup" or "waiting" =>
+                "followup-orange",
+
+            "booked" or "inprogress" =>
+                "followup-blue",
+
+            "completed" =>
+                "followup-green",
+
+            "cancelled" or "missed" =>
+                "followup-red",
+
+            _ => "followup-gray"
+        });
+    }
+}

@@ -1,0 +1,541 @@
+@page "/signin"
+@attribute [AllowAnonymous]
+@layout Hospital.BlazorServer.Components.Layout.AuthLayout
+
+<PageTitle>Đăng nhập – An Nhiên</PageTitle>
+
+<div class="login-card signin-card">
+
+    @* ==================== HEADER ==================== *@
+
+    <div class="signin-header">
+        <h1>Chào mừng trở lại</h1>
+
+        <p>
+            Đăng nhập để truy cập không gian làm việc
+            theo vai trò tại Phòng khám An Nhiên.
+        </p>
+    </div>
+
+    @* ==================== LOGIN FORM ==================== *@
+
+    <form method="post" action="/account/signin" class="signin-form">
+
+        <AntiforgeryToken />
+
+        @* USERNAME *@
+
+        <div class="signin-field">
+
+            <label for="username">
+                Tên đăng nhập
+            </label>
+
+            <div class="signin-input-wrapper">
+
+                <svg class="signin-input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true">
+
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
+
+                </svg>
+
+                <input id="username" name="username" class="signin-input" placeholder="Nhập tên đăng nhập"
+                       autocomplete="username" required />
+
+            </div>
+        </div>
+
+        @* PASSWORD *@
+
+        <div class="signin-field">
+
+            <label for="password">
+                Mật khẩu
+            </label>
+
+            <div class="signin-input-wrapper">
+
+                <svg class="signin-input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true">
+
+                    <rect x="5" y="10" width="14" height="11" rx="2" />
+
+                    <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                    <path d="M12 14v3" />
+
+                </svg>
+
+                <input id="password" name="password" type="password" class="signin-input" placeholder="Nhập mật khẩu"
+                       autocomplete="current-password" required />
+
+            </div>
+        </div>
+        
+
+        <div class="signin-forgot-password">
+
+            <a href="/forgot-password" data-enhance-nav="false">
+
+                Quên mật khẩu?
+
+            </a>
+
+        </div>
+
+        @* ==================== SUBMIT ==================== *@
+
+        <button class="button-primary submit-button signin-submit" type="submit">
+
+            <span>Đăng nhập</span>
+
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+
+                <path d="M5 12h14M13 6l6 6-6 6" />
+
+            </svg>
+
+        </button>
+
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <div class="error-banner signin-error" role="alert">
+                @Error
+            </div>
+        }
+
+    </form>
+
+    <div class="signin-divider"></div>
+
+    @* ==================== PATIENT SIGNUP ==================== *@
+
+    <div class="login-foot signin-footer">
+
+        <p>Bạn chưa có tài khoản bệnh nhân?</p>
+
+        <a href="/patient/signup" class="signup-link signin-signup-link">
+
+            Đăng ký tài khoản bệnh nhân
+
+        </a>
+
+    </div>
+
+</div>
+
+<style>
+
+    /* =====================================================
+       FORGOT PASSWORD
+       ===================================================== */
+    .signin-forgot-password {
+        display: flex;
+        justify-content: flex-end;
+        width: 100%;
+    }
+
+    .signin-forgot-password a {
+        color: #1769aa;
+        font-size: 13px;
+        font-weight: 650;
+        text-decoration: none;
+    }
+
+    .signin-forgot-password a:hover {
+        text-decoration: underline;
+    }
+
+    /* =====================================================
+       BACKGROUND
+       ===================================================== */
+
+    body:has(.signin-card) {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+
+        isolation: isolate;
+
+        background: #e5eff8 !important;
+    }
+
+    /* Background cố định theo kích thước màn hình.
+       Không phóng ảnh thủ công như phiên bản cũ. */
+
+    body:has(.signin-card)::before {
+        content: "";
+
+        position: fixed;
+        inset: 0;
+
+        z-index: -1;
+        pointer-events: none;
+
+        background-image:
+            linear-gradient(120deg,
+                rgba(224, 239, 252, 0.12),
+                rgba(210, 231, 249, 0.06)),
+            url('/images/download.png');
+
+        background-size: cover;
+        background-position: center center;
+        background-repeat: no-repeat;
+    }
+
+    /* Loại bỏ background gradient cũ của AuthLayout.
+       Không ghi đè background của form đăng nhập. */
+
+    body:has(.signin-card) :is(div, main, section, article):has(.signin-card) {
+        background: transparent !important;
+    }
+
+    /* =====================================================
+       LOGIN CARD
+       ===================================================== */
+
+    .login-card.signin-card {
+        box-sizing: border-box;
+
+        width: 100%;
+        max-width: 400px;
+
+        margin: 0 auto;
+        padding: 28px 30px 26px;
+
+        background: rgba(255, 255, 255, 0.96);
+
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+
+        border: 1px solid rgba(255, 255, 255, 0.85);
+        border-radius: 18px;
+
+        box-shadow:
+            0 20px 55px rgba(15, 49, 80, 0.20),
+            0 5px 15px rgba(15, 49, 80, 0.08);
+
+        animation: signin-appear 0.35s ease-out;
+    }
+
+    @@keyframes signin-appear {
+        from {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    /* =====================================================
+       HEADER
+       ===================================================== */
+
+    .signin-header {
+        text-align: center;
+        margin-bottom: 22px;
+    }
+
+    .signin-card .signin-header h1 {
+        margin: 0 0 10px;
+
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.4;
+
+        color: #153c60;
+        letter-spacing: -0.5px;
+    }
+
+    .signin-card .signin-header p {
+        margin: 0;
+
+        font-size: 13px;
+        line-height: 1.7;
+
+        color: #657f96;
+    }
+
+    /* =====================================================
+       LOGIN FORM
+       ===================================================== */
+
+    .signin-card .signin-form {
+        display: flex;
+        flex-direction: column;
+
+        gap: 16px;
+        margin: 0;
+    }
+
+    .signin-field {
+        display: flex;
+        flex-direction: column;
+
+        gap: 7px;
+    }
+
+    .signin-card .signin-field label {
+        display: block;
+
+        margin: 0;
+
+        font-size: 12px;
+        font-weight: 700;
+
+        color: #315674;
+    }
+
+    .signin-input-wrapper {
+        position: relative;
+
+        display: flex;
+        align-items: center;
+
+        width: 100%;
+    }
+
+    .signin-input-icon {
+        position: absolute;
+
+        top: 50%;
+        left: 13px;
+
+        transform: translateY(-50%);
+
+        color: #819bb5;
+
+        pointer-events: none;
+        z-index: 1;
+
+        transition: color 0.2s ease;
+    }
+
+    .signin-card input.signin-input {
+        box-sizing: border-box;
+
+        width: 100%;
+        height: 44px;
+
+        margin: 0;
+        padding: 0 12px 0 40px;
+
+        background: #f3f7fc;
+
+        border: 1px solid #d8e5f2;
+        border-radius: 9px;
+
+        outline: none;
+
+        font-size: 13px;
+
+        color: #173e65;
+
+        transition:
+            background 0.2s ease,
+            border-color 0.2s ease,
+            box-shadow 0.2s ease;
+    }
+
+    .signin-card input.signin-input::placeholder {
+        color: #8195a9;
+    }
+
+    .signin-card input.signin-input:focus {
+        background: #ffffff;
+
+        border-color: #2878b9;
+
+        box-shadow:
+            0 0 0 3px rgba(40, 120, 185, 0.10);
+    }
+
+    .signin-input-wrapper:focus-within .signin-input-icon {
+        color: #1769aa;
+    }
+
+    /* =====================================================
+       LOGIN BUTTON
+       ===================================================== */
+
+    .signin-card .signin-submit {
+        display: flex;
+
+        align-items: center;
+        justify-content: center;
+
+        gap: 10px;
+
+        width: 100%;
+        min-height: 46px;
+
+        margin-top: 5px;
+        padding: 12px 16px;
+
+        border: none;
+        border-radius: 9px;
+
+        background: linear-gradient(110deg,
+                #155c98,
+                #217bc0);
+
+        color: #ffffff;
+
+        font-size: 14px;
+        font-weight: 700;
+
+        cursor: pointer;
+
+        box-shadow:
+            0 5px 12px rgba(23, 105, 170, 0.18);
+
+        transition:
+            background 0.2s ease,
+            transform 0.2s ease,
+            box-shadow 0.2s ease;
+    }
+
+    .signin-card .signin-submit:hover {
+        background: #155c98;
+
+        transform: translateY(-1px);
+
+        box-shadow:
+            0 8px 18px rgba(23, 105, 170, 0.25);
+    }
+
+    .signin-card .signin-submit:active {
+        transform: translateY(0);
+    }
+
+    .signin-card .signin-submit:focus-visible {
+        outline: 3px solid #91bce5;
+        outline-offset: 3px;
+    }
+
+    /* Xóa khung viền đen quanh tiêu đề "Chào mừng trở lại" khi chuyển trang */
+    .signin-card h1:focus,
+    .signin-card h1:focus-visible,
+    .signin-card h2:focus,
+    .signin-card h2:focus-visible,
+    .signin-card [tabindex="-1"]:focus,
+    .signin-card [tabindex="-1"]:focus-visible {
+        outline: none !important;
+        box-shadow: none !important;
+    }
+
+
+    /* =====================================================
+       DIVIDER
+       ===================================================== */
+
+    .signin-divider {
+        width: 100%;
+        height: 1px;
+
+        margin: 20px 0 17px;
+
+        background: #dce6f0;
+    }
+
+    /* =====================================================
+       PATIENT SIGNUP
+       ===================================================== */
+
+    .signin-card .signin-footer {
+        margin: 0;
+        text-align: center;
+    }
+
+    .signin-card .signin-footer p {
+        margin: 0 0 8px;
+
+        font-size: 13px;
+
+        color: #657f96;
+    }
+
+    .signin-card .signin-signup-link {
+        display: inline-block;
+
+        font-size: 12px;
+        font-weight: 700;
+
+        color: #216ba9;
+
+        text-decoration: none;
+    }
+
+    .signin-card .signin-signup-link:hover {
+        color: #155c98;
+        text-decoration: underline;
+    }
+
+    /* =====================================================
+       ERROR
+       ===================================================== */
+
+    .signin-error {
+        padding: 10px 12px;
+        margin-bottom: 16px;
+
+        background: #fff1f1;
+
+        border: 1px solid #f2cccc;
+        border-radius: 8px;
+
+        color: #ad4444;
+
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    /* =====================================================
+       RESPONSIVE
+       ===================================================== */
+
+    @@media (max-width: 600px) {
+
+        .login-card.signin-card {
+            width: calc(100% - 24px);
+            max-width: 400px;
+
+            padding: 24px 22px;
+
+            border-radius: 16px;
+        }
+
+        .signin-card .signin-header h1 {
+            font-size: 22px;
+        }
+
+        body:has(.signin-card)::before {
+            background-position: center center;
+        }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+
+        .signin-card {
+            animation: none;
+        }
+
+        .signin-card * {
+            transition: none !important;
+        }
+    }
+</style>
+
+@code {
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+}

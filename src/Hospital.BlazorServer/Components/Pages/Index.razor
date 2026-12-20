@@ -1,0 +1,14 @@
+@page "/"
+@attribute [Authorize]
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider StateProvider
+<section class="empty-state"><h1>Đang mở không gian làm việc…</h1><p>Điều hướng theo vai trò của tài khoản.</p></section>
+@code {
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    var state = await StateProvider.GetAuthenticationStateAsync();
+    var actor = NavigationCatalog.Actors.FirstOrDefault(a => state.User.IsInRole(a.Role));
+    Navigation.NavigateTo(actor?.Home ?? "/access-denied", replace: true);
+  }
+}

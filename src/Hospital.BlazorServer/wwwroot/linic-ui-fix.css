@@ -1,0 +1,731 @@
+/* =====================================================
+   AN NHIEN CLINIC
+   GLOBAL UI FIX
+   ALL SIX ACTORS
+   ===================================================== */
+
+/* =====================================================
+   01. METRIC COLORS
+   ===================================================== */
+
+#clinic-app-shell .clinic-ui-tone-blue {
+    --clinic-ui-tone: #1769aa;
+}
+
+#clinic-app-shell .clinic-ui-tone-green {
+    --clinic-ui-tone: #25805f;
+}
+
+#clinic-app-shell .clinic-ui-tone-orange {
+    --clinic-ui-tone: #aa791e;
+}
+
+#clinic-app-shell .clinic-ui-tone-red {
+    --clinic-ui-tone: #c34d55;
+}
+
+#clinic-app-shell .clinic-ui-tone-purple {
+    --clinic-ui-tone: #7863b1;
+}
+
+#clinic-app-shell .clinic-ui-tone-gray {
+    --clinic-ui-tone: #64748b;
+}
+
+
+/* =====================================================
+   02. WHITE METRIC CARDS
+   ===================================================== */
+
+#clinic-app-shell .content :is(
+    .clinic-ui-metric,
+    .clinic-ui-workflow-metric,
+    .clinic-final-metric,
+    .metric-card,
+    .recd-metric,
+    .doctor-db-metric,
+    .tech-metric,
+    .phd-metric
+) {
+
+    --clinic-fix-accent:
+        var(--clinic-ui-tone,
+            var(--metric-accent,
+                var(--metric-color, #1769aa)));
+
+    --clinic-stat-color: var(--clinic-fix-accent);
+
+    box-sizing: border-box;
+
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+
+    color: var(--clinic-fix-accent) !important;
+
+    border: 1px solid #cbd7e2 !important;
+
+    border-bottom: 4px solid
+        var(--clinic-fix-accent) !important;
+
+    border-radius: 15px !important;
+
+    text-align: left;
+
+    box-shadow:
+        0 3px 10px rgba(19, 48, 77, .05) !important;
+}
+
+
+/* =====================================================
+   03. CLICKABLE METRIC CARDS
+   ===================================================== */
+
+#clinic-app-shell .content button:is(
+    .metric-card,
+    .clinic-ui-metric,
+    .clinic-ui-workflow-metric,
+    .clinic-final-metric
+):is(:hover, :active, :focus, .active) {
+
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+
+    color: var(--clinic-fix-accent) !important;
+
+    border-bottom: 4px solid
+        var(--clinic-fix-accent) !important;
+}
+
+
+/* Highlight khi chọn bảng thống kê để lọc */
+
+#clinic-app-shell .content button:is(
+    .metric-card,
+    .clinic-ui-metric
+).active {
+
+    outline: 1px solid var(--clinic-fix-accent);
+
+    box-shadow:
+        0 0 0 3px color-mix(
+            in srgb,
+            var(--clinic-fix-accent) 12%,
+            transparent
+        ) !important;
+}
+
+
+/* =====================================================
+   04. METRIC TEXT AND ICON
+   ===================================================== */
+
+#clinic-app-shell .content :is(
+    .clinic-ui-metric,
+    .clinic-ui-workflow-metric,
+    .clinic-final-metric,
+    .metric-card,
+    .recd-metric,
+    .doctor-db-metric,
+    .tech-metric,
+    .phd-metric
+) :is(
+    span,
+    b,
+    strong,
+    small,
+    svg,
+    .clinic-stat-heading,
+    .clinic-stat-label,
+    .clinic-stat-icon,
+    .metric-mark,
+    .recd-metric-description
+) {
+
+    color: var(--clinic-fix-accent) !important;
+}
+
+
+#clinic-app-shell .content .clinic-stat-icon {
+
+    background: transparent !important;
+
+    border: none !important;
+
+    box-shadow: none !important;
+}
+
+
+/* =====================================================
+   05. EDIT BUTTON - YELLOW
+   ===================================================== */
+
+#clinic-app-shell .content :is(
+    button,
+    a
+).clinic-action-edit:not(:disabled) {
+
+    background: #f4c344 !important;
+    background-color: #f4c344 !important;
+    background-image: none !important;
+
+    color: #654700 !important;
+
+    border: 1px solid #e5b22e !important;
+
+    border-radius: 10px !important;
+
+    font-weight: 700 !important;
+
+    box-shadow:
+        0 3px 8px rgba(175, 125, 14, .12) !important;
+}
+
+
+#clinic-app-shell .content :is(
+    button,
+    a
+).clinic-action-edit:not(:disabled):hover {
+
+    background: #e6b52e !important;
+
+    border-color: #d4a526 !important;
+
+    color: #563b00 !important;
+}
+
+
+/* =====================================================
+   06. DEACTIVATE BUTTON - RED
+   ===================================================== */
+
+#clinic-app-shell .content :is(
+    button,
+    a
+):is(
+    .clinic-action-danger,
+    .doctor-danger-outline,
+    .button-danger,
+    .button-danger-outline
+):not(:disabled) {
+
+    background: #d34850 !important;
+    background-color: #d34850 !important;
+    background-image: none !important;
+
+    color: #ffffff !important;
+
+    border: 1px solid #c43b44 !important;
+
+    border-radius: 10px !important;
+
+    font-weight: 700 !important;
+
+    box-shadow:
+        0 3px 8px rgba(195, 50, 59, .15) !important;
+}
+
+
+#clinic-app-shell .content :is(
+    button,
+    a
+):is(
+    .clinic-action-danger,
+    .doctor-danger-outline,
+    .button-danger,
+    .button-danger-outline
+):not(:disabled):hover {
+
+    background: #b72e38 !important;
+
+    border-color: #aa2530 !important;
+}
+
+
+/* =====================================================
+   07. ACTIVATE BUTTON - GREEN
+   ===================================================== */
+
+#clinic-app-shell .content :is(
+    button,
+    a
+).clinic-action-success:not(:disabled) {
+
+    background: #25805f !important;
+    background-color: #25805f !important;
+    background-image: none !important;
+
+    color: #ffffff !important;
+
+    border: 1px solid #217354 !important;
+
+    border-radius: 10px !important;
+
+    font-weight: 700 !important;
+}
+
+
+#clinic-app-shell .content :is(
+    button,
+    a
+).clinic-action-success:not(:disabled):hover {
+
+    background: #1d6e50 !important;
+}
+
+
+/* =====================================================
+   08. DISABLED ACTION BUTTON
+   ===================================================== */
+
+#clinic-app-shell .content button:is(
+    .clinic-action-edit,
+    .clinic-action-danger,
+    .clinic-action-success,
+    .doctor-danger-outline,
+    .button-danger,
+    .button-danger-outline
+):disabled {
+
+    background: #e1e7ee !important;
+    background-image: none !important;
+
+    color: #8999aa !important;
+
+    border-color: #ccd6e0 !important;
+
+    cursor: not-allowed !important;
+
+    box-shadow: none !important;
+}
+
+
+/* =====================================================
+   09. STABLE APPLICATION LAYOUT
+   ===================================================== */
+
+@media (min-width: 851px) {
+
+    html:has(#clinic-app-shell),
+    body:has(#clinic-app-shell) {
+
+        height: 100% !important;
+
+        margin: 0 !important;
+
+        overflow: hidden !important;
+
+        overscroll-behavior: none !important;
+    }
+
+
+    /* Application shell */
+
+    #clinic-app-shell {
+
+        height: 100vh !important;
+        height: 100dvh !important;
+
+        min-height: 0 !important;
+
+        max-height: 100dvh !important;
+
+        grid-template-rows: minmax(0, 1fr) !important;
+
+        overflow: hidden !important;
+
+        overscroll-behavior: none !important;
+    }
+
+
+    /* =================================================
+       SIDEBAR
+       ================================================= */
+
+    #clinic-app-shell > .sidebar {
+
+        position: relative !important;
+
+        top: auto !important;
+        bottom: auto !important;
+
+        align-self: stretch !important;
+
+        height: 100% !important;
+
+        min-height: 0 !important;
+
+        max-height: 100% !important;
+
+        box-sizing: border-box;
+
+        display: flex !important;
+
+        flex-direction: column !important;
+
+        overflow: hidden !important;
+
+        overscroll-behavior: none !important;
+    }
+
+
+    /* Logo co dinh */
+
+    #clinic-app-shell > .sidebar .brand-block,
+    #clinic-app-shell > .sidebar .sidebar-heading {
+
+        flex-shrink: 0 !important;
+    }
+
+
+    /* Chi cuon danh sach menu o giua */
+
+    #clinic-app-shell > .sidebar .nav-group {
+
+        flex: 1 1 auto !important;
+
+        min-height: 0 !important;
+
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+
+        scrollbar-width: none !important;
+
+        overscroll-behavior: contain !important;
+    }
+
+
+    #clinic-app-shell > .sidebar .nav-group > * {
+
+        flex-shrink: 0 !important;
+    }
+
+
+    #clinic-app-shell > .sidebar
+    .nav-group::-webkit-scrollbar {
+
+        display: none !important;
+
+        width: 0;
+    }
+
+
+    /* Tai khoan va dang xuat co dinh */
+
+    #clinic-app-shell > .sidebar .sidebar-bottom {
+
+        flex-shrink: 0 !important;
+
+        margin-top: auto !important;
+    }
+
+
+    /* =================================================
+       MAIN PANE
+       ================================================= */
+
+    #clinic-app-shell > .main-pane {
+
+        display: flex !important;
+
+        flex-direction: column !important;
+
+        height: 100% !important;
+
+        min-height: 0 !important;
+
+        min-width: 0 !important;
+
+        overflow: hidden !important;
+    }
+
+
+    /* =================================================
+       HEADER
+       ================================================= */
+
+    #clinic-app-shell > .main-pane > .topbar {
+
+        position: relative !important;
+
+        top: auto !important;
+
+        flex-shrink: 0 !important;
+
+        z-index: 100;
+    }
+
+
+    /* =================================================
+       CONTENT
+       ================================================= */
+
+    #clinic-app-shell > .main-pane > .content {
+
+        flex: 1 1 auto !important;
+
+        min-width: 0 !important;
+        min-height: 0 !important;
+
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+
+        scrollbar-width: none !important;
+
+        overscroll-behavior: contain !important;
+    }
+
+
+    #clinic-app-shell > .main-pane
+    > .content::-webkit-scrollbar {
+
+        display: none !important;
+
+        width: 0;
+    }
+
+
+    /* =================================================
+       LOCK CONTENT WHILE MODAL IS OPEN
+
+       Khong thay doi kich thuoc Sidebar hoac Header.
+       ================================================= */
+
+    #clinic-app-shell:has(
+        dialog.clinic-detail-modal[open]
+    ) > .main-pane > .content {
+
+        overflow-y: hidden !important;
+    }
+}
+
+
+/* =====================================================
+   10. GLOBAL MODAL POSITION
+   ===================================================== */
+
+#clinic-app-shell dialog.clinic-detail-modal {
+
+    position: fixed !important;
+
+    inset: 0 !important;
+
+    margin: auto !important;
+
+    width: min(1000px, calc(100% - 40px));
+
+    max-height: 88vh;
+    max-height: 88dvh;
+
+    box-sizing: border-box;
+
+    border-radius: 18px !important;
+
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+
+    overscroll-behavior: contain !important;
+
+    scrollbar-width: none;
+}
+
+
+#clinic-app-shell dialog.clinic-detail-modal
+::-webkit-scrollbar {
+
+    width: 0;
+}
+
+
+#clinic-app-shell dialog.clinic-detail-modal
+::backdrop {
+
+    background: rgba(13, 36, 61, .48);
+}
+
+
+/* Correct native dialog backdrop */
+
+#clinic-app-shell dialog.clinic-detail-modal::backdrop {
+
+    background: rgba(13, 36, 61, .48) !important;
+
+    backdrop-filter: blur(3px);
+}
+
+
+/* =====================================================
+   11. MOBILE MODAL
+   ===================================================== */
+
+@media (max-width: 700px) {
+
+    #clinic-app-shell dialog.clinic-detail-modal {
+
+        width: calc(100% - 20px);
+
+        max-height: 92vh;
+        max-height: 92dvh;
+
+        border-radius: 14px !important;
+    }
+}
+
+
+/* =====================================================
+   FIX METRIC CARD - WHITE BACKGROUND
+   ===================================================== */
+
+@layer clinicMetricLock {
+
+    .app-shell .content :is(
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-ui-workflow-metric,
+        .clinic-final-metric,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric
+    ) {
+        --card-tone: var(--clinic-ui-tone,
+            var(--metric-accent,
+                var(--metric-color, #1769aa)));
+
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        background-image: none !important;
+
+        color: var(--card-tone) !important;
+
+        border: 1px solid #cbd7e2 !important;
+        border-bottom: 4px solid var(--card-tone) !important;
+
+        transition:
+            box-shadow .18s ease,
+            border-color .18s ease !important;
+    }
+
+    /* Hover, click, focus, selected */
+
+    .app-shell .content :is(
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-ui-workflow-metric,
+        .clinic-final-metric,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric
+    ):is(
+        :hover,
+        :active,
+        :focus,
+        :focus-visible,
+        .active,
+        .selected,
+        [aria-pressed="true"]
+    ) {
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        background-image: none !important;
+
+        color: var(--card-tone) !important;
+
+        border-color: var(--card-tone) !important;
+        border-bottom: 4px solid var(--card-tone) !important;
+
+        box-shadow:
+            0 5px 15px rgba(17, 47, 83, .08) !important;
+    }
+
+    /* Giu nguyen mau chu, so va icon */
+
+    .app-shell .content :is(
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-ui-workflow-metric,
+        .clinic-final-metric,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric
+    ) :is(span, b, strong, small, svg) {
+        color: var(--card-tone) !important;
+    }
+}
+
+
+/* =====================================================
+   HOVER / ACTIVE / FOCUS
+   ===================================================== */
+
+#clinic-app-shell.app-shell .main-pane .content
+.metric-grid :is(
+    .metric-card,
+    .clinic-ui-metric,
+    .clinic-ui-workflow-metric,
+    .clinic-final-metric
+):is(
+    :hover,
+    :active,
+    :focus,
+    :focus-visible,
+    .active,
+    .selected,
+    [aria-pressed="true"]
+) {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    background-image: none !important;
+
+    color: var(--card-tone) !important;
+
+    border-color: var(--card-tone) !important;
+    border-bottom: 4px solid var(--card-tone) !important;
+
+    box-shadow:
+        0 5px 14px rgba(17, 47, 83, .08) !important;
+}
+
+
+/* =====================================================
+   GIU MAU CHU, SO VA ICON
+   ===================================================== */
+
+#clinic-app-shell.app-shell .main-pane .content
+.metric-grid :is(
+    .metric-card,
+    .clinic-ui-metric,
+    .clinic-ui-workflow-metric,
+    .clinic-final-metric
+) :is(
+    span,
+    b,
+    strong,
+    small,
+    svg,
+    .clinic-stat-heading,
+    .clinic-stat-label,
+    .clinic-stat-description,
+    .clinic-stat-icon
+) {
+    color: var(--card-tone) !important;
+}
+
+
+/* =====================================================
+   KEYBOARD FOCUS
+   ===================================================== */
+
+#clinic-app-shell.app-shell .main-pane .content
+.metric-grid button:is(
+    .metric-card,
+    .clinic-ui-metric,
+    .clinic-ui-workflow-metric,
+    .clinic-final-metric
+):focus-visible {
+    outline: 2px solid var(--card-tone) !important;
+    outline-offset: 3px;
+}

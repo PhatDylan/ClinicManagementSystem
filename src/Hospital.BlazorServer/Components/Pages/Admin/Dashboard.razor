@@ -1,0 +1,2905 @@
+@page "/admin/dashboard"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.Globalization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Admin Dashboard – An Nhiên</PageTitle>
+
+<RealTimeRefresh
+    Events="AppointmentsChanged,PrescriptionsChanged,MedicationsChanged,StockChanged,InvoicesChanged,PaymentsChanged"
+    OnChanged="OnRealtimeChangedAsync" />
+
+<div class="admin-dashboard-v10">
+
+    @* =====================================================
+       WELCOME BANNER
+       ===================================================== *@
+
+    <section class="admin-welcome">
+
+        <div class="admin-welcome-content">
+
+            <div class="admin-welcome-eyebrow">
+
+                <span class="admin-welcome-dot"></span>
+
+                KHÔNG GIAN QUẢN TRỊ /
+
+                <span class="admin-welcome-date">
+                    @TodayText
+                </span>
+
+            </div>
+
+            <h1>
+                Xin chào, <span>Admin</span>
+            </h1>
+
+            <p>
+                Chào mừng bạn trở lại hệ thống quản lý
+                Phòng khám Đa khoa An Nhiên.
+            </p>
+
+        </div>
+
+    </section>
+
+    @* =====================================================
+       HERO BANNER
+       ===================================================== *@
+
+    <section class="admin-blue-hero">
+
+        <div class="admin-hero-content">
+
+            <div class="admin-hero-eyebrow">
+
+                <span class="admin-hero-dot"></span>
+
+                QUẢN LÝ PHÒNG KHÁM AN NHIÊN
+
+            </div>
+
+            <h2>
+                Vận hành hiệu quả,<br />
+                chăm sóc tận tâm.
+            </h2>
+
+            <p>
+                Quản lý lịch khám, doanh thu, kho thuốc
+                và các hoạt động của phòng khám
+                một cách chủ động, thuận tiện.
+            </p>
+
+            <a href="/admin/reports"
+               class="admin-hero-button">
+
+                Xem báo cáo chi tiết
+
+                <span aria-hidden="true">→</span>
+
+            </a>
+
+        </div>
+
+        <div class="admin-hero-summary">
+
+            <div class="admin-hero-summary-icon">
+
+                <svg width="28"
+                     height="28"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <rect x="3" y="5"
+                          width="18" height="16" rx="2" />
+
+                    <path d="M16 3v4M8 3v4M3 10h18" />
+
+                    <path d="M8 14h3M8 17h3M14 14h2" />
+
+                </svg>
+
+            </div>
+
+            <div class="admin-hero-summary-info">
+
+                <span class="admin-hero-summary-label">
+                    LỊCH HẸN TRONG KỲ
+                </span>
+
+                <strong>
+
+                    @(Loading
+                        ? "..."
+                        : Model is null
+                            ? "—"
+                            : FormatNumber(
+                                Model.Appointments.TotalAppointments))
+
+                </strong>
+
+                <small>
+
+                    @Range.From.ToString("dd/MM/yyyy")
+
+                    –
+
+                    @Range.To.ToString("dd/MM/yyyy")
+
+                </small>
+
+            </div>
+
+        </div>
+
+        <div class="admin-hero-decoration"></div>
+
+    </section>
+
+    @* =====================================================
+       LOADING AND ERROR
+       ===================================================== *@
+
+    @if (Loading)
+    {
+        <section class="panel dashboard-loading-panel">
+
+            <div class="skeleton-line">
+                Đang tải dữ liệu Dashboard...
+            </div>
+
+        </section>
+    }
+    else if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <section class="panel dashboard-loading-panel">
+            <div class="error-banner">@Error</div>
+            <button type="button"
+                    class="button-outline"
+                    @onclick="LoadAsync">
+                Thử lại
+            </button>
+        </section>
+    }
+    else if (Model is not null)
+    {
+        @* =====================================================
+           OVERVIEW
+           ===================================================== *@
+
+        <div class="dashboard-overview-heading">
+
+            <div>
+
+                <h2>Tổng quan hoạt động</h2>
+
+                <p>
+                    Thống kê từ @Range.From.ToString("dd/MM/yyyy")
+                    đến @Range.To.ToString("dd/MM/yyyy")
+                </p>
+
+            </div>
+
+            @if (LastUpdatedAt.HasValue)
+            {
+                <div class="dashboard-last-updated">
+
+                    @* <span class="dashboard-live-dot"></span>
+
+                    <span>
+                        Cập nhật lúc
+                        @(LastUpdatedAt.Value
+                            .ToOffset(VietnamOffset)
+                            .ToString("HH:mm:ss")
+                        )
+                    </span> *@
+
+                </div>
+            }
+
+        </div>
+
+        @* =====================================================
+           FOUR KPI CARDS
+           ===================================================== *@
+
+        <div class="metric-grid dashboard-kpi-grid">
+
+            @* ==================== APPOINTMENTS ==================== *@
+
+            <div class="metric-card clinic-ui-metric clinic-ui-tone-blue">
+
+                <span class="clinic-stat-heading">
+
+                    <span class="clinic-stat-label">
+                        Lịch hẹn trong kỳ
+                    </span>
+
+                    <span class="clinic-stat-icon">
+
+                        <svg width="20"
+                             height="20"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.8"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+
+                            <rect x="3" y="5"
+                                  width="18" height="16" rx="2" />
+
+                            <path d="M16 3v4M8 3v4M3 10h18M8 14h2M14 14h2" />
+
+                        </svg>
+
+                    </span>
+
+                </span>
+
+                <b>
+                    @FormatNumber(Model.Appointments.TotalAppointments)
+                </b>
+
+                <small>
+                    Trong đó có
+                    @Model.Appointments.FollowUpCount
+                    lịch tái khám
+                </small>
+
+            </div>
+
+            @* ==================== WAITING ==================== *@
+
+            <div class="metric-card clinic-ui-metric clinic-ui-tone-orange">
+
+                <span class="clinic-stat-heading">
+
+                    <span class="clinic-stat-label">
+                        Đang chờ khám
+                    </span>
+
+                    <span class="clinic-stat-icon">
+
+                        <svg width="20"
+                             height="20"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.8"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+
+                            <circle cx="12" cy="12" r="9" />
+
+                            <path d="M12 7v5l4 2" />
+
+                        </svg>
+
+                    </span>
+
+                </span>
+
+                <b class="dashboard-text-orange">
+                    @FormatNumber(Model.Appointments.Waiting)
+                </b>
+
+                <small>
+                    Bệnh nhân đang chờ khám
+                </small>
+
+            </div>
+
+            @* ==================== COMPLETED ==================== *@
+
+            <div class="metric-card clinic-ui-metric clinic-ui-tone-green">
+
+                <span class="clinic-stat-heading">
+
+                    <span class="clinic-stat-label">
+                        Đã hoàn thành
+                    </span>
+
+                    <span class="clinic-stat-icon">
+
+                        <svg width="20"
+                             height="20"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.8"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+
+                            <circle cx="12" cy="12" r="9" />
+
+                            <path d="m8 12 3 3 5-6" />
+
+                        </svg>
+
+                    </span>
+
+                </span>
+
+                <b class="dashboard-text-green">
+                    @FormatNumber(Model.Appointments.Completed)
+                </b>
+
+                <small>
+                    @Model.Appointments.CompletionRate.ToString("0.#", VietnameseCulture)%
+                    tổng lịch hẹn
+                </small>
+
+            </div>
+
+            @* ==================== REVENUE ==================== *@
+
+            <div class="metric-card clinic-ui-metric clinic-ui-tone-green">
+
+                <span class="clinic-stat-heading">
+
+                    <span class="clinic-stat-label">
+                        Tiền đã thu
+                    </span>
+
+                    <span class="clinic-stat-icon">
+
+                        <svg width="20"
+                             height="20"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.8"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+
+                            <rect x="3" y="5"
+                                  width="18" height="14" rx="2" />
+
+                            <circle cx="12" cy="12" r="3" />
+
+                            <path d="M6 12h1M17 12h1" />
+
+                        </svg>
+
+                    </span>
+
+                </span>
+
+                <b class="dashboard-text-green dashboard-money-kpi">
+                    @FormatMoney(Model.Revenue.TotalCollected)
+                </b>
+
+                <small>
+                    Tổng tiền thực thu trong kỳ
+                </small>
+
+            </div>
+
+        </div>
+
+        @* =====================================================
+           MAIN GRID - 60/40
+           ===================================================== *@
+
+        <div class="dashboard-main-grid">
+
+            @* =====================================================
+               LEFT - REVENUE CHART
+               ===================================================== *@
+
+            <section class="panel dashboard-report-panel dashboard-revenue-panel">
+
+                <div class="panel-head">
+
+                    <div>
+
+                        <h2>Tiền đã thu theo ngày</h2>
+
+                        <p>
+                            Đơn vị VND, theo ngày thanh toán
+                        </p>
+
+                    </div>
+
+                    <a href="/admin/reports"
+                       class="plain-link">
+                        Chi tiết →
+                    </a>
+
+                </div>
+
+                <div class="dashboard-chart-summary">
+
+                    <div>
+
+                        <span>Tổng tiền đã thu</span>
+
+                        <strong>
+                            @FormatMoney(Model.Revenue.TotalCollected)
+                        </strong>
+
+                    </div>
+
+                    <div class="dashboard-chart-legend">
+
+                        <span></span>
+
+                        Tiền thực thu
+
+                    </div>
+
+                </div>
+
+                @* ==================== FLEXIBLE CHART ==================== *@
+
+                @if (RevenueDays.Count == 0)
+                {
+                    <div class="empty-table dashboard-revenue-empty">
+
+                        Chưa có dữ liệu doanh thu.
+
+                    </div>
+                }
+                else
+                {
+                    <div class="dashboard-chart-container">
+
+                        @* ==================== Y AXIS ==================== *@
+
+                        <div class="dashboard-chart-y-axis">
+
+                            <div class="dashboard-chart-ticks">
+
+                                @foreach (var tick in ChartTicks)
+                                {
+                                    <span>
+                                        @FormatAxisMoney(tick)
+                                    </span>
+                                }
+
+                            </div>
+
+                        </div>
+
+                        @* ==================== CHART ==================== *@
+
+                        <div class="dashboard-chart-scroll">
+
+                            <div class="dashboard-chart-content"
+                                 style="@ChartWidthStyle">
+
+                                <div class="dashboard-chart-gridlines">
+
+                                    @for (var i = 0; i < 5; i++)
+                                    {
+                                        <div></div>
+                                    }
+
+                                </div>
+
+                                <div class="dashboard-chart-bars"
+                                     role="list"
+                                     aria-label="Biểu đồ tiền thực thu">
+
+                                    @foreach (var day in RevenueDays)
+                                    {
+                                        <div class="dashboard-chart-day"
+                                             @key="day.Date"
+                                             role="listitem"
+                                             title="@($"{day.Date:dd/MM/yyyy}: {FormatMoney(day.Amount)}")"
+                                             aria-label="@($"{day.Date:dd/MM/yyyy}: {FormatMoney(day.Amount)}")">
+
+                                            <div class="dashboard-chart-track">
+
+                                                <div class="dashboard-chart-fill"
+                                                     style="@BarStyle(day.Amount)">
+                                                </div>
+
+                                            </div>
+
+                                            <small>
+                                                @day.Date.ToString("dd/MM")
+                                            </small>
+
+                                        </div>
+                                    }
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    @if (RevenueDays.All(d => d.Amount == 0))
+                    {
+                        <div class="dashboard-chart-note">
+                            Chưa ghi nhận khoản thu trong kỳ này.
+                        </div>
+                    }
+
+                    @if (RevenueDays.Count > 14)
+                    {
+                        <div class="dashboard-chart-note">
+                            Cuộn ngang để xem toàn bộ ngày trong kỳ.
+                        </div>
+                    }
+                }
+
+                @* ==================== FOOTER ==================== *@
+
+                <div class="dashboard-revenue-footer">
+
+                    <div>
+
+                        <span>Tiền mặt đã thu</span>
+
+                        <strong>
+                            @FormatMoney(Model.Revenue.CashCollected)
+                        </strong>
+
+                    </div>
+
+                    <div>
+
+                        <span>Thu qua phương thức khác</span>
+
+                        <strong>
+                            @FormatMoney(
+                                Model.Revenue.TotalCollected -
+                                Model.Revenue.CashCollected)
+                        </strong>
+
+                    </div>
+
+                </div>
+
+            </section>
+
+            @* =====================================================
+               RIGHT COLUMN - INVOICES AND STOCK
+               ===================================================== *@
+
+            <div class="dashboard-right-column">
+
+                @* ==================== INVOICES ==================== *@
+
+                <section class="panel dashboard-report-panel dashboard-invoice-panel">
+
+                    <div class="panel-head">
+
+                        <div>
+
+                            <h2>Tình hình hóa đơn</h2>
+
+                            <p>Các hóa đơn được lập trong kỳ</p>
+
+                        </div>
+
+                    </div>
+
+                    <div class="dashboard-summary-list">
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>Giá trị hóa đơn</span>
+
+                            <strong>
+                                @FormatMoney(Model.Revenue.TotalBilled)
+                            </strong>
+
+                        </div>
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>Công nợ hiện tại</span>
+
+                            <strong class="dashboard-text-orange">
+                                @FormatMoney(Model.Revenue.OutstandingAmount)
+                            </strong>
+
+                        </div>
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>Số hóa đơn</span>
+
+                            <strong>
+                                @FormatNumber(Model.Revenue.InvoiceCount)
+                            </strong>
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+                @* ==================== MEDICATION STOCK ==================== *@
+
+                <section class="panel dashboard-report-panel dashboard-stock-panel">
+
+                    <div class="panel-head">
+
+                        <div>
+
+                            <h2>Kho thuốc</h2>
+
+                            <p>
+                                Tồn kho và hạn sử dụng hiện tại
+                            </p>
+
+                        </div>
+
+                        <a href="/admin/medication-stock"
+                           class="plain-link">
+                            Chi tiết →
+                        </a>
+
+                    </div>
+
+                    <div class="dashboard-summary-list">
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>Thuốc đang hoạt động</span>
+
+                            <strong>
+                                @FormatNumber(
+                                    Model.Medications.TotalMedications)
+                            </strong>
+
+                        </div>
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>Sắp hết / dưới ngưỡng</span>
+
+                            <span class="@StockBadgeClass(
+                                Model.Medications.LowStockCount,
+                                "warning")">
+
+                                @FormatNumber(
+                                    Model.Medications.LowStockCount)
+
+                            </span>
+
+                        </div>
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>Hết tồn khả dụng</span>
+
+                            <span class="@StockBadgeClass(
+                                Model.Medications.OutOfStockCount,
+                                "danger")">
+
+                                @FormatNumber(
+                                    Model.Medications.OutOfStockCount)
+
+                            </span>
+
+                        </div>
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>Đã hết hàng thực tế</span>
+
+                            <span class="@StockBadgeClass(
+                                Model.Medications.PhysicalOutOfStockCount,
+                                "danger")">
+
+                                @FormatNumber(
+                                    Model.Medications.PhysicalOutOfStockCount)
+
+                            </span>
+
+                        </div>
+
+                        <div class="dashboard-stock-divider"></div>
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>
+                                Sắp hết hạn
+                                (@Model.Medications.ExpiryWarningDays ngày)
+                            </span>
+
+                            <span class="@StockBadgeClass(
+                                Model.Medications.ExpiringSoonCount,
+                                "warning")">
+
+                                @ExpiryCountText(
+                                    Model.Medications.ExpiringSoonCount)
+
+                            </span>
+
+                        </div>
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>Đã hết hạn</span>
+
+                            <span class="@StockBadgeClass(
+                                Model.Medications.ExpiredCount,
+                                "danger")">
+
+                                @ExpiryCountText(
+                                    Model.Medications.ExpiredCount)
+
+                            </span>
+
+                        </div>
+
+                        <div class="summary-row dashboard-summary-row">
+
+                            <span>Chưa xác minh HSD</span>
+
+                            <span class="@StockBadgeClass(
+                                Model.Medications.UnverifiedCount,
+                                "neutral")">
+
+                                @ExpiryCountText(
+                                    Model.Medications.UnverifiedCount)
+
+                            </span>
+
+                        </div>
+
+                        @if (Model.Medications.StockMismatchCount > 0)
+                        {
+                            <div class="summary-row dashboard-summary-row">
+
+                                <span>Tồn kho bị lệch</span>
+
+                                <span class="dashboard-stock-badge danger">
+                                    @Model.Medications.StockMismatchCount
+                                </span>
+
+                            </div>
+                        }
+
+                        @if (Model.Medications.ReservationShortageCount > 0)
+                        {
+                            <div class="summary-row dashboard-summary-row">
+
+                                <span>Thiếu tồn giữ chỗ</span>
+
+                                <span class="dashboard-stock-badge danger">
+                                    @Model.Medications.ReservationShortageCount
+                                </span>
+
+                            </div>
+                        }
+
+                    </div>
+
+                    @if (!Model.Medications.HasExpiryTracking ||
+                         !Model.Medications.UnverifiedCount.HasValue)
+                    {
+                        <div class="dashboard-stock-notice neutral">
+
+                            Chưa nhận đủ dữ liệu hạn sử dụng từ API.
+
+                        </div>
+                    }
+                    else if (Model.Medications.HasExpired ||
+                             Model.Medications.HasUnverified ||
+                             Model.Medications.HasStockMismatch ||
+                             Model.Medications.HasReservationShortage)
+                    {
+                        <div class="dashboard-stock-notice warning">
+
+                            Có thuốc hoặc dữ liệu kho cần kiểm tra.
+
+                            <a href="/admin/medication-stock">
+                                Xem cảnh báo kho →
+                            </a>
+
+                        </div>
+                    }
+
+                    <div class="dashboard-stock-footnote">
+
+                        Thống kê theo số loại thuốc đang hoạt động.
+
+                        Ngưỡng báo cáo:
+                        @Model.Medications.LowStockThreshold đơn vị.
+
+                    </div>
+
+                </section>
+
+            </div>
+
+        </div>
+
+        @* =====================================================
+           BOTTOM GRID - 50/50
+           ===================================================== *@
+
+        <div class="dashboard-bottom-grid">
+
+            @* ==================== TOP SERVICES ==================== *@
+
+            <section class="panel dashboard-report-panel">
+
+                <div class="panel-head">
+
+                    <div>
+
+                        <h2>Dịch vụ thường sử dụng</h2>
+
+                        <p>
+                            Dịch vụ đã hoàn thành trong nhóm chỉ định của kỳ
+                        </p>
+
+                    </div>
+
+                    <a href="/admin/reports"
+                       class="plain-link">
+                        Chi tiết →
+                    </a>
+
+                </div>
+
+                @if (TopServices.Count == 0)
+                {
+                    <div class="empty-table dashboard-empty-state">
+
+                        <svg width="32"
+                             height="32"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.5">
+
+                            <rect x="5" y="4"
+                                  width="14" height="17" rx="2" />
+
+                            <path d="M9 9h6M9 13h6M9 17h4" />
+
+                        </svg>
+
+                        <strong>Chưa có dịch vụ</strong>
+
+                        <small>
+                            Không có dữ liệu trong khoảng ngày đã chọn.
+                        </small>
+
+                    </div>
+                }
+                else
+                {
+                    <div class="dashboard-ranking-list">
+
+                        @foreach (var service in TopServices)
+                        {
+                            <div class="dashboard-ranking-row"
+                                 @key="service.ServiceId">
+
+                                <div class="dashboard-ranking-icon service-icon">
+
+                                    <svg width="19"
+                                         height="19"
+                                         viewBox="0 0 24 24"
+                                         fill="none"
+                                         stroke="currentColor"
+                                         stroke-width="1.7"
+                                         stroke-linecap="round"
+                                         stroke-linejoin="round">
+
+                                        <rect x="5" y="4"
+                                              width="14" height="17" rx="2" />
+
+                                        <path d="M9 9h6M9 13h6M9 17h4" />
+
+                                    </svg>
+
+                                </div>
+
+                                <div class="dashboard-ranking-info">
+
+                                    <strong title="@service.ServiceName">
+                                        @service.ServiceName
+                                    </strong>
+
+                                </div>
+
+                                <div class="dashboard-ranking-count">
+
+                                    @FormatNumber(service.OrderCount)
+
+                                    <small>lượt</small>
+
+                                </div>
+
+                            </div>
+                        }
+
+                    </div>
+
+                    @if (Model.TopServices.Count > TopServices.Count)
+                    {
+                        <div class="dashboard-ranking-footer">
+
+                            <a href="/admin/reports"
+                               class="plain-link">
+                                Xem toàn bộ thống kê dịch vụ →
+                            </a>
+
+                        </div>
+                    }
+                }
+
+            </section>
+
+            @* ==================== DOCTOR ACTIVITY ==================== *@
+
+            <section class="panel dashboard-report-panel">
+
+                <div class="panel-head">
+
+                    <div>
+
+                        <h2>Hoạt động bác sĩ</h2>
+
+                        <p>
+                            Số ca khám đã hoàn thành trong kỳ
+                        </p>
+
+                    </div>
+
+                    <a href="/admin/reports"
+                       class="plain-link">
+                        Chi tiết →
+                    </a>
+
+                </div>
+
+                @if (DoctorActivities.Count == 0)
+                {
+                    <div class="empty-table dashboard-empty-state">
+
+                        <svg width="32"
+                             height="32"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.5">
+
+                            <circle cx="12" cy="8" r="4" />
+
+                            <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
+
+                        </svg>
+
+                        <strong>Chưa có dữ liệu bác sĩ</strong>
+
+                        <small>
+                            Hoạt động khám sẽ được hiển thị tại đây.
+                        </small>
+
+                    </div>
+                }
+                else
+                {
+                    <div class="dashboard-ranking-list">
+
+                        @foreach (var doctor in DoctorActivities)
+                        {
+                            <div class="dashboard-ranking-row"
+                                 @key="doctor.DoctorId">
+
+                                <div class="dashboard-ranking-icon doctor-icon">
+                                    @DoctorInitials(doctor.DoctorName)
+                                </div>
+
+                                <div class="dashboard-ranking-info">
+
+                                    <strong title="@doctor.DoctorName">
+                                        @doctor.DoctorName
+                                    </strong>
+
+                                    <small>
+
+                                        @(string.IsNullOrWhiteSpace(
+                                            doctor.Specialty)
+
+                                            ? "Chưa cập nhật chuyên khoa"
+
+                                            : doctor.Specialty)
+
+                                    </small>
+
+                                    @if (!doctor.IsActive)
+                                    {
+                                        <small class="dashboard-doctor-inactive">
+                                            Ngừng hoạt động
+                                        </small>
+                                    }
+
+                                </div>
+
+                                <div class="dashboard-doctor-count">
+
+                                    <div class="dashboard-ranking-count">
+
+                                        @FormatNumber(doctor.Completed)
+
+                                        <small>ca khám</small>
+
+                                    </div>
+
+                                    <small class="dashboard-doctor-total">
+                                        @doctor.TotalAppointments lịch hẹn
+                                    </small>
+
+                                </div>
+
+                            </div>
+                        }
+
+                    </div>
+
+                    @if (Model.DoctorActivities.Count > DoctorActivities.Count)
+                    {
+                        <div class="dashboard-ranking-footer">
+
+                            <a href="/admin/reports"
+                               class="plain-link">
+                                Xem toàn bộ hoạt động bác sĩ →
+                            </a>
+
+                        </div>
+                    }
+                }
+
+            </section>
+
+        </div>
+
+        @* ==================== FOOTNOTE ==================== *@
+
+        <div class="dashboard-bottom-note">
+
+            <svg width="15"
+                 height="15"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.7"
+                 stroke-linecap="round">
+
+                <circle cx="12" cy="12" r="9" />
+
+                <path d="M12 11v5M12 7.5v.5" />
+
+            </svg>
+
+            <span>
+
+                Lịch hẹn, doanh thu và hoạt động khám được thống kê
+                theo khoảng thời gian đã chọn.
+
+                Kho thuốc phản ánh tình trạng tồn kho hiện tại.
+
+            </span>
+
+        </div>
+    }
+
+</div>
+
+<style>
+
+    /* =====================================================
+       DASHBOARD VARIABLES
+       ===================================================== */
+
+    .admin-dashboard-v10 {
+        --dashboard-blue: #176db4;
+        --dashboard-dark: #143d68;
+        --dashboard-muted: #8094aa;
+        --dashboard-border: #e3ebf3;
+        --dashboard-green: #25805f;
+        --dashboard-orange: #b77918;
+        --dashboard-red: #c54444;
+
+        min-width: 0;
+    }
+
+    .admin-dashboard-v10 *,
+    .admin-dashboard-v10 *::before,
+    .admin-dashboard-v10 *::after {
+        box-sizing: border-box;
+    }
+
+    /* =====================================================
+       WELCOME BANNER - GIỮ NGUYÊN
+       ===================================================== */
+
+    .admin-welcome {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        margin-bottom: 24px;
+        padding: 5px 0;
+    }
+
+    .admin-welcome-content {
+        max-width: 900px;
+    }
+
+    .admin-welcome-eyebrow {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+
+        gap: 9px;
+
+        color: #5482ad;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1.4px;
+    }
+
+    .admin-welcome-dot {
+        width: 7px;
+        height: 7px;
+
+        flex-shrink: 0;
+
+        border-radius: 50%;
+
+        background: #2180c7;
+    }
+
+    .admin-welcome-date {
+        color: #7394b3;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1.3px;
+    }
+
+    .admin-welcome h1 {
+        margin: 14px 0 10px;
+
+        color: #143d68;
+
+        font-size: clamp(25px, 2.4vw, 34px);
+        font-weight: 750;
+        line-height: 1.35;
+        letter-spacing: -.6px;
+    }
+
+    .admin-welcome h1 span {
+        color: #176db4;
+    }
+
+    .admin-welcome p {
+        max-width: 740px;
+
+        margin: 0;
+
+        color: #7a91a8;
+        font-size: 13px;
+        line-height: 1.75;
+    }
+
+    /* =====================================================
+       BLUE HERO BANNER - GIỮ NGUYÊN
+       ===================================================== */
+
+    .admin-blue-hero {
+        position: relative;
+
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        gap: 30px;
+
+        min-height: 215px;
+
+        padding: 32px 36px;
+        margin-bottom: 24px;
+
+        border-radius: 17px;
+
+        background: linear-gradient(
+            115deg,
+            #10365e 0%,
+            #155b99 58%,
+            #2181c7 100%);
+
+        color: #ffffff;
+
+        overflow: hidden;
+    }
+
+    .admin-hero-content {
+        position: relative;
+        z-index: 2;
+
+        max-width: 640px;
+    }
+
+    .admin-hero-eyebrow {
+        display: flex;
+        align-items: center;
+
+        gap: 9px;
+
+        margin-bottom: 16px;
+
+        color: #cde8ff;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 1.6px;
+    }
+
+    .admin-hero-dot {
+        width: 7px;
+        height: 7px;
+
+        flex-shrink: 0;
+
+        border-radius: 50%;
+        background: #d9efff;
+    }
+
+    .admin-hero-content h2 {
+        margin: 0 0 12px;
+
+        color: #ffffff;
+
+        font-size: clamp(24px, 2.2vw, 31px);
+        font-weight: 700;
+        line-height: 1.4;
+        letter-spacing: -.4px;
+    }
+
+    .admin-hero-content p {
+        max-width: 560px;
+
+        margin: 0 0 20px;
+
+        color: #d4e9fc;
+        font-size: 13px;
+        line-height: 1.75;
+    }
+
+    .admin-hero-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+
+        gap: 16px;
+
+        padding: 11px 16px;
+
+        border: 1px solid #a4cdee;
+        border-radius: 9px;
+
+        background: rgba(255, 255, 255, .07);
+
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+
+        text-decoration: none;
+
+        transition: background .2s;
+    }
+
+    .admin-hero-button:hover {
+        background: rgba(255, 255, 255, .17);
+        color: #ffffff;
+    }
+
+    .admin-hero-summary {
+        position: relative;
+        z-index: 2;
+
+        display: flex;
+        align-items: center;
+
+        gap: 16px;
+
+        min-width: 240px;
+
+        padding: 20px;
+
+        border: 1px solid rgba(255, 255, 255, .26);
+        border-radius: 13px;
+
+        background: rgba(255, 255, 255, .09);
+
+        backdrop-filter: blur(6px);
+    }
+
+    .admin-hero-summary-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        width: 48px;
+        height: 48px;
+
+        flex-shrink: 0;
+
+        border-radius: 11px;
+
+        background: rgba(255, 255, 255, .12);
+        color: #e2f3ff;
+    }
+
+    .admin-hero-summary-info {
+        display: flex;
+        flex-direction: column;
+
+        gap: 8px;
+    }
+
+    .admin-hero-summary-label {
+        color: #d0e8fb;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 1.2px;
+    }
+
+    .admin-hero-summary-info strong {
+        color: #ffffff;
+        font-size: 30px;
+        line-height: 1;
+        font-weight: 800;
+    }
+
+    .admin-hero-summary-info small {
+        color: #cde4f7;
+        font-size: 11px;
+    }
+
+    .admin-hero-decoration {
+        position: absolute;
+
+        width: 350px;
+        height: 350px;
+
+        right: -140px;
+        top: -210px;
+
+        border: 60px solid rgba(255, 255, 255, .04);
+        border-radius: 50%;
+
+        pointer-events: none;
+    }
+
+    /* =====================================================
+       OVERVIEW HEADING
+       ===================================================== */
+
+    .dashboard-overview-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+
+        gap: 12px;
+
+        margin: 0 0 17px;
+    }
+
+    .dashboard-overview-heading h2 {
+        margin: 0 0 6px;
+
+        color: #143d68;
+        font-size: 19px;
+        font-weight: 750;
+    }
+
+    .dashboard-overview-heading p {
+        margin: 0;
+
+        color: #8094aa;
+        font-size: 12px;
+    }
+
+    .dashboard-last-updated {
+        display: inline-flex;
+        align-items: center;
+
+        gap: 7px;
+
+        color: #8094aa;
+        font-size: 11px;
+    }
+
+    .dashboard-live-dot {
+        width: 7px;
+        height: 7px;
+
+        border-radius: 50%;
+
+        background: #42a17a;
+    }
+
+    /* =====================================================
+       KPI CARDS
+       ===================================================== */
+
+    .app-shell .content
+    .admin-dashboard-v10 .dashboard-kpi-grid {
+        display: grid;
+
+        grid-template-columns:
+            repeat(4, minmax(0, 1fr));
+
+        align-items: stretch;
+
+        gap: 18px;
+
+        margin-bottom: 20px;
+    }
+
+    .admin-dashboard-v10
+    .dashboard-kpi-grid .clinic-ui-metric {
+        min-width: 0;
+        min-height: 132px;
+
+        padding: 19px;
+
+        border-radius: 12px;
+        background: #ffffff;
+    }
+
+    .dashboard-kpi-grid .clinic-stat-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        width: 100%;
+
+        gap: 10px;
+    }
+
+    .dashboard-kpi-grid .clinic-stat-label {
+        font-size: 12px;
+        font-weight: 650;
+    }
+
+    .dashboard-kpi-grid .metric-card b {
+        display: block;
+
+        margin: 12px 0 8px;
+
+        color: #173e65;
+
+        font-size: clamp(24px, 2.1vw, 30px);
+        font-weight: 750;
+        line-height: 1.2;
+
+        overflow-wrap: anywhere;
+    }
+
+    .dashboard-kpi-grid .metric-card small {
+        color: #8094aa;
+        font-size: 11px;
+        line-height: 1.65;
+    }
+
+    .app-shell .content .admin-dashboard-v10
+    .dashboard-kpi-grid .dashboard-money-kpi {
+        font-size: clamp(19px, 1.8vw, 28px);
+    }
+
+    .dashboard-text-blue {
+        color: var(--dashboard-blue) !important;
+    }
+
+    .dashboard-text-orange {
+        color: var(--dashboard-orange) !important;
+    }
+
+    .dashboard-text-green {
+        color: var(--dashboard-green) !important;
+    }
+
+    .dashboard-text-red {
+        color: var(--dashboard-red) !important;
+    }
+
+    /* =====================================================
+       MAIN GRID - FIX EQUAL HEIGHT
+       ===================================================== */
+
+    .admin-dashboard-v10 .dashboard-main-grid {
+        display: grid;
+
+        grid-template-columns:
+            minmax(0, 3fr)
+            minmax(0, 2fr);
+
+        /* QUAN TRỌNG:
+           Hai cột tự động cao bằng nhau. */
+
+        align-items: stretch;
+
+        gap: 20px;
+
+        margin-bottom: 20px;
+    }
+
+    .admin-dashboard-v10 .dashboard-right-column {
+        display: grid;
+
+        grid-template-columns:
+            minmax(0, 1fr);
+
+        grid-template-rows:
+            auto
+            1fr;
+
+        align-items: stretch;
+
+        min-width: 0;
+        min-height: 0;
+
+        gap: 18px;
+    }
+
+    /* Xóa margin-bottom mặc định của .panel trong app.css.
+       Khoảng cách giữa các panel chỉ sử dụng gap của grid. */
+
+    .admin-dashboard-v10 .dashboard-report-panel {
+        min-width: 0;
+
+        margin: 0 !important;
+
+        padding: 20px;
+
+        border: 1px solid var(--dashboard-border);
+        border-radius: 12px;
+
+        background: #ffffff;
+    }
+
+    /* ==================== REVENUE PANEL ==================== */
+
+    .admin-dashboard-v10 .dashboard-revenue-panel {
+        display: flex;
+        flex-direction: column;
+
+        min-width: 0;
+        min-height: 0;
+
+        align-self: stretch;
+    }
+
+    .admin-dashboard-v10 .dashboard-stock-panel {
+        display: flex;
+        flex-direction: column;
+
+        align-self: stretch;
+    }
+
+    /* ==================== BOTTOM GRID ==================== */
+
+    .admin-dashboard-v10 .dashboard-bottom-grid {
+        display: grid;
+
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        align-items: stretch;
+
+        gap: 20px;
+    }
+
+    .dashboard-report-panel .panel-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+
+        flex-shrink: 0;
+
+        gap: 12px;
+
+        margin-bottom: 17px;
+    }
+
+    .dashboard-report-panel .panel-head h2 {
+        margin: 0 0 6px;
+
+        color: #244b72;
+        font-size: 15px;
+        font-weight: 750;
+        line-height: 1.45;
+    }
+
+    .dashboard-report-panel .panel-head p {
+        margin: 0;
+
+        color: #8497aa;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    .dashboard-report-panel .plain-link {
+        flex-shrink: 0;
+
+        color: #176db4;
+        font-size: 11px;
+        font-weight: 650;
+
+        text-decoration: none;
+    }
+
+    .dashboard-report-panel .plain-link:hover {
+        text-decoration: underline;
+    }
+
+    /* =====================================================
+       REVENUE CHART SUMMARY
+       ===================================================== */
+
+    .dashboard-chart-summary {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        flex-wrap: wrap;
+
+        flex-shrink: 0;
+
+        gap: 14px;
+
+        padding: 9px 0 25px;
+    }
+
+    .dashboard-chart-summary > div:first-child {
+        display: flex;
+        flex-direction: column;
+
+        gap: 8px;
+    }
+
+    .dashboard-chart-summary > div:first-child > span {
+        color: #8094aa;
+        font-size: 12px;
+    }
+
+    .dashboard-chart-summary strong {
+        color: #173e65;
+
+        font-size: clamp(23px, 2.5vw, 32px);
+        font-weight: 750;
+
+        overflow-wrap: anywhere;
+    }
+
+    .dashboard-chart-legend {
+        display: flex;
+        align-items: center;
+
+        gap: 7px;
+
+        color: #71869e;
+        font-size: 11px;
+    }
+
+    .dashboard-chart-legend > span {
+        width: 10px;
+        height: 10px;
+
+        border-radius: 3px;
+
+        background: #3189ce;
+    }
+
+    /* =====================================================
+       CHART - FLEXIBLE HEIGHT
+       Không còn giới hạn biểu đồ ở 230px.
+       ===================================================== */
+
+    .dashboard-chart-container {
+
+        --chart-label-height: 28px;
+
+        display: grid;
+
+        grid-template-columns:
+            58px
+            minmax(0, 1fr);
+
+        grid-template-rows:
+            minmax(0, 1fr);
+
+        /* Tự giãn theo chiều cao panel bên phải. */
+
+        flex: 1 0 280px;
+
+        min-height: 280px;
+        min-width: 0;
+
+        gap: 10px;
+
+        margin: 0 0 22px;
+    }
+
+    /* ==================== Y AXIS ==================== */
+
+    .dashboard-chart-y-axis {
+        position: relative;
+
+        min-height: 0;
+
+        color: #8497aa;
+        font-size: 10px;
+    }
+
+    .dashboard-chart-ticks {
+        position: absolute;
+
+        inset: 0 0 var(--chart-label-height) 0;
+
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: flex-end;
+    }
+
+    .dashboard-chart-ticks span {
+        line-height: 1;
+        white-space: nowrap;
+    }
+
+    /* ==================== CHART SCROLL ==================== */
+
+    .dashboard-chart-scroll {
+        display: flex;
+
+        min-width: 0;
+        min-height: 0;
+
+        overflow-x: auto;
+        overflow-y: hidden;
+
+        scrollbar-width: thin;
+
+        overscroll-behavior-x: contain;
+    }
+
+    .dashboard-chart-content {
+        position: relative;
+
+        flex: 1 0 auto;
+
+        width: 100%;
+        min-height: 0;
+    }
+
+    /* ==================== GRID LINES ==================== */
+
+    .dashboard-chart-gridlines {
+        position: absolute;
+
+        inset: 0 0 var(--chart-label-height) 0;
+
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+
+        pointer-events: none;
+    }
+
+    .dashboard-chart-gridlines > div {
+        width: 100%;
+
+        border-top: 1px dashed #e4ebf3;
+    }
+
+    /* ==================== BARS ==================== */
+
+    .dashboard-chart-bars {
+        position: absolute;
+
+        inset: 0;
+
+        display: flex;
+        align-items: stretch;
+        justify-content: space-around;
+
+        gap: 8px;
+
+        padding: 0 5px;
+    }
+
+    .dashboard-chart-day {
+        display: grid;
+
+        grid-template-rows:
+            minmax(0, 1fr)
+            var(--chart-label-height);
+
+        flex: 1;
+
+        min-width: 32px;
+        min-height: 0;
+
+        text-align: center;
+    }
+
+    .dashboard-chart-track {
+        position: relative;
+
+        width: 100%;
+        min-height: 0;
+    }
+
+    .dashboard-chart-fill {
+        position: absolute;
+
+        bottom: 0;
+        left: 50%;
+
+        transform: translateX(-50%);
+
+        width: 66%;
+        max-width: 42px;
+        min-width: 10px;
+
+        border-radius: 5px 5px 0 0;
+
+        background: linear-gradient(
+            180deg,
+            #4b9de0,
+            #2180c7);
+
+        transition:
+            height .2s,
+            opacity .2s;
+    }
+
+    .dashboard-chart-day:hover .dashboard-chart-fill {
+        opacity: .82;
+    }
+
+    .dashboard-chart-day small {
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+
+        padding-bottom: 2px;
+
+        color: #8094aa;
+        font-size: 10px;
+
+        white-space: nowrap;
+    }
+
+    .dashboard-chart-note {
+        margin: 0 0 15px;
+
+        color: #8497aa;
+        font-size: 11px;
+        line-height: 1.6;
+
+        text-align: center;
+    }
+
+    .dashboard-revenue-empty {
+        flex: 1;
+        min-height: 220px;
+
+        display: grid;
+        place-items: center;
+    }
+
+    /* ==================== REVENUE FOOTER ==================== */
+
+    .dashboard-revenue-footer {
+        display: grid;
+
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        flex-shrink: 0;
+
+        gap: 15px;
+
+        margin-top: auto;
+
+        padding-top: 18px;
+
+        border-top: 1px solid #e4ebf3;
+    }
+
+    .dashboard-revenue-footer > div {
+        display: flex;
+        flex-direction: column;
+
+        gap: 8px;
+    }
+
+    .dashboard-revenue-footer span {
+        color: #8094aa;
+        font-size: 11px;
+    }
+
+    .dashboard-revenue-footer strong {
+        color: #244b72;
+        font-size: 17px;
+        font-weight: 700;
+
+        overflow-wrap: anywhere;
+    }
+
+    /* =====================================================
+       INVOICE AND STOCK SUMMARY
+       ===================================================== */
+
+    .dashboard-summary-list {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .admin-dashboard-v10 .dashboard-summary-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        gap: 14px;
+
+        min-height: 35px;
+
+        padding: 8px 0;
+
+        border-bottom: 1px solid #eef2f6;
+    }
+
+    .dashboard-summary-row:last-child {
+        border-bottom: 0;
+    }
+
+    .dashboard-summary-row > span:first-child {
+        color: #627c95;
+
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .dashboard-summary-row > strong {
+        color: #244b72;
+
+        font-size: 13px;
+        font-weight: 700;
+
+        text-align: right;
+    }
+
+    /* =====================================================
+       STOCK BADGES
+       ===================================================== */
+
+    .dashboard-stock-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+
+        min-width: 28px;
+
+        padding: 5px 9px;
+
+        border-radius: 6px;
+
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .dashboard-stock-badge.warning {
+        background: #fff3df;
+        color: #b77918;
+    }
+
+    .dashboard-stock-badge.danger {
+        background: #fceaea;
+        color: #c54444;
+    }
+
+    .dashboard-stock-badge.neutral {
+        background: #edf2f7;
+        color: #647d95;
+    }
+
+    .dashboard-stock-badge.normal {
+        background: #f0f4f8;
+        color: #8094aa;
+    }
+
+    .dashboard-stock-divider {
+        margin: 7px 0 3px;
+
+        border-top: 1px dashed #dce7f2;
+    }
+
+    .dashboard-stock-notice {
+        margin-top: 13px;
+
+        padding: 11px 13px;
+
+        border: 1px solid transparent;
+        border-radius: 8px;
+
+        font-size: 11px;
+        line-height: 1.7;
+    }
+
+    .dashboard-stock-notice.warning {
+        background: #fff8e8;
+        border-color: #f0dfb8;
+        color: #9e7429;
+    }
+
+    .dashboard-stock-notice.neutral {
+        background: #f2f6fa;
+        border-color: #e0e8f1;
+        color: #71869e;
+    }
+
+    .dashboard-stock-notice a {
+        display: block;
+
+        margin-top: 5px;
+
+        color: inherit;
+        font-weight: 700;
+
+        text-decoration: none;
+    }
+
+    .dashboard-stock-notice a:hover {
+        text-decoration: underline;
+    }
+
+    .dashboard-stock-footnote {
+        margin-top: auto;
+
+        padding-top: 12px;
+
+        color: #8b9daf;
+        font-size: 10px;
+        line-height: 1.7;
+    }
+
+    /* =====================================================
+       SERVICES AND DOCTORS
+       ===================================================== */
+
+    .dashboard-ranking-list {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .dashboard-ranking-row {
+        display: flex;
+        align-items: center;
+
+        gap: 12px;
+
+        min-height: 59px;
+
+        padding: 12px 0;
+
+        border-bottom: 1px solid #edf2f7;
+    }
+
+    .dashboard-ranking-row:last-child {
+        border-bottom: 0;
+    }
+
+    .dashboard-ranking-icon {
+        display: grid;
+        place-items: center;
+
+        flex-shrink: 0;
+
+        width: 38px;
+        height: 38px;
+
+        color: #176db4;
+        background: #eaf3fc;
+    }
+
+    .dashboard-ranking-icon.service-icon {
+        border-radius: 9px;
+    }
+
+    .dashboard-ranking-icon.doctor-icon {
+        border-radius: 50%;
+
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .dashboard-ranking-info {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+
+        min-width: 0;
+
+        gap: 6px;
+    }
+
+    .dashboard-ranking-info > strong {
+        color: #244b72;
+        font-size: 13px;
+        font-weight: 650;
+
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .dashboard-ranking-info > small {
+        color: #8497aa;
+        font-size: 11px;
+        line-height: 1.5;
+    }
+
+    .dashboard-ranking-count {
+        color: #244b72;
+        font-size: 13px;
+        font-weight: 750;
+
+        white-space: nowrap;
+    }
+
+    .dashboard-ranking-count small {
+        color: #71869e;
+        font-size: 11px;
+        font-weight: 500;
+    }
+
+    .dashboard-doctor-count {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+
+        gap: 5px;
+    }
+
+    .dashboard-doctor-total {
+        color: #8497aa;
+        font-size: 10px;
+
+        white-space: nowrap;
+    }
+
+    .dashboard-doctor-inactive {
+        color: #a07833 !important;
+    }
+
+    .dashboard-ranking-footer {
+        padding-top: 15px;
+        margin-top: 5px;
+
+        border-top: 1px solid #edf2f7;
+
+        text-align: center;
+    }
+
+    .dashboard-empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+
+        gap: 10px;
+
+        min-height: 165px;
+
+        padding: 24px 12px;
+
+        color: #8497aa;
+
+        text-align: center;
+    }
+
+    .dashboard-empty-state strong {
+        color: #627c95;
+        font-size: 13px;
+    }
+
+    .dashboard-empty-state small {
+        font-size: 11px;
+    }
+
+    /* =====================================================
+       FOOTNOTE
+       ===================================================== */
+
+    .dashboard-bottom-note {
+        display: flex;
+        align-items: flex-start;
+
+        gap: 8px;
+
+        padding: 19px 0 5px;
+
+        color: #8497aa;
+        font-size: 11px;
+        line-height: 1.7;
+    }
+
+    .dashboard-bottom-note svg {
+        flex-shrink: 0;
+        margin-top: 2px;
+    }
+
+    .dashboard-loading-panel {
+        min-height: 120px;
+    }
+
+    /* =====================================================
+       RESPONSIVE - LAPTOP
+       ===================================================== */
+
+    @@media (max-width: 1200px) {
+
+        .app-shell .content
+        .admin-dashboard-v10 .dashboard-kpi-grid {
+
+            grid-template-columns:
+                repeat(2, minmax(0, 1fr));
+        }
+
+        .admin-dashboard-v10 .dashboard-main-grid,
+        .admin-dashboard-v10 .dashboard-bottom-grid {
+            gap: 15px;
+        }
+    }
+
+    @@media (max-width: 1000px) {
+
+        .admin-dashboard-v10 .dashboard-main-grid {
+
+            grid-template-columns:
+                minmax(0, 1fr);
+        }
+
+        .admin-dashboard-v10 .dashboard-right-column {
+
+            grid-template-columns:
+                repeat(2, minmax(0, 1fr));
+
+            grid-template-rows: auto;
+        }
+
+        .dashboard-chart-container {
+            flex: 0 0 280px;
+            min-height: 280px;
+        }
+    }
+
+    @@media (max-width: 950px) {
+
+        .admin-blue-hero {
+            gap: 22px;
+            padding: 28px;
+        }
+
+        .admin-hero-summary {
+            min-width: 200px;
+        }
+    }
+
+    /* =====================================================
+       RESPONSIVE - MOBILE
+       ===================================================== */
+
+    @@media (max-width: 700px) {
+
+        .admin-welcome h1 {
+            font-size: 26px;
+        }
+
+        .admin-welcome p {
+            font-size: 12px;
+        }
+
+        .admin-blue-hero {
+            flex-direction: column;
+            align-items: stretch;
+
+            padding: 25px;
+        }
+
+        .admin-hero-content h2 {
+            font-size: 24px;
+        }
+
+        .admin-hero-summary {
+            width: 100%;
+        }
+
+        .admin-welcome-eyebrow,
+        .admin-welcome-date {
+            font-size: 10px;
+        }
+
+        .admin-dashboard-v10 .dashboard-right-column,
+        .admin-dashboard-v10 .dashboard-bottom-grid {
+
+            grid-template-columns:
+                minmax(0, 1fr);
+        }
+
+        .dashboard-chart-container {
+
+            grid-template-columns:
+                45px minmax(0, 1fr);
+
+            gap: 6px;
+        }
+
+        .dashboard-report-panel .panel-head {
+            flex-wrap: wrap;
+        }
+    }
+
+    @@media (max-width: 450px) {
+
+        .app-shell .content
+        .admin-dashboard-v10 .dashboard-kpi-grid {
+
+            grid-template-columns:
+                minmax(0, 1fr);
+
+            gap: 12px;
+        }
+
+        .admin-dashboard-v10 .dashboard-report-panel {
+            padding: 15px;
+        }
+
+        .dashboard-revenue-footer {
+
+            grid-template-columns:
+                minmax(0, 1fr);
+        }
+
+        .dashboard-chart-container {
+            flex: 0 0 230px;
+            min-height: 230px;
+        }
+    }
+
+</style>
+
+@code {
+
+    // =====================================================
+    // CULTURE
+    // =====================================================
+
+    private static readonly CultureInfo VietnameseCulture =
+        CultureInfo.GetCultureInfo("vi-VN");
+
+    private static readonly TimeSpan VietnamOffset =
+        TimeSpan.FromHours(7);
+
+    private static string TodayText =>
+        DateTimeOffset.UtcNow
+            .ToOffset(VietnamOffset)
+            .ToString(
+                "dddd, dd 'tháng' MM, yyyy",
+                VietnameseCulture)
+            .ToUpperInvariant();
+
+    // =====================================================
+    // QUERY PARAMETERS
+    // Nhận khoảng thời gian từ Header chính.
+    // =====================================================
+
+    [SupplyParameterFromQuery(Name = "from")]
+    public string? QueryFrom { get; set; }
+
+    [SupplyParameterFromQuery(Name = "to")]
+    public string? QueryTo { get; set; }
+
+    [SupplyParameterFromQuery(Name = "period")]
+    public string? QueryPeriod { get; set; }
+
+    [SupplyParameterFromQuery(Name = "refresh")]
+    public string? QueryRefresh { get; set; }
+
+    private AdminDashboardRange Range =
+        AdminDashboardRange.Preset(
+            AdminDashboardRange.SevenDaysPeriod);
+
+    private string? LastRefreshKey;
+
+    // =====================================================
+    // STATE
+    // =====================================================
+
+    private DashboardModel? Model;
+
+    private string? Error;
+
+    private bool Loading = true;
+
+    private bool Initialized;
+
+    private bool RefreshPending;
+
+    private DateTimeOffset? LastUpdatedAt;
+
+    private const int LowStockThreshold = 10;
+
+    private const int RankingLimit = 5;
+
+    // =====================================================
+    // QUERY CHANGED
+    // =====================================================
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var nextRange = AdminDashboardRange.FromQuery(
+
+            QueryFrom,
+
+            QueryTo,
+
+            QueryPeriod);
+
+        var changed =
+            Range != nextRange ||
+
+            LastRefreshKey != QueryRefresh;
+
+        Range = nextRange;
+
+        LastRefreshKey = QueryRefresh;
+
+        if (Initialized && changed)
+        {
+            await LoadAsync();
+        }
+    }
+
+    // =====================================================
+    // INITIALIZATION
+    // =====================================================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        Initialized = true;
+
+        Loading = false;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // =====================================================
+    // REVENUE DATA
+    // =====================================================
+
+    private List<DailyAmountModel> RevenueDays =>
+
+        Model?.Revenue.DailyCollected
+
+            .OrderBy(d => d.Date)
+
+            .ToList()
+
+        ?? [];
+
+    private decimal RevenueMaximum
+    {
+        get
+        {
+            var days = RevenueDays;
+
+            return days.Count == 0
+
+                ? 0m
+
+                : Math.Max(
+                    0m,
+                    days.Max(d => d.Amount));
+        }
+    }
+
+    private decimal ChartMaximum
+    {
+        get
+        {
+            var max = RevenueMaximum;
+
+            if (max <= 0)
+            {
+                return 1000m;
+            }
+
+            var step = max switch
+            {
+                >= 100_000_000m => 20_000_000m,
+
+                >= 20_000_000m => 5_000_000m,
+
+                >= 5_000_000m => 1_000_000m,
+
+                >= 1_000_000m => 250_000m,
+
+                >= 500_000m => 100_000m,
+
+                >= 100_000m => 25_000m,
+
+                >= 10_000m => 5_000m,
+
+                _ => 1_000m
+            };
+
+            return Math.Ceiling(
+                max / step) * step;
+        }
+    }
+
+    private IEnumerable<decimal> ChartTicks =>
+
+        Enumerable.Range(0, 5)
+
+            .Select(i =>
+                ChartMaximum * (4 - i) / 4m);
+
+    private string ChartWidthStyle =>
+
+        $"min-width:{Math.Max(180, RevenueDays.Count * 45)}px;";
+
+    // =====================================================
+    // TOP SERVICES
+    // =====================================================
+
+    private List<ServiceUsageItem> TopServices =>
+
+        Model?.TopServices
+
+            .OrderByDescending(s => s.OrderCount)
+
+            .ThenBy(s => s.ServiceName)
+
+            .Take(RankingLimit)
+
+            .ToList()
+
+        ?? [];
+
+    // =====================================================
+    // DOCTOR ACTIVITIES
+    // =====================================================
+
+    private List<DoctorActivityModel> DoctorActivities =>
+
+        Model?.DoctorActivities
+
+            .OrderByDescending(d => d.Completed)
+
+            .ThenByDescending(d => d.TotalAppointments)
+
+            .ThenBy(d => d.DoctorName)
+
+            .Take(RankingLimit)
+
+            .ToList()
+
+        ?? [];
+
+    // =====================================================
+    // LOAD DASHBOARD
+    // =====================================================
+
+    private async Task LoadAsync()
+    {
+        if (!Initialized)
+            return;
+
+        if (Loading)
+        {
+            RefreshPending = true;
+
+            return;
+        }
+
+        Loading = true;
+
+        Error = null;
+
+        Model = null;
+
+        try
+        {
+            do
+            {
+                RefreshPending = false;
+
+                var requestedRange = Range;
+
+                var requestedRefreshKey =
+                    LastRefreshKey;
+
+                if (!AdminDashboardRange.IsValid(
+
+                        requestedRange.From,
+
+                        requestedRange.To))
+                {
+                    Error =
+                        "Khoảng thời gian thống kê không hợp lệ.";
+
+                    return;
+                }
+
+                var state =
+                    await Authentication
+                        .GetAuthenticationStateAsync();
+
+                var token = state.User
+                    .FindFirst("access_token")?.Value;
+
+                if (string.IsNullOrWhiteSpace(token))
+                {
+                    Error =
+                        "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại.";
+
+                    return;
+                }
+
+                var from = requestedRange.From.ToString(
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture);
+
+                var to = requestedRange.To.ToString(
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture);
+
+                var path =
+                    $"api/reports/dashboard" +
+                    $"?from={from}" +
+                    $"&to={to}" +
+                    $"&lowStockThreshold={LowStockThreshold}";
+
+                var result =
+                    await Api.GetAsync<DashboardModel>(
+                        path,
+                        token);
+
+                if (result is null)
+                {
+                    throw new InvalidOperationException(
+                        "API chưa trả dữ liệu Dashboard.");
+                }
+
+                // Nếu Admin đã đổi bộ lọc trong lúc API
+                // đang xử lý, không hiển thị dữ liệu cũ.
+
+                if (Range != requestedRange ||
+
+                    LastRefreshKey != requestedRefreshKey)
+                {
+                    RefreshPending = true;
+
+                    continue;
+                }
+
+                Model = result;
+
+                LastUpdatedAt = DateTimeOffset.UtcNow;
+
+            } while (RefreshPending);
+        }
+        catch (ApiException ex)
+        {
+            Model = null;
+
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Model = null;
+
+            Error =
+                "Không tải được Dashboard: " +
+                ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // =====================================================
+    // SIGNALR
+    // =====================================================
+
+    private async Task OnRealtimeChangedAsync()
+    {
+        if (!Initialized)
+            return;
+
+        await InvokeAsync(async () =>
+        {
+            await LoadAsync();
+
+            StateHasChanged();
+        });
+    }
+
+    // =====================================================
+    // BAR HEIGHT
+    // =====================================================
+
+    private string BarStyle(decimal amount)
+    {
+        var max = ChartMaximum;
+
+        if (max <= 0 || amount <= 0)
+        {
+            return "height:0%;";
+        }
+
+        var percent = Math.Clamp(
+
+            amount * 100m / max,
+
+            0m,
+
+            100m);
+
+        return FormattableString.Invariant(
+            $"height:{percent:0.####}%;");
+    }
+
+    // =====================================================
+    // AXIS FORMAT
+    // =====================================================
+
+    private static string FormatAxisMoney(decimal value)
+    {
+        if (value >= 1_000_000_000m)
+        {
+            return
+                (value / 1_000_000_000m)
+                    .ToString("0.##", VietnameseCulture)
+                + " tỷ";
+        }
+
+        if (value >= 1_000_000m)
+        {
+            return
+                (value / 1_000_000m)
+                    .ToString("0.##", VietnameseCulture)
+                + " tr";
+        }
+
+        if (value >= 1_000m)
+        {
+            return
+                (value / 1_000m)
+                    .ToString("0.##", VietnameseCulture)
+                + "k";
+        }
+
+        return value.ToString(
+            "0.##",
+            VietnameseCulture);
+    }
+
+    // =====================================================
+    // STOCK BADGE
+    // =====================================================
+
+    private static string StockBadgeClass(
+        int? count,
+        string tone)
+    {
+        if (!count.HasValue)
+        {
+            return "dashboard-stock-badge neutral";
+        }
+
+        if (count.Value <= 0)
+        {
+            return "dashboard-stock-badge normal";
+        }
+
+        return $"dashboard-stock-badge {tone}";
+    }
+
+    private static string ExpiryCountText(
+        int? count)
+    {
+        return count.HasValue
+
+            ? FormatNumber(count.Value)
+
+            : "—";
+    }
+
+    // =====================================================
+    // DOCTOR INITIALS
+    // =====================================================
+
+    private static string DoctorInitials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "BS";
+
+        var words = name.Split(
+
+            ' ',
+
+            StringSplitOptions.RemoveEmptyEntries |
+
+            StringSplitOptions.TrimEntries);
+
+        if (words.Length == 0)
+            return "BS";
+
+        if (words.Length == 1)
+        {
+            return words[0][0]
+                .ToString()
+                .ToUpperInvariant();
+        }
+
+        return string.Concat(
+
+            words.TakeLast(2)
+                .Select(word =>
+                    char.ToUpperInvariant(word[0])));
+    }
+
+    // =====================================================
+    // DISPLAY FORMATS
+    // =====================================================
+
+    private static string FormatNumber(int number)
+    {
+        return number.ToString(
+            "N0",
+            VietnameseCulture);
+    }
+
+    private static string FormatMoney(decimal amount)
+    {
+        return amount.ToString(
+            "N0",
+            VietnameseCulture) + " đ";
+    }
+}

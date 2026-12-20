@@ -1,0 +1,2806 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/receptionist/invoices"
+@attribute [Authorize(Roles = "Receptionist")]
+
+@using System.Text.Json
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
+
+<PageTitle>Lập hóa đơn – An Nhiên</PageTitle>
+
+<SectionHeader
+    Title="Lập hóa đơn"
+    Subtitle="Tìm bệnh nhân, kiểm tra chi phí và lập hóa đơn thanh toán" />
+
+<RealTimeRefresh
+    Events="InvoicesChanged,PaymentsChanged,AppointmentsChanged,PrescriptionsChanged"
+    OnChanged="RefreshPendingAsync" />
+
+@* ==================== THỐNG KÊ ==================== *@
+
+<div class="metric-grid">
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+@(Invoice is null
+                ? "Tổng tiền dự kiến"
+                : "Tổng tiền hóa đơn")
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1M17 12h1"/></svg>
+        </span>
+    </span>
+
+<b class="invoice-money">
+            @(Invoice is not null
+                ? Money(Invoice.TotalAmount)
+                : Preview is not null
+                    ? Money(Preview.TotalAmount)
+                    : "—")
+        </b>
+
+<small class="clinic-stat-description">Chi phí dự kiến của lượt khám</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-green">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Đã thanh toán
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+        </span>
+    </span>
+
+<b class="invoice-money">
+            @(Invoice is not null
+                ? Money(Invoice.PaidAmount)
+                : Preview is not null
+                    ? Money(0)
+                    : "—")
+        </b>
+
+<small class="clinic-stat-description">Khoản thanh toán đã ghi nhận</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-orange">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+@(Invoice is null
+                ? "Còn phải thu dự kiến"
+                : "Còn phải thu")
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M21 10h-6a3 3 0 0 0 0 6h6M16 13h1"/></svg>
+        </span>
+    </span>
+
+<b class="invoice-money">
+            @(Invoice is not null
+                ? Money(Invoice.RemainingAmount)
+                : Preview is not null
+                    ? Money(Preview.TotalAmount)
+                    : "—")
+        </b>
+
+<small class="clinic-stat-description">Số tiền dự kiến cần thu</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-purple">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Hóa đơn đang xem
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
+        </span>
+    </span>
+
+<b>
+            @(Invoice is not null
+                ? $"#{Invoice.Id}"
+                : Preview is not null
+                    ? "Bản xem trước"
+                    : "—")
+        </b>
+
+<small class="clinic-stat-description">Hóa đơn hoặc bản xem trước</small>
+</div>
+
+</div>
+
+@* ==================== TÌM KIẾM ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    <div class="panel-head">
+
+        <div>
+            <h2>Tra cứu nhanh</h2>
+
+            <p>
+                Tìm theo tên, số điện thoại,
+                mã hóa đơn hoặc mã lịch khám.
+            </p>
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                disabled="@(Busy || Loading)"
+                @onclick="RefreshPendingAsync">
+
+            Làm mới danh sách
+
+        </button>
+
+    </div>
+
+<section class="clinic-ui-filter clinic-ui-workflow">
+
+    <div class="clinic-ui-filter-header">
+
+        <div>
+            <strong>Bộ lọc hóa đơn</strong>
+            <small>Tìm theo bệnh nhân, mã lịch khám hoặc mã hóa đơn</small>
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                disabled="@Busy"
+                @onclick="ResetInvoiceFilter">
+            Đặt lại bộ lọc
+        </button>
+
+    </div>
+
+<div class="clinic-ui-filter-grid">
+
+    <label>
+        Tìm kiếm hóa đơn
+
+        <input class="admin-input"
+               placeholder="Tên bệnh nhân, SĐT, HD123 hoặc LK123..."
+               @bind="Search"
+               @bind:event="oninput"
+               disabled="@Busy" />
+    </label>
+
+    <div class="clinic-ui-filter-action">
+
+        <button type="button"
+                class="button-primary"
+                disabled="@Busy"
+                @onclick="SearchCodeAsync">
+            Tra cứu
+        </button>
+
+    </div>
+
+</div>
+
+</section>
+
+    <p class="small-muted" style="margin-top:10px">
+
+        Gõ tên hoặc SĐT để lọc danh sách.
+        Nhập HD123 để tìm hóa đơn #123,
+        LK123 để tìm lịch khám #123.
+
+    </p>
+
+    @* ==================== DANH SÁCH CHỜ ==================== *@
+
+    <div class="invoice-list-heading">
+
+        <h3>Lịch khám chờ lập hóa đơn</h3>
+
+        <span>@FilteredAppointments.Count lịch khám</span>
+
+    </div>
+
+    @if (Loading)
+    {
+        <div class="skeleton-line">
+            Đang tải danh sách lịch khám...
+        </div>
+    }
+    else if (!PendingLoaded)
+    {
+        <div class="empty-table">
+
+            <p>Chưa tải được danh sách lịch khám chờ lập hóa đơn.</p>
+
+            @if (!string.IsNullOrWhiteSpace(PendingError))
+            {
+                <p>@PendingError</p>
+            }
+
+        </div>
+    }
+    else if (FilteredAppointments.Count == 0)
+    {
+        <div class="empty-table">
+
+            Không có lịch khám phù hợp đang chờ lập hóa đơn.
+
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Mã lịch khám</th>
+                        <th>Tên bệnh nhân</th>
+                        <th>Số điện thoại</th>
+                        <th>Thời gian hoàn tất</th>
+                        <th>Dịch vụ phát sinh</th>
+                        <th>Thao tác</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var item in FilteredAppointments)
+                    {
+                        <tr @key="item.AppointmentId"
+                            class="@(SelectedAppointment?.AppointmentId ==
+                                item.AppointmentId
+                                    ? "invoice-selected-row"
+                                    : "")">
+
+                            <td>
+                                <strong>#@item.AppointmentId</strong>
+                            </td>
+
+                            <td>
+                                <strong>@item.PatientName</strong>
+                            </td>
+
+                            <td>
+                                @(string.IsNullOrWhiteSpace(item.PatientPhone)
+                                    ? "—"
+                                    : item.PatientPhone)
+                            </td>
+
+                            <td>
+                                @DateLabel(item.CompletedAt)
+                            </td>
+
+                            <td>
+                                @(item.ServiceNames.Count == 0
+                                    ? "Chưa ghi nhận dịch vụ"
+                                    : string.Join(", ", item.ServiceNames))
+                            </td>
+
+                            <td>
+
+                                <button type="button"
+                                        class="button-primary"
+                                        disabled="@Busy"
+                                        @onclick="() => SelectAppointmentAsync(item)">
+
+                                    Chọn lịch khám
+
+                                </button>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+    }
+
+</section>
+
+@* ==================== THÔNG TIN BỆNH NHÂN ==================== *@
+
+@if (SelectedAppointment is not null || Invoice is not null || LoadingPreview)
+{
+<ClinicDetailModal
+    Title="Thông tin lập hóa đơn"
+    OnClose="CloseInvoiceModal"
+    CanClose="@(!Busy)"
+    ErrorMessage="@Error"
+    ShowCloseButton="true">
+
+<div class="clinic-modal-stack">
+@if (SelectedAppointment is not null)
+{
+    <section class="panel" style="margin-top:20px">
+
+        <div class="panel-head">
+
+            <div>
+                <h2>Thông tin bệnh nhân</h2>
+                <p>Kiểm tra đúng người trước khi lập hóa đơn.</p>
+            </div>
+
+        </div>
+
+        <div class="invoice-info-grid">
+
+            <div>
+
+                <span>Họ tên bệnh nhân</span>
+
+                <strong>@SelectedAppointment.PatientName</strong>
+
+            </div>
+
+            <div>
+
+                <span>Số điện thoại</span>
+
+                <strong>
+                    @(string.IsNullOrWhiteSpace(SelectedAppointment.PatientPhone)
+                        ? "Chưa cập nhật"
+                        : SelectedAppointment.PatientPhone)
+                </strong>
+
+            </div>
+
+            <div>
+
+                <span>Mã lịch khám</span>
+
+                <strong>#@SelectedAppointment.AppointmentId</strong>
+
+            </div>
+
+            <div>
+
+                <span>Thời gian hoàn tất</span>
+
+                <strong>
+                    @DateLabel(SelectedAppointment.CompletedAt)
+                </strong>
+
+            </div>
+
+        </div>
+
+        <div class="invoice-service-box">
+
+            <div class="invoice-service-header">
+
+                <div class="invoice-info-icon">
+
+                    <svg width="22"
+                         height="22"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.8"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        <rect x="5" y="4"
+                              width="14" height="17" rx="2" />
+
+                        <path d="M9 4V2h6v2" />
+
+                        <path d="M9 10h6" />
+
+                        <path d="M9 15h6" />
+
+                    </svg>
+
+                </div>
+
+                <div>
+
+                    <h3>Dịch vụ đã thực hiện</h3>
+
+                    <p>Thông tin đối chiếu từ hồ sơ khám.</p>
+
+                </div>
+
+            </div>
+
+            @if (SelectedAppointment.ServiceNames.Count == 0)
+            {
+                <p>Không có thông tin dịch vụ trong danh sách chờ.</p>
+            }
+            else
+            {
+                <div class="invoice-service-list">
+
+                    @foreach (var service in SelectedAppointment.ServiceNames)
+                    {
+                        <div class="invoice-service-item">
+
+                            <span class="invoice-service-check">✓</span>
+
+                            <span>@service</span>
+
+                        </div>
+                    }
+
+                </div>
+            }
+
+            <p class="small-muted" style="margin-top:14px">
+
+                Các khoản thu chính thức được tính từ Backend.
+                Danh sách dịch vụ chỉ dùng để đối chiếu với hồ sơ khám.
+
+            </p>
+
+        </div>
+
+    </section>
+}
+
+@* ==================== LOADING PREVIEW ==================== *@
+
+@if (LoadingPreview)
+{
+    <section class="panel" style="margin-top:20px">
+
+        <div class="skeleton-line">
+
+            Đang tính chi phí dự kiến từ Backend...
+
+        </div>
+
+    </section>
+}
+
+@* ==================== CHI PHÍ DỰ KIẾN ==================== *@
+
+@if (SelectedAppointment is not null &&
+     Preview is not null &&
+     Invoice is null)
+{
+    <section class="panel" style="margin-top:20px">
+
+        <div class="panel-head">
+
+            <div>
+
+                <h2>Chi tiết chi phí dự kiến</h2>
+
+                <p>
+
+                    Bệnh nhân @SelectedAppointment.PatientName
+                    – lịch khám #@SelectedAppointment.AppointmentId
+
+                </p>
+
+            </div>
+
+            <span class="admin-tag">
+
+                Chưa lập hóa đơn
+
+            </span>
+
+        </div>
+
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Loại chi phí</th>
+                        <th>Nội dung</th>
+                        <th>Số lượng</th>
+                        <th>Đơn giá</th>
+                        <th>Thành tiền</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var detail in Preview.Details)
+                    {
+                        <tr>
+
+                            <td>
+
+                                <span class="admin-tag">
+                                    @ItemLabel(detail.ItemType)
+                                </span>
+
+                            </td>
+
+                            <td>
+                                <strong>@detail.Description</strong>
+                            </td>
+
+                            <td>@detail.Quantity</td>
+
+                            <td>@Money(detail.UnitPrice)</td>
+
+                            <td>
+
+                                <strong>
+                                    @Money(detail.LineTotal)
+                                </strong>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <div class="invoice-total">
+
+            <div>
+
+                <span>Tiền khám</span>
+
+                <strong>
+                    @Money(PreviewAmount("0", "consultation"))
+                </strong>
+
+            </div>
+
+            <div>
+
+                <span>Tiền dịch vụ / xét nghiệm</span>
+
+                <strong>
+                    @Money(PreviewAmount("1", "service"))
+                </strong>
+
+            </div>
+
+            <div>
+
+                <span>Tiền thuốc</span>
+
+                <strong>
+                    @Money(PreviewAmount("2", "medication"))
+                </strong>
+
+            </div>
+
+            <div class="invoice-grand-total">
+
+                <span>Tổng tiền dự kiến</span>
+
+                <strong>@Money(Preview.TotalAmount)</strong>
+
+            </div>
+
+        </div>
+
+        <p class="small-muted" style="margin-top:16px">
+
+            Đây là chi phí dự kiến, chưa tạo hóa đơn và chưa thu tiền.
+            Phí khám chỉ xuất hiện khi Backend đã có dòng
+            Consultation tương ứng.
+
+        </p>
+
+        @if (!ShowCreateConfirm)
+        {
+            <div class="doctor-actions" style="margin-top:20px">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@Busy"
+                        @onclick="RefreshPreviewAsync">
+
+                    Làm mới chi phí
+
+                </button>
+
+                <button type="button"
+                        class="button-primary"
+                        disabled="@(Busy || !AppointmentVerified)"
+                        @onclick="PrepareCreate">
+
+                    Xác nhận lập hóa đơn
+
+                </button>
+
+            </div>
+        }
+
+        @* ==================== XÁC NHẬN TẠO HÓA ĐƠN ==================== *@
+
+        @if (ShowCreateConfirm)
+        {
+            <div class="invoice-confirm-box">
+
+                <div class="invoice-service-header">
+
+                    <div class="invoice-info-icon">
+
+                        <svg width="22"
+                             height="22"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.8"
+                             stroke-linecap="round"
+                             stroke-linejoin="round">
+
+                            <circle cx="12" cy="12" r="9" />
+
+                            <path d="m8 12 3 3 5-6" />
+
+                        </svg>
+
+                    </div>
+
+                    <div>
+
+                        <h3>Xác nhận tạo hóa đơn</h3>
+
+                        <p>Kiểm tra thông tin trước khi lập hóa đơn.</p>
+
+                    </div>
+
+                </div>
+
+                <div class="invoice-confirm-grid">
+
+                    <div>
+
+                        <span>Bệnh nhân</span>
+
+                        <strong>@SelectedAppointment.PatientName</strong>
+
+                    </div>
+
+                    <div>
+
+                        <span>Mã lịch khám</span>
+
+                        <strong>#@SelectedAppointment.AppointmentId</strong>
+
+                    </div>
+
+                    <div>
+
+                        <span>Tổng tiền dự kiến</span>
+
+                        <strong class="invoice-confirm-amount">
+
+                            @Money(Preview.TotalAmount)
+
+                        </strong>
+
+                    </div>
+
+                </div>
+
+                <p class="small-muted">
+
+                    Hệ thống sẽ kiểm tra lại hồ sơ, dịch vụ và thuốc
+                    tại thời điểm lập hóa đơn. Tổng tiền chính thức
+                    có thể thay đổi nếu dữ liệu nguồn thay đổi.
+
+                </p>
+
+                <div class="invoice-auto-notice">
+
+                    <svg width="21"
+                         height="21"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.8"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        <circle cx="12" cy="12" r="9" />
+
+                        <path d="M12 11v5" />
+
+                        <path d="M12 8h.01" />
+
+                    </svg>
+
+                    <div>
+
+                        <strong>Tự động chuyển sang trang thu tiền</strong>
+
+                        <p>
+
+                            Sau khi tạo hóa đơn thành công,
+                            hệ thống sẽ mở trang thu tiền
+                            và chọn đúng hóa đơn vừa tạo.
+
+                        </p>
+
+                    </div>
+
+                </div>
+
+                <div class="doctor-actions" style="margin-top:20px">
+
+                    <button type="button"
+                            class="button-primary"
+                            disabled="@Busy"
+                            @onclick="CreateInvoiceAsync">
+
+                        @(Busy
+                            ? "Đang lập hóa đơn..."
+                            : "Đồng ý, tạo hóa đơn")
+
+                    </button>
+
+                    <button type="button"
+                            class="button-outline"
+                            disabled="@Busy"
+                            @onclick="CancelCreate">
+
+                        Quay lại
+
+                    </button>
+
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Success))
+                {
+                    <div class="success-banner">@Success</div>
+                }
+
+            </div>
+        }
+
+    </section>
+}
+
+@* ==================== TRA CỨU HÓA ĐƠN ĐÃ TẠO ==================== *@
+
+@if (Invoice is not null)
+{
+    <Hospital.BlazorServer.Components.Shared.FollowUpAppointments
+        @key="Invoice.AppointmentId"
+        Actor="Receptionist"
+        SourceAppointmentId="@Invoice.AppointmentId" />
+    <section class="panel" style="margin-top:20px">
+
+        <div class="panel-head">
+
+            <div>
+
+                <h2>Chi tiết hóa đơn #@Invoice.Id</h2>
+
+                <p>Lịch khám #@Invoice.AppointmentId</p>
+
+            </div>
+
+            <span class="@InvoiceStatusClass(Invoice.Status)">
+
+                @StatusLabel(Invoice.Status)
+
+            </span>
+
+        </div>
+
+        @if (Invoice.Details.Count == 0)
+        {
+            <div class="empty-table">
+
+                Hóa đơn chưa có chi tiết chi phí.
+
+            </div>
+        }
+        else
+        {
+            <div class="table-scroll">
+
+                <table class="data-table">
+
+                    <thead>
+
+                        <tr>
+
+                            <th>Loại chi phí</th>
+                            <th>Nội dung</th>
+                            <th>Số lượng</th>
+                            <th>Đơn giá</th>
+                            <th>Thành tiền</th>
+
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        @foreach (var detail in Invoice.Details)
+                        {
+                            <tr>
+
+                                <td>
+
+                                    <span class="admin-tag">
+
+                                        @ItemLabel(detail.ItemType)
+
+                                    </span>
+
+                                </td>
+
+                                <td>@detail.Description</td>
+
+                                <td>@detail.Quantity</td>
+
+                                <td>@Money(detail.UnitPrice)</td>
+
+                                <td>
+
+                                    <strong>
+                                        @Money(detail.LineTotal)
+                                    </strong>
+
+                                </td>
+
+                            </tr>
+                        }
+
+                    </tbody>
+
+                </table>
+
+            </div>
+        }
+
+        <div class="invoice-total">
+
+            <div>
+
+                <span>Tổng tiền hóa đơn</span>
+
+                <strong>@Money(Invoice.TotalAmount)</strong>
+
+            </div>
+
+            <div>
+
+                <span>Đã thanh toán</span>
+
+                <strong>@Money(Invoice.PaidAmount)</strong>
+
+            </div>
+
+            <div class="invoice-grand-total">
+
+                <span>Còn phải thu</span>
+
+                <strong>@Money(Invoice.RemainingAmount)</strong>
+
+            </div>
+
+        </div>
+
+        @if (IsCancelled(Invoice.Status))
+        {
+            <div class="invoice-cancelled-notice">
+
+                Hóa đơn đã hủy. Không thể tiếp tục thanh toán.
+
+            </div>
+        }
+        else if (Invoice.RemainingAmount <= 0 ||
+                 IsPaid(Invoice.Status))
+        {
+            <div class="invoice-paid-notice">
+
+                <strong>
+                    @(Invoice.TotalAmount == 0m
+                        ? "✓ Hóa đơn không phát sinh khoản thu"
+                        : "✓ Hóa đơn đã thanh toán đầy đủ")
+                </strong>
+
+                <p>
+
+                    Hóa đơn đã hoàn tất.
+                    Chỉ được tra cứu thông tin và lịch sử thanh toán.
+
+                </p>
+
+            </div>
+        }
+        else
+        {
+            <div class="invoice-auto-notice">
+
+                <svg width="21"
+                     height="21"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <circle cx="12" cy="12" r="9" />
+
+                    <path d="M12 11v5" />
+
+                    <path d="M12 8h.01" />
+
+                </svg>
+
+                <div>
+
+                    <strong>Hóa đơn đang chờ thanh toán</strong>
+
+                    <p>
+
+                        Có thể tra cứu hóa đơn này tại mục Thu tiền
+                        bằng mã #@Invoice.Id.
+
+                    </p>
+
+                </div>
+
+            </div>
+        }
+
+        @* Không còn nút Chuyển sang thu tiền mặt *@
+
+        <div class="doctor-actions" style="margin-top:20px">
+
+            <button type="button"
+                    class="button-outline"
+                    disabled="@Busy"
+                    @onclick="RefreshInvoiceAsync">
+
+                Làm mới hóa đơn
+
+            </button>
+
+        </div>
+
+    </section>
+}
+</div>
+</ClinicDetailModal>
+}
+
+<style>
+
+    .invoice-money {
+        font-size: 19px !important;
+        overflow-wrap: anywhere;
+    }
+
+    /* ==================== SEARCH ==================== */
+
+    .invoice-search-row {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+    }
+
+    .invoice-search-row .admin-input {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .invoice-list-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin: 24px 0 15px;
+    }
+
+    .invoice-list-heading h3 {
+        margin: 0;
+        color: #173f68;
+        font-size: 18px;
+    }
+
+    .invoice-list-heading span {
+        color: #7489a0;
+        font-size: 13px;
+    }
+
+    .invoice-selected-row {
+        background: #edf6ff !important;
+    }
+
+    /* ==================== PATIENT INFORMATION ==================== */
+
+    .invoice-info-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 20px;
+    }
+
+    .invoice-info-grid > div {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 16px;
+        background: #f8fbff;
+        border: 1px solid #dfe9f5;
+        border-radius: 12px;
+    }
+
+    .invoice-info-grid span {
+        font-size: 12px;
+        color: #738ba1;
+    }
+
+    .invoice-info-grid strong {
+        color: #17446d;
+        overflow-wrap: anywhere;
+    }
+
+    /* ==================== SERVICES & CONFIRMATION ==================== */
+
+    .invoice-service-box,
+    .invoice-confirm-box {
+        margin-top: 20px;
+        padding: 20px;
+        background: #f5f9ff;
+        border: 1px solid #dce8f6;
+        border-radius: 12px;
+    }
+
+    .invoice-service-header {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 18px;
+    }
+
+    .invoice-info-icon {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 11px;
+        background: #deedfc;
+        color: #1769aa;
+    }
+
+    .invoice-service-header h3 {
+        margin: 0 0 5px;
+        font-size: 16px;
+        font-weight: 700;
+        color: #17446d;
+    }
+
+    .invoice-service-header p {
+        margin: 0;
+        color: #71869e;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    .invoice-service-box p,
+    .invoice-confirm-box p {
+        line-height: 1.7;
+        color: #536f89;
+    }
+
+    .invoice-service-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .invoice-service-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        background: #ffffff;
+        border: 1px solid #e0ebf6;
+        border-radius: 8px;
+        color: #315a7e;
+        font-size: 13px;
+    }
+
+    .invoice-service-check {
+        color: #25805f;
+        font-weight: 700;
+    }
+
+    /* ==================== CONFIRM GRID ==================== */
+
+    .invoice-confirm-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 16px;
+    }
+
+    .invoice-confirm-grid > div {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        padding: 16px;
+        background: #ffffff;
+        border: 1px solid #dce8f6;
+        border-radius: 10px;
+    }
+
+    .invoice-confirm-grid span {
+        color: #738ba1;
+        font-size: 12px;
+    }
+
+    .invoice-confirm-grid strong {
+        color: #17446d;
+        font-size: 15px;
+        overflow-wrap: anywhere;
+    }
+
+    .invoice-confirm-amount {
+        font-size: 20px !important;
+        color: #0965a8 !important;
+    }
+
+    /* ==================== TOTAL ==================== */
+
+    .invoice-total {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        margin: 22px 0 0 auto;
+        max-width: 480px;
+        padding: 20px;
+        background: #f0f7ff;
+        border: 1px solid #d9e7f5;
+        border-radius: 12px;
+    }
+
+    .invoice-total > div {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+    }
+
+    .invoice-total span {
+        color: #58758c;
+    }
+
+    .invoice-total strong {
+        color: #0965a8;
+        white-space: nowrap;
+    }
+
+    .invoice-grand-total {
+        padding-top: 16px;
+        border-top: 1px solid #c9dff1;
+        font-weight: 700;
+    }
+
+    .invoice-grand-total strong {
+        font-size: 21px;
+    }
+
+    /* ==================== AUTO NAVIGATION NOTICE ==================== */
+
+    .invoice-auto-notice {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin-top: 18px;
+        padding: 15px 17px;
+        border: 1px solid #d7e6f6;
+        border-left: 4px solid #1769aa;
+        border-radius: 10px;
+        background: #edf6ff;
+        color: #1769aa;
+    }
+
+    .invoice-auto-notice svg {
+        flex-shrink: 0;
+        margin-top: 2px;
+    }
+
+    .invoice-auto-notice strong {
+        display: block;
+        margin-bottom: 5px;
+        color: #17446d;
+        font-size: 14px;
+    }
+
+    .invoice-auto-notice p {
+        margin: 0;
+        color: #59738c;
+        font-size: 13px;
+        line-height: 1.7;
+        white-space: normal;
+    }
+
+    /* ==================== INVOICE STATUS ==================== */
+
+    .invoice-status {
+        display: inline-flex;
+        align-items: center;
+        padding: 7px 12px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 12px;
+    }
+
+    .invoice-status-unpaid {
+        color: #a46b14;
+        background: #fff4df;
+    }
+
+    .invoice-status-partial {
+        color: #1769aa;
+        background: #e4f0fd;
+    }
+
+    .invoice-status-paid {
+        color: #25805f;
+        background: #e5f5ec;
+    }
+
+    .invoice-status-cancelled {
+        color: #ad4444;
+        background: #fceaea;
+    }
+
+    .invoice-paid-notice {
+        margin-top: 20px;
+        padding: 17px;
+        background: #eaf7f0;
+        border: 1px solid #cce9d8;
+        border-radius: 12px;
+        color: #25805f;
+    }
+
+    .invoice-paid-notice p {
+        margin: 6px 0 0;
+        color: #56806a;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    .invoice-cancelled-notice {
+        margin-top: 20px;
+        padding: 17px;
+        background: #fff0f0;
+        border: 1px solid #f1cccc;
+        border-radius: 12px;
+        color: #ad4444;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @@media (max-width: 800px) {
+
+        .invoice-info-grid,
+        .invoice-confirm-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .invoice-search-row {
+            flex-direction: column;
+            align-items: stretch;
+        }
+    }
+
+    @@media (max-width: 500px) {
+
+        .invoice-info-grid,
+        .invoice-confirm-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .invoice-grand-total strong {
+            font-size: 17px;
+        }
+    }
+
+</style>
+
+@code {
+private void CloseInvoiceModal()
+{
+    if (Busy)
+        return;
+
+    SelectedAppointment = null;
+    Invoice = null;
+    Preview = null;
+
+    ShowCreateConfirm = false;
+    AppointmentVerified = false;
+
+    Error = null;
+}
+    private void ResetInvoiceFilter()
+    {
+        Search = "";
+    }
+
+
+    // =====================================================
+    // DATA
+    // =====================================================
+
+    private List<PendingAppointmentRow> PendingAppointments = [];
+
+    private PendingAppointmentRow? SelectedAppointment;
+
+    private InvoiceRow? Invoice;
+
+    private InvoiceRow? Preview;
+
+    private string Search = "";
+
+    // =====================================================
+    // STATE
+    // =====================================================
+
+    private bool Loading = true;
+
+    private bool LoadingPreview;
+
+    private bool Busy;
+
+    private bool PendingLoaded;
+
+    private bool ShowCreateConfirm;
+
+    private bool AppointmentVerified;
+
+    private string? Error;
+
+    private string? Success;
+
+    private string? PendingError;
+
+    // =====================================================
+    // FILTER
+    // =====================================================
+
+    private List<PendingAppointmentRow> FilteredAppointments
+    {
+        get
+        {
+            var keyword = Search.Trim();
+
+            if (keyword.StartsWith(
+                    "HD",
+                    StringComparison.OrdinalIgnoreCase)
+
+                || keyword.StartsWith(
+                    "LK",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return PendingAppointments
+
+                    .OrderByDescending(x => x.AppointmentId)
+
+                    .ToList();
+            }
+
+            return PendingAppointments
+
+                .Where(x =>
+
+                    string.IsNullOrWhiteSpace(keyword)
+
+                    || x.PatientName.Contains(
+                        keyword,
+                        StringComparison.OrdinalIgnoreCase)
+
+                    || x.PatientPhone.Contains(keyword)
+
+                    || x.AppointmentId.ToString().Contains(keyword))
+
+                .OrderByDescending(x => x.AppointmentId)
+
+                .ToList();
+        }
+    }
+
+    // =====================================================
+    // INITIALIZATION
+    // =====================================================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await RefreshPendingAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // =====================================================
+    // AUTH
+    // =====================================================
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    // =====================================================
+    // LOAD PENDING APPOINTMENTS
+    // =====================================================
+
+    private async Task RefreshPendingAsync()
+    {
+        if (Busy)
+            return;
+
+        Loading = true;
+
+        PendingError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                "api/Invoices/receptionist/pending-appointments",
+                token);
+
+            var array = FindArray(json);
+
+            if (array.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách lịch khám hợp lệ.");
+            }
+
+            PendingAppointments = array
+
+                .EnumerateArray()
+
+                .Select(ParseAppointment)
+
+                .Where(x => x.AppointmentId > 0)
+
+                .ToList();
+
+            PendingLoaded = true;
+        }
+        catch (ApiException ex)
+        {
+            PendingLoaded = false;
+
+            PendingError =
+                $"API {ex.StatusCode}: {ex.Message}";
+
+            PendingAppointments = [];
+        }
+        catch (Exception ex)
+        {
+            PendingLoaded = false;
+
+            PendingError = ex.Message;
+
+            PendingAppointments = [];
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    // =====================================================
+    // SELECT APPOINTMENT
+    // =====================================================
+
+    private async Task SelectAppointmentAsync(
+        PendingAppointmentRow item)
+    {
+        if (Busy)
+            return;
+
+        Busy = true;
+
+        Error = null;
+
+        Success = null;
+
+        ShowCreateConfirm = false;
+
+        AppointmentVerified = false;
+
+        SelectedAppointment = item;
+
+        Invoice = null;
+
+        Preview = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            // Kiểm tra lịch khám đã có hóa đơn chưa.
+
+            try
+            {
+                var json = await Api.GetAsync<JsonElement>(
+                    $"api/Invoices/appointment/{item.AppointmentId}",
+                    token);
+
+                var existing = ParseInvoice(json);
+
+                if (existing.Id <= 0 ||
+
+                    existing.AppointmentId != item.AppointmentId)
+                {
+                    throw new InvalidOperationException(
+                        "Hóa đơn trả về không khớp lịch khám.");
+                }
+
+                Invoice = existing;
+
+                PendingAppointments.RemoveAll(
+                    x => x.AppointmentId == item.AppointmentId);
+
+                Success =
+                    $"Lịch khám đã có hóa đơn #{existing.Id}.";
+
+                return;
+            }
+            catch (ApiException ex)
+                when (ex.StatusCode == 404)
+            {
+                // Chưa có hóa đơn, tiếp tục lấy Preview.
+            }
+
+            await LoadPreviewAsync(
+                item.AppointmentId,
+                token);
+
+            AppointmentVerified = Preview is not null;
+
+            Success =
+                $"Đã tải chi phí dự kiến của {item.PatientName}.";
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không tải được chi phí dự kiến: " +
+                ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // =====================================================
+    // LOAD PREVIEW
+    // =====================================================
+
+    private async Task LoadPreviewAsync(
+        int appointmentId,
+        string token)
+    {
+        LoadingPreview = true;
+
+        Preview = null;
+
+        AppointmentVerified = false;
+
+        try
+        {
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/Invoices/receptionist/preview/{appointmentId}",
+                token);
+
+            var result = ParseInvoice(json);
+
+            if (result.Id != 0 ||
+
+                result.AppointmentId != appointmentId ||
+
+                result.TotalAmount < 0 ||
+
+                result.Details.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "API trả về bản xem trước không hợp lệ.");
+            }
+
+            Preview = result;
+        }
+        finally
+        {
+            LoadingPreview = false;
+        }
+    }
+
+    // =====================================================
+    // REFRESH PREVIEW
+    // =====================================================
+
+    private async Task RefreshPreviewAsync()
+    {
+        if (Busy || SelectedAppointment is null)
+            return;
+
+        Busy = true;
+
+        Error = null;
+
+        Success = null;
+
+        ShowCreateConfirm = false;
+
+        AppointmentVerified = false;
+
+        Preview = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var appointmentId =
+                SelectedAppointment.AppointmentId;
+
+            // Kiểm tra lại xem đã có hóa đơn chưa.
+
+            try
+            {
+                var json = await Api.GetAsync<JsonElement>(
+                    $"api/Invoices/appointment/{appointmentId}",
+                    token);
+
+                var existing = ParseInvoice(json);
+
+                if (existing.Id <= 0 ||
+
+                    existing.AppointmentId != appointmentId)
+                {
+                    throw new InvalidOperationException(
+                        "Không xác minh được hóa đơn.");
+                }
+
+                Invoice = existing;
+
+                PendingAppointments.RemoveAll(
+                    x => x.AppointmentId == appointmentId);
+
+                Success =
+                    $"Lịch khám đã có hóa đơn #{existing.Id}.";
+
+                return;
+            }
+            catch (ApiException ex)
+                when (ex.StatusCode == 404)
+            {
+                // Chưa có hóa đơn.
+            }
+
+            await LoadPreviewAsync(
+                appointmentId,
+                token);
+
+            AppointmentVerified =
+                Preview is not null;
+
+            Success =
+                "Đã cập nhật chi phí dự kiến.";
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không làm mới được chi phí: " +
+                ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // =====================================================
+    // SEARCH
+    // =====================================================
+
+    private async Task SearchCodeAsync()
+    {
+        if (Busy)
+            return;
+
+        Error = null;
+
+        Success = null;
+
+        var term = Search.Trim();
+
+        // Tìm theo mã hóa đơn: HD3002.
+
+        if (term.StartsWith(
+                "HD",
+                StringComparison.OrdinalIgnoreCase)
+
+            && int.TryParse(
+                term[2..],
+                out var invoiceId)
+
+            && invoiceId > 0)
+        {
+            await LookupInvoiceAsync(invoiceId);
+
+            return;
+        }
+
+        // Tìm theo mã lịch khám: LK4003.
+
+        if (term.StartsWith(
+                "LK",
+                StringComparison.OrdinalIgnoreCase)
+
+            && int.TryParse(
+                term[2..],
+                out var appointmentId)
+
+            && appointmentId > 0)
+        {
+            var pending = PendingAppointments.FirstOrDefault(
+                x => x.AppointmentId == appointmentId);
+
+            if (pending is not null)
+            {
+                await SelectAppointmentAsync(pending);
+            }
+            else
+            {
+                await LookupAppointmentInvoiceAsync(
+                    appointmentId);
+            }
+
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            Error =
+                "Vui lòng nhập tên, số điện thoại hoặc mã tra cứu.";
+
+            return;
+        }
+
+        var matches = FilteredAppointments;
+
+        if (matches.Count == 1)
+        {
+            await SelectAppointmentAsync(matches[0]);
+        }
+        else if (matches.Count > 1)
+        {
+            Error =
+                "Có nhiều lịch khám phù hợp. " +
+                "Vui lòng chọn đúng bệnh nhân trong danh sách.";
+        }
+        else
+        {
+            Error =
+                "Không tìm thấy bệnh nhân đang chờ lập hóa đơn. " +
+                "Nếu đã có hóa đơn, hãy nhập HD + mã hóa đơn.";
+        }
+    }
+
+    // =====================================================
+    // LOOKUP INVOICE
+    // =====================================================
+
+    private async Task LookupInvoiceAsync(int invoiceId)
+    {
+        if (Busy)
+            return;
+
+        Busy = true;
+
+        Error = null;
+
+        Success = null;
+
+        SelectedAppointment = null;
+
+        Invoice = null;
+
+        Preview = null;
+
+        ShowCreateConfirm = false;
+
+        AppointmentVerified = false;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/Invoices/{invoiceId}",
+                token);
+
+            var result = ParseInvoice(json);
+
+            if (result.Id != invoiceId)
+            {
+                throw new InvalidOperationException(
+                    "API không trả đúng hóa đơn cần tra cứu.");
+            }
+
+            Invoice = result;
+
+            Success =
+                $"Đã tìm thấy hóa đơn #{result.Id}.";
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Tra cứu hóa đơn thất bại: " +
+                ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // =====================================================
+    // LOOKUP APPOINTMENT INVOICE
+    // =====================================================
+
+    private async Task LookupAppointmentInvoiceAsync(
+        int appointmentId)
+    {
+        if (Busy)
+            return;
+
+        Busy = true;
+
+        Error = null;
+
+        Success = null;
+
+        SelectedAppointment = null;
+
+        Invoice = null;
+
+        Preview = null;
+
+        ShowCreateConfirm = false;
+
+        AppointmentVerified = false;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/Invoices/appointment/{appointmentId}",
+                token);
+
+            var result = ParseInvoice(json);
+
+            if (result.Id <= 0 ||
+
+                result.AppointmentId != appointmentId)
+            {
+                throw new InvalidOperationException(
+                    "API trả về hóa đơn không khớp lịch khám.");
+            }
+
+            Invoice = result;
+
+            Success =
+                $"Đã tìm thấy hóa đơn #{result.Id}.";
+        }
+        catch (ApiException ex)
+            when (ex.StatusCode == 404)
+        {
+            Error =
+                "Lịch khám chưa có hóa đơn. " +
+
+                "Nếu đã hoàn tất và đủ điều kiện, " +
+
+                "hãy chọn bệnh nhân trong bảng chờ.";
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không tra cứu được lịch khám: " +
+                ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // =====================================================
+    // PREPARE CREATE
+    // =====================================================
+
+    private void PrepareCreate()
+    {
+        Error = null;
+
+        Success = null;
+
+        if (Busy ||
+
+            SelectedAppointment is null ||
+
+            Invoice is not null ||
+
+            Preview is null ||
+
+            !AppointmentVerified ||
+
+            Preview.AppointmentId !=
+                SelectedAppointment.AppointmentId)
+        {
+            Error =
+                "Chưa có bản xem trước hợp lệ. " +
+
+                "Vui lòng chọn lại lịch khám và kiểm tra chi phí.";
+
+            return;
+        }
+
+        ShowCreateConfirm = true;
+    }
+
+    private void CancelCreate()
+    {
+        if (Busy)
+            return;
+
+        ShowCreateConfirm = false;
+    }
+
+    // =====================================================
+    // CREATE INVOICE
+    // =====================================================
+
+    private async Task CreateInvoiceAsync()
+    {
+        if (Busy ||
+
+            !ShowCreateConfirm ||
+
+            SelectedAppointment is null ||
+
+            Preview is null ||
+
+            !AppointmentVerified ||
+
+            Invoice is not null ||
+
+            Preview.AppointmentId !=
+                SelectedAppointment.AppointmentId)
+        {
+            return;
+        }
+
+        Busy = true;
+
+        Error = null;
+
+        Success = null;
+
+        var appointmentId =
+            SelectedAppointment.AppointmentId;
+
+        var originalPreview = Preview;
+
+        int? paymentInvoiceId = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            // =============================================
+            // 1. KIỂM TRA HÓA ĐƠN ĐÃ TỒN TẠI
+            // =============================================
+
+            InvoiceRow? existingInvoice = null;
+
+            try
+            {
+                var existingJson =
+                    await Api.GetAsync<JsonElement>(
+                        $"api/Invoices/appointment/{appointmentId}",
+                        token);
+
+                var existing = ParseInvoice(existingJson);
+
+                if (existing.Id <= 0 ||
+
+                    existing.AppointmentId != appointmentId)
+                {
+                    throw new InvalidOperationException(
+                        "Không xác minh được hóa đơn hiện có.");
+                }
+
+                existingInvoice = existing;
+            }
+            catch (ApiException ex)
+                when (ex.StatusCode == 404)
+            {
+                // Chưa có hóa đơn.
+            }
+
+            if (existingInvoice is not null)
+            {
+                // Không tạo thêm hóa đơn nếu lịch khám
+                // đã được lập hóa đơn từ phiên khác.
+
+                Invoice = existingInvoice;
+
+                Preview = null;
+
+                ShowCreateConfirm = false;
+
+                AppointmentVerified = false;
+
+                PendingAppointments.RemoveAll(
+                    x => x.AppointmentId == appointmentId);
+
+                Success =
+                    $"Lịch khám đã có hóa đơn #{existingInvoice.Id}. " +
+
+                    "Không tạo thêm hóa đơn mới.";
+
+                // Nếu hóa đơn hiện có chưa thanh toán đầy đủ,
+                // chuyển thẳng sang trang thu tiền.
+
+                if (existingInvoice.RemainingAmount > 0 &&
+
+                    !IsCancelled(existingInvoice.Status) &&
+
+                    !IsPaid(existingInvoice.Status))
+                {
+                    paymentInvoiceId =
+                        existingInvoice.Id;
+                }
+            }
+            else
+            {
+                // =========================================
+                // 2. TÍNH LẠI CHI PHÍ
+                // =========================================
+
+                await LoadPreviewAsync(
+                    appointmentId,
+                    token);
+
+                if (Preview is null)
+                {
+                    throw new InvalidOperationException(
+                        "Không lấy được chi phí mới nhất.");
+                }
+
+                // Nếu chi phí thay đổi thì bắt buộc lễ tân
+                // kiểm tra và xác nhận lại.
+
+                if (!SamePreview(originalPreview, Preview))
+                {
+                    AppointmentVerified = true;
+
+                    ShowCreateConfirm = false;
+
+                    Error =
+                        "Chi phí đã thay đổi kể từ lần xem trước. " +
+
+                        "Vui lòng kiểm tra bảng chi phí mới " +
+
+                        "và xác nhận lại.";
+
+                    return;
+                }
+
+                AppointmentVerified = true;
+
+                // =========================================
+                // 3. TẠO HÓA ĐƠN CHÍNH THỨC
+                // =========================================
+
+                var createdJson =
+                    await Api.PostAsync<JsonElement>(
+                        "api/Invoices",
+
+                        new
+                        {
+                            AppointmentId = appointmentId
+                        },
+
+                        token);
+
+                var created =
+                    ParseInvoice(createdJson);
+
+                // Xác minh đúng mã hóa đơn và lịch khám.
+
+                if (created.Id <= 0 ||
+
+                    created.AppointmentId != appointmentId)
+                {
+                    throw new InvalidOperationException(
+                        "Đã gửi yêu cầu tạo hóa đơn nhưng " +
+
+                        "không xác minh được kết quả. " +
+
+                        "Hãy tra cứu lại trước khi tạo lần nữa.");
+                }
+
+                // =========================================
+                // 4. CẬP NHẬT TRẠNG THÁI
+                // =========================================
+
+                Invoice = created;
+
+                Preview = null;
+
+                ShowCreateConfirm = false;
+
+                AppointmentVerified = false;
+
+                PendingAppointments.RemoveAll(
+                    x => x.AppointmentId == appointmentId);
+
+                Success =
+                    $"Đã lập hóa đơn #{created.Id} thành công.";
+
+                // =========================================
+                // 5. CHUẨN BỊ CHUYỂN SANG THU TIỀN
+                // =========================================
+
+                if (created.RemainingAmount > 0m &&
+                    !IsPaid(created.Status) &&
+                    !IsCancelled(created.Status))
+                {
+                    paymentInvoiceId = created.Id;
+                }
+                else if (created.TotalAmount == 0m &&
+                         IsPaid(created.Status))
+                {
+                    Success =
+                        $"Đã lập hóa đơn #{created.Id}. " +
+                        "Không phát sinh khoản thu.";
+                }
+            }
+        }
+        catch (ApiException ex)
+        {
+            ShowCreateConfirm = false;
+
+            AppointmentVerified = false;
+
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}. " +
+
+                "Hãy tra cứu lại trước khi thử tạo tiếp.";
+        }
+        catch (Exception ex)
+        {
+            ShowCreateConfirm = false;
+
+            AppointmentVerified = false;
+
+            Error =
+                "Không xác minh được việc lập hóa đơn: " +
+
+                ex.Message +
+
+                " Vui lòng tra cứu lại để tránh tạo trùng.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+
+        // =============================================
+        // 6. TỰ ĐỘNG CHUYỂN TRANG
+        // =============================================
+        //
+        // Chỉ chuyển sau khi xác minh được InvoiceId.
+        // Không gọi API thanh toán ở trang này.
+        //
+        // Ví dụ:
+        // /receptionist/payments?invoiceId=3002
+
+        if (paymentInvoiceId is > 0)
+        {
+            NavigateToPayment(
+                paymentInvoiceId.Value);
+        }
+    }
+
+    // =====================================================
+    // NAVIGATE TO PAYMENTS
+    // =====================================================
+
+    private void NavigateToPayment(int invoiceId)
+    {
+        if (invoiceId <= 0)
+            return;
+
+        Navigation.NavigateTo(
+            $"/receptionist/payments?invoiceId={invoiceId}");
+    }
+
+    // =====================================================
+    // COMPARE PREVIEW
+    // =====================================================
+
+    private static bool SamePreview(
+        InvoiceRow first,
+        InvoiceRow second)
+    {
+        if (first.AppointmentId != second.AppointmentId ||
+
+            first.TotalAmount != second.TotalAmount ||
+
+            first.Details.Count != second.Details.Count)
+        {
+            return false;
+        }
+
+        var a = first.Details
+
+            .OrderBy(x => x.ItemType)
+
+            .ThenBy(x => x.Description)
+
+            .ThenBy(x => x.Quantity)
+
+            .ThenBy(x => x.UnitPrice)
+
+            .ThenBy(x => x.LineTotal)
+
+            .ToList();
+
+        var b = second.Details
+
+            .OrderBy(x => x.ItemType)
+
+            .ThenBy(x => x.Description)
+
+            .ThenBy(x => x.Quantity)
+
+            .ThenBy(x => x.UnitPrice)
+
+            .ThenBy(x => x.LineTotal)
+
+            .ToList();
+
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].ItemType != b[i].ItemType ||
+
+                a[i].Description != b[i].Description ||
+
+                a[i].Quantity != b[i].Quantity ||
+
+                a[i].UnitPrice != b[i].UnitPrice ||
+
+                a[i].LineTotal != b[i].LineTotal)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // =====================================================
+    // PREVIEW AMOUNT
+    // =====================================================
+
+    private decimal PreviewAmount(
+        string numeric,
+        string name)
+    {
+        if (Preview is null)
+            return 0;
+
+        return Preview.Details
+
+            .Where(x =>
+
+                x.ItemType.Equals(
+                    numeric,
+                    StringComparison.OrdinalIgnoreCase)
+
+                || x.ItemType.Equals(
+                    name,
+                    StringComparison.OrdinalIgnoreCase))
+
+            .Sum(x => x.LineTotal);
+    }
+
+    // =====================================================
+    // REFRESH INVOICE
+    // =====================================================
+
+    private async Task RefreshInvoiceAsync()
+    {
+        if (Busy || Invoice is null)
+            return;
+
+        Busy = true;
+
+        Error = null;
+
+        Success = null;
+
+        var invoiceId = Invoice.Id;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/Invoices/{invoiceId}",
+                token);
+
+            var latest = ParseInvoice(json);
+
+            if (latest.Id != invoiceId)
+            {
+                throw new InvalidOperationException(
+                    "API trả về hóa đơn không khớp mã yêu cầu.");
+            }
+
+            Invoice = latest;
+
+            Success =
+                "Đã cập nhật thông tin hóa đơn.";
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không làm mới được hóa đơn: " +
+                ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    // =====================================================
+    // JSON HELPERS
+    // =====================================================
+
+    private static JsonElement Prop(
+        JsonElement json,
+        string key)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var property in json.EnumerateObject())
+        {
+            if (property.Name.Equals(
+                key,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Value;
+            }
+        }
+
+        return default;
+    }
+
+    private static JsonElement Unwrap(JsonElement json)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return json;
+
+        if (Prop(json, "id").ValueKind !=
+            JsonValueKind.Undefined)
+        {
+            return json;
+        }
+
+        var data = Prop(json, "data");
+
+        return data.ValueKind == JsonValueKind.Object
+
+            ? data
+
+            : json;
+    }
+
+    private static JsonElement FindArray(JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Array)
+            return json;
+
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var key in new[]
+        {
+            "data",
+            "items",
+            "results",
+            "appointments"
+        })
+        {
+            var value = FindArray(
+                Prop(json, key));
+
+            if (value.ValueKind == JsonValueKind.Array)
+            {
+                return value;
+            }
+        }
+
+        return default;
+    }
+
+    private static string Str(
+        JsonElement json,
+        string key)
+    {
+        var value = Prop(json, key);
+
+        return value.ValueKind is
+
+            JsonValueKind.Null or
+
+            JsonValueKind.Undefined
+
+                ? ""
+
+                : value.ToString();
+    }
+
+    private static int Int(
+        JsonElement json,
+        string key)
+    {
+        return int.TryParse(
+            Str(json, key),
+            out var value)
+
+                ? value
+
+                : 0;
+    }
+
+    private static decimal Decimal(
+        JsonElement json,
+        string key)
+    {
+        return decimal.TryParse(
+
+            Str(json, key),
+
+            NumberStyles.Number,
+
+            CultureInfo.InvariantCulture,
+
+            out var value)
+
+                ? value
+
+                : 0;
+    }
+
+    private static DateTime? ReadNullableDate(
+        JsonElement json,
+        string key)
+    {
+        return DateTime.TryParse(
+
+            Str(json, key),
+
+            CultureInfo.InvariantCulture,
+
+            DateTimeStyles.None,
+
+            out var value)
+
+                ? value
+
+                : null;
+    }
+
+    // =====================================================
+    // PARSE APPOINTMENT
+    // =====================================================
+
+    private static PendingAppointmentRow ParseAppointment(
+        JsonElement json)
+    {
+        var row = new PendingAppointmentRow
+        {
+            AppointmentId =
+                Int(json, "appointmentId"),
+
+            PatientName =
+                Str(json, "patientName"),
+
+            PatientPhone =
+                Str(json, "patientPhone"),
+
+            CompletedAt =
+                ReadNullableDate(json, "completedAt")
+        };
+
+        var services = Prop(json, "serviceNames");
+
+        if (services.ValueKind == JsonValueKind.Array)
+        {
+            row.ServiceNames = services
+
+                .EnumerateArray()
+
+                .Select(x => x.ToString())
+
+                .ToList();
+        }
+
+        return row;
+    }
+
+    // =====================================================
+    // PARSE INVOICE
+    // =====================================================
+
+    private static InvoiceRow ParseInvoice(JsonElement json)
+    {
+        json = Unwrap(json);
+
+        var invoice = new InvoiceRow
+        {
+            Id =
+                Int(json, "id"),
+
+            AppointmentId =
+                Int(json, "appointmentId"),
+
+            TotalAmount =
+                Decimal(json, "totalAmount"),
+
+            PaidAmount =
+                Decimal(json, "paidAmount"),
+
+            RemainingAmount =
+                Decimal(json, "remainingAmount"),
+
+            Status =
+                Str(json, "status")
+        };
+
+        var details = Prop(json, "details");
+
+        if (details.ValueKind == JsonValueKind.Array)
+        {
+            invoice.Details = details
+
+                .EnumerateArray()
+
+                .Select(x => new InvoiceDetailRow
+                {
+                    ItemType =
+                        Str(x, "itemType"),
+
+                    Description =
+                        Str(x, "description"),
+
+                    Quantity =
+                        Int(x, "quantity"),
+
+                    UnitPrice =
+                        Decimal(x, "unitPrice"),
+
+                    LineTotal =
+                        Decimal(x, "lineTotal")
+                })
+
+                .ToList();
+        }
+
+        return invoice;
+    }
+
+    // =====================================================
+    // DISPLAY HELPERS
+    // =====================================================
+
+    private static string Money(decimal amount)
+    {
+        return amount.ToString(
+
+            "N0",
+
+            CultureInfo.GetCultureInfo("vi-VN"))
+
+            + " ₫";
+    }
+
+    private static string DateLabel(DateTime? value)
+    {
+        return value.HasValue
+
+            ? value.Value.ToString("dd/MM/yyyy HH:mm")
+
+            : "Chưa ghi nhận";
+    }
+
+    private static bool IsCancelled(string status)
+    {
+        return status.Trim().ToLowerInvariant()
+
+            is "3" or "cancelled" or "canceled";
+    }
+
+    private static bool IsPaid(string status)
+    {
+        return status.Trim().ToLowerInvariant()
+
+            is "2" or "paid";
+    }
+
+    private static string StatusLabel(string status)
+    {
+        return status.Trim().ToLowerInvariant() switch
+        {
+            "0" or "unpaid" =>
+                "Chưa thanh toán",
+
+            "1" or "partiallypaid" =>
+                "Thanh toán một phần",
+
+            "2" or "paid" =>
+                "Đã thanh toán",
+
+            "3" or "cancelled" or "canceled" =>
+                "Đã hủy",
+
+            _ => status
+        };
+    }
+
+    private static string InvoiceStatusClass(string status)
+    {
+        return status.Trim().ToLowerInvariant() switch
+        {
+            "0" or "unpaid" =>
+                "invoice-status invoice-status-unpaid",
+
+            "1" or "partiallypaid" =>
+                "invoice-status invoice-status-partial",
+
+            "2" or "paid" =>
+                "invoice-status invoice-status-paid",
+
+            "3" or "cancelled" or "canceled" =>
+                "invoice-status invoice-status-cancelled",
+
+            _ => "admin-tag"
+        };
+    }
+
+    private static string ItemLabel(string type)
+    {
+        return type.Trim().ToLowerInvariant() switch
+        {
+            "0" or "consultation" =>
+                "Tiền khám",
+
+            "1" or "service" =>
+                "Dịch vụ",
+
+            "2" or "medication" =>
+                "Tiền thuốc",
+
+            _ => type
+        };
+    }
+
+    // =====================================================
+    // MODELS
+    // =====================================================
+
+    private sealed class PendingAppointmentRow
+    {
+        public int AppointmentId { get; set; }
+
+        public string PatientName { get; set; } = "";
+
+        public string PatientPhone { get; set; } = "";
+
+        public DateTime? CompletedAt { get; set; }
+
+        public List<string> ServiceNames { get; set; } = [];
+    }
+
+    private sealed class InvoiceRow
+    {
+        public int Id { get; set; }
+
+        public int AppointmentId { get; set; }
+
+        public decimal TotalAmount { get; set; }
+
+        public decimal PaidAmount { get; set; }
+
+        public decimal RemainingAmount { get; set; }
+
+        public string Status { get; set; } = "";
+
+        public List<InvoiceDetailRow> Details { get; set; } = [];
+    }
+
+    private sealed class InvoiceDetailRow
+    {
+        public string ItemType { get; set; } = "";
+
+        public string Description { get; set; } = "";
+
+        public int Quantity { get; set; }
+
+        public decimal UnitPrice { get; set; }
+
+        public decimal LineTotal { get; set; }
+    }
+}

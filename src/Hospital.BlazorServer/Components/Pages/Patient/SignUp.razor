@@ -1,0 +1,1074 @@
+@page "/patient/signup"
+@attribute [AllowAnonymous]
+@layout Hospital.BlazorServer.Components.Layout.AuthLayout
+
+@using System.Globalization
+@using System.Text
+@using System.Text.RegularExpressions
+@using System.Text.Json
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+
+<PageTitle>Đăng ký tài khoản – An Nhiên</PageTitle>
+
+<div class="login-card signup-card">
+
+    @* ==================== HEADER ==================== *@
+
+    <div class="signup-header">
+
+        <h1>Đăng ký tài khoản</h1>
+
+        <p>
+            Tạo tài khoản bệnh nhân để đặt lịch khám,
+            theo dõi lịch hẹn và quản lý hồ sơ cá nhân
+            tại Phòng khám An Nhiên.
+        </p>
+
+    </div>
+
+    @* ==================== REGISTERED ==================== *@
+
+    @if (Registered)
+    {
+        <div class="signup-success">
+
+            <div class="signup-success-icon">
+
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+
+                    <path d="m5 12 4 4L19 6" />
+
+                </svg>
+
+            </div>
+
+            <h3>Đăng ký thành công!</h3>
+
+            <p>
+                Tài khoản bệnh nhân của bạn đã được tạo.
+                Hãy đăng nhập để sử dụng các chức năng
+                đặt lịch và xem hồ sơ.
+            </p>
+
+            <a href="/signin" class="button-primary signup-submit">
+
+                Đến trang đăng nhập →
+
+            </a>
+
+            @if (!string.IsNullOrWhiteSpace(Success))
+            {
+                <div class="success-banner signup-success-banner" role="status">
+                    @Success
+                </div>
+            }
+
+        </div>
+    }
+    else
+    {
+        <div class="signup-form">
+
+            <fieldset disabled="@Saving" class="signup-fieldset">
+
+                @* ==================== ACCOUNT ==================== *@
+
+                <div class="signup-section-title">
+
+                    <div class="signup-section-icon">
+
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+
+                            <circle cx="12" cy="8" r="4" />
+
+                            <path d="M4 21v-2a8 8 0 0 1 16 0v2" />
+
+                        </svg>
+
+                    </div>
+
+                    <div>
+                        <strong>Thông tin tài khoản</strong>
+                        <small>Thiết lập thông tin đăng nhập</small>
+                    </div>
+
+                </div>
+
+                <div class="signup-grid">
+
+                    @* USERNAME *@
+
+                    <div class="signup-field signup-full">
+
+                        <label for="signup-username">
+                            Tên đăng nhập
+                            <span class="signup-required">*</span>
+                        </label>
+
+                        <input id="signup-username" class="admin-input" placeholder="Từ 3 đến 100 ký tự" maxlength="100"
+                               autocomplete="username" @bind="Form.Username" />
+
+                    </div>
+
+                    @* PASSWORD *@
+
+                    <div class="signup-field">
+
+                        <label for="signup-password">
+                            Mật khẩu
+                            <span class="signup-required">*</span>
+                        </label>
+
+                        <input id="signup-password" type="password" class="admin-input" placeholder="Tối thiểu 12 ký tự"
+                               maxlength="72" autocomplete="new-password" @bind="Form.Password" />
+
+                    </div>
+
+                    @* CONFIRM PASSWORD *@
+
+                    <div class="signup-field">
+
+                        <label for="signup-confirm">
+                            Xác nhận mật khẩu
+                            <span class="signup-required">*</span>
+                        </label>
+
+                        <input id="signup-confirm" type="password" class="admin-input" placeholder="Nhập lại mật khẩu"
+                               maxlength="72" autocomplete="new-password" @bind="Form.ConfirmPassword" />
+
+                    </div>
+
+                </div>
+
+                @* ==================== PATIENT ==================== *@
+
+                <div class="signup-section-title">
+
+                    <div class="signup-section-icon">
+
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+
+                            <rect x="5" y="4" width="14" height="17" rx="2" />
+
+                            <path d="M9 4V2h6v2" />
+
+                            <path d="M9 10h6M12 7v6" />
+
+                            <path d="M9 16h6" />
+
+                        </svg>
+
+                    </div>
+
+                    <div>
+                        <strong>Thông tin bệnh nhân</strong>
+                        <small>Thông tin hồ sơ cá nhân</small>
+                    </div>
+
+                </div>
+
+                <div class="signup-grid">
+
+                    @* FULL NAME *@
+
+                    <div class="signup-field">
+
+                        <label for="signup-name">
+                            Họ và tên
+                            <span class="signup-required">*</span>
+                        </label>
+
+                        <input id="signup-name" class="admin-input" placeholder="Nhập họ tên đầy đủ" maxlength="100"
+                               autocomplete="name" @bind="Form.FullName" />
+
+                    </div>
+
+                    @* DATE OF BIRTH *@
+
+                    <div class="signup-field">
+
+                        <label for="signup-birth">
+                            Ngày sinh
+                            <span class="signup-required">*</span>
+                        </label>
+
+                        <input id="signup-birth" type="date" class="admin-input" max="@MaxBirthDate"
+                               value="@Form.DateOfBirthInput" @onchange="OnDateOfBirthChanged" />
+
+                    </div>
+
+                    @* GENDER *@
+
+                    <div class="signup-field">
+
+                        <label for="signup-gender">
+                            Giới tính
+                            <span class="signup-required">*</span>
+                        </label>
+
+                        <select id="signup-gender" class="admin-input" @bind="Form.Gender">
+
+                            <option value="">
+                                -- Chọn giới tính --
+                            </option>
+
+                            <option value="Male">Nam</option>
+                            <option value="Female">Nữ</option>
+                            <option value="Other">Khác</option>
+
+                        </select>
+
+                    </div>
+
+                    @* PHONE *@
+
+                    <div class="signup-field">
+
+                        <label for="signup-phone">
+                            Số điện thoại
+                        </label>
+
+                        <input id="signup-phone" type="tel" class="admin-input" placeholder="VD: 0912345678" maxlength="16"
+                               autocomplete="tel" @bind="Form.Phone" />
+
+                    </div>
+
+                    @* ==================== EMAIL - NEW ==================== *@
+
+                    <div class="signup-field signup-full">
+
+                        <label for="signup-email">
+                            Email
+
+                            <span class="signup-optional">
+                                (Không bắt buộc)
+                            </span>
+                        </label>
+
+                        <div class="signup-email-input">
+
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+
+                                <rect x="3" y="5" width="18" height="14" rx="2" />
+
+                                <path d="m3 7 9 6 9-6" />
+
+                            </svg>
+
+                            <input id="signup-email" type="email" class="admin-input" placeholder="example@email.com"
+                                   maxlength="100" autocomplete="email" @bind="Form.Email" />
+
+                        </div>
+
+                    </div>
+
+                    @* ADDRESS *@
+
+                    <div class="signup-field signup-full">
+
+                        <label for="signup-address">
+                            Địa chỉ
+                        </label>
+
+                        <textarea id="signup-address" class="admin-input" rows="2" maxlength="250"
+                                  placeholder="Nhập địa chỉ liên hệ" autocomplete="street-address"
+                                  @bind="Form.Address"></textarea>
+
+                    </div>
+
+                </div>
+
+            </fieldset>
+
+            @* ==================== NOTE ==================== *@
+
+            <div class="signup-note">
+
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+
+                    <circle cx="12" cy="12" r="9" />
+
+                    <path d="M12 11v5M12 7.5v.5" />
+
+                </svg>
+
+                <span>
+                    Các trường có dấu * là bắt buộc.
+                    Mật khẩu phải có ít nhất 12 ký tự.
+                  
+                </span>
+
+            </div>
+
+            @* ==================== SUBMIT ==================== *@
+
+            <button type="button" class="button-primary signup-submit" disabled="@Saving" @onclick="RegisterAsync">
+
+                <span>
+                    @(Saving
+                        ? "Đang đăng ký..."
+                        : "Đăng ký tài khoản")
+                </span>
+
+                @if (!Saving)
+                {
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+
+                        <path d="M5 12h14M13 6l6 6-6 6" />
+
+                    </svg>
+                }
+
+            </button>
+
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <div class="error-banner signup-error" role="alert">
+                    @Error
+                </div>
+            }
+
+            <div class="signup-divider"></div>
+
+            @* ==================== FOOTER ==================== *@
+
+            <div class="signup-footer">
+
+                <span>Đã có tài khoản?</span>
+
+                <a href="/signin">
+                    Đăng nhập ngay
+                </a>
+
+            </div>
+
+        </div>
+    }
+
+</div>
+
+<style>
+    /* ==================== HIDE SCROLLBAR ==================== */
+
+    html,
+    body {
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
+        overscroll-behavior: none !important;
+    }
+
+    html::-webkit-scrollbar,
+    body::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
+
+    /* ==================== BACKGROUND ==================== */
+
+    body:has(.signup-card) {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        isolation: isolate;
+        background: #e5eff8 !important;
+    }
+
+    body:has(.signup-card)::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+
+        background-image:
+            linear-gradient(120deg,
+                rgba(224, 239, 252, 0.12),
+                rgba(210, 231, 249, 0.06)),
+            url('/images/download.png');
+
+        background-size: cover;
+        background-position: center center;
+        background-repeat: no-repeat;
+    }
+
+    body:has(.signup-card) :is(div, main, section, article):has(.signup-card) {
+        background: transparent !important;
+    }
+
+    /* ==================== SIGNUP CARD ==================== */
+
+    .login-card.signup-card {
+        box-sizing: border-box;
+        width: min(100%, 600px);
+        max-width: 600px;
+        margin: 0 auto;
+        padding: 24px 30px;
+
+        background: rgba(255, 255, 255, 0.96);
+
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+
+        border: 1px solid rgba(255, 255, 255, 0.85);
+        border-radius: 18px;
+
+        box-shadow:
+            0 20px 55px rgba(15, 49, 80, 0.20),
+            0 5px 15px rgba(15, 49, 80, 0.08);
+
+        animation: signup-appear 0.35s ease-out;
+    }
+
+    @@keyframes signup-appear {
+        from {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    /* ==================== HEADER ==================== */
+
+    .signup-header {
+        text-align: center;
+        margin-bottom: 16px;
+    }
+
+    .signup-card .signup-header h1 {
+        margin: 0 0 9px;
+        color: #153c60;
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.4;
+        letter-spacing: -0.5px;
+    }
+
+    .signup-card .signup-header p {
+        margin: 0;
+        color: #657f96;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    /* ==================== FORM ==================== */
+
+    .signup-fieldset {
+        border: none;
+        padding: 0;
+        margin: 0;
+        min-width: 0;
+    }
+
+    .signup-grid {
+        display: grid;
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+        gap: 12px 16px;
+    }
+
+    .signup-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .signup-full {
+        grid-column: 1 / -1;
+    }
+
+    .signup-card .signup-field label {
+        display: block;
+        margin: 0;
+        color: #315674;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .signup-required {
+        color: #c45a5a;
+        margin-left: 2px;
+    }
+
+    .signup-optional {
+        color: #8195a9;
+        font-size: 11px;
+        font-weight: 400;
+        margin-left: 4px;
+    }
+
+    /* ==================== SECTION TITLE ==================== */
+
+    .signup-section-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 16px 0 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #dce6f0;
+    }
+
+    .signup-section-icon {
+        display: grid;
+        place-items: center;
+        width: 33px;
+        height: 33px;
+        flex-shrink: 0;
+        background: #e6f0fc;
+        color: #1769aa;
+        border-radius: 8px;
+    }
+
+    .signup-section-title strong {
+        display: block;
+        color: #173e65;
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    .signup-section-title small {
+        display: block;
+        margin-top: 3px;
+        color: #71879d;
+        font-size: 11px;
+        font-weight: 400;
+    }
+
+    /* ==================== INPUT ==================== */
+
+    .signup-card .signup-field .admin-input {
+        box-sizing: border-box;
+        width: 100%;
+        max-width: none;
+        min-height: 44px;
+        height: 44px;
+        margin: 0;
+        padding: 10px 13px;
+        border: 1px solid #d8e5f2;
+        border-radius: 9px;
+        background: #f3f7fc;
+        color: #173e65;
+        font-size: 13px;
+        outline: none;
+
+        transition:
+            background 0.2s ease,
+            border-color 0.2s ease,
+            box-shadow 0.2s ease;
+    }
+
+    .signup-card .signup-field .admin-input::placeholder {
+        color: #8195a9;
+    }
+
+    .signup-card .signup-field .admin-input:focus {
+        background: #ffffff;
+        border-color: #2878b9;
+        box-shadow:
+            0 0 0 3px rgba(40, 120, 185, 0.10);
+    }
+
+    .signup-card .signup-field select.admin-input {
+        cursor: pointer;
+    }
+
+    .signup-card .signup-field textarea.admin-input {
+        height: auto;
+        min-height: 58px;
+        resize: vertical;
+        line-height: 1.6;
+    }
+
+    .signup-card .signup-field .admin-input:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+    }
+
+    /* ==================== EMAIL ==================== */
+
+    .signup-email-input {
+        position: relative;
+        width: 100%;
+    }
+
+    .signup-email-input svg {
+        position: absolute;
+        top: 50%;
+        left: 13px;
+        transform: translateY(-50%);
+        color: #8195a9;
+        pointer-events: none;
+    }
+
+    .signup-card .signup-email-input .admin-input {
+        padding-left: 40px;
+    }
+
+    /* ==================== NOTE ==================== */
+
+    .signup-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin-top: 14px;
+        padding: 10px 12px;
+        border: 1px solid #dce8f5;
+        border-radius: 9px;
+        background: #edf5fc;
+        color: #597b9b;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    .signup-note svg {
+        flex-shrink: 0;
+        margin-top: 1px;
+        color: #1769aa;
+    }
+
+    /* ==================== REGISTER BUTTON ==================== */
+
+    .signup-card .signup-submit {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 46px;
+
+        margin-top: 14px;
+        padding: 12px 16px;
+
+        border: none;
+        border-radius: 9px;
+
+        background: linear-gradient(110deg,
+                #155c98,
+                #217bc0);
+
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 700;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+
+        box-shadow:
+            0 5px 12px rgba(23, 105, 170, 0.18);
+
+        transition:
+            background 0.2s ease,
+            transform 0.2s ease,
+            box-shadow 0.2s ease;
+    }
+
+    .signup-card .signup-submit:hover {
+        background: #155c98;
+        transform: translateY(-1px);
+
+        box-shadow:
+            0 8px 18px rgba(23, 105, 170, 0.25);
+    }
+
+    .signup-card .signup-submit:active {
+        transform: translateY(0);
+    }
+
+    .signup-card .signup-submit:disabled {
+        background: #94aec5;
+        box-shadow: none;
+        cursor: not-allowed;
+        transform: none;
+    }
+
+    .signup-card .signup-submit:focus-visible {
+        outline: 3px solid #91bce5;
+        outline-offset: 3px;
+    }
+
+    /* ==================== FOOTER ==================== */
+
+    .signup-divider {
+        width: 100%;
+        height: 1px;
+        margin: 16px 0 14px;
+        background: #dce6f0;
+    }
+
+    .signup-footer {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 0;
+        color: #657f96;
+        font-size: 13px;
+        text-align: center;
+    }
+
+    .signup-card .signup-footer a {
+        color: #216ba9;
+        font-weight: 700;
+        text-decoration: none;
+    }
+
+    .signup-card .signup-footer a:hover {
+        color: #155c98;
+        text-decoration: underline;
+    }
+
+    /* ==================== ERROR ==================== */
+
+    .signup-error {
+        padding: 11px 13px;
+        margin-bottom: 15px;
+        background: #fff1f1;
+        border: 1px solid #f2cccc;
+        border-radius: 9px;
+        color: #ad4444;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    /* ==================== SUCCESS ==================== */
+
+    .signup-success-banner {
+        padding: 12px 14px;
+        margin-bottom: 15px;
+        background: #e9f6ef;
+        border: 1px solid #cce9d8;
+        border-radius: 9px;
+        color: #25805f;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .signup-success {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 15px 0;
+        text-align: center;
+    }
+
+    .signup-success-icon {
+        display: grid;
+        place-items: center;
+        width: 66px;
+        height: 66px;
+        margin-bottom: 12px;
+        background: #e0f3e8;
+        color: #25805f;
+        border: 1px solid #cce9d8;
+        border-radius: 50%;
+    }
+
+    .signup-success h3 {
+        color: #25805f;
+        margin: 0 0 12px;
+        font-size: 20px;
+    }
+
+    .signup-card .signup-success p {
+        color: #657f96;
+        font-size: 13px;
+        line-height: 1.8;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @@media (max-width: 600px) {
+
+        .login-card.signup-card {
+            width: calc(100% - 24px);
+            max-width: 600px;
+            padding: 22px 20px;
+            border-radius: 16px;
+        }
+
+        .signup-grid {
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+
+        .signup-card .signup-header h1 {
+            font-size: 22px;
+        }
+
+        body:has(.signup-card)::before {
+            background-position: center center;
+        }
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+
+        .signup-card {
+            animation: none;
+        }
+
+        .signup-card * {
+            transition: none !important;
+        }
+    }
+</style>
+
+@code {
+
+    private RegisterForm Form = new();
+
+    private bool Saving;
+
+    private bool Registered;
+
+    private string? Error;
+
+    private string? Success;
+
+    // ==================== VIETNAM DATE ====================
+
+    private static DateTime VietnamToday =>
+        DateTimeOffset.UtcNow
+            .ToOffset(TimeSpan.FromHours(7))
+            .Date;
+
+    private static string MaxBirthDate =>
+        VietnamToday.ToString(
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture);
+
+    private void OnDateOfBirthChanged(ChangeEventArgs e)
+    {
+        Form.DateOfBirthInput =
+            e.Value?.ToString() ?? "";
+    }
+
+    // ==================== REGISTER ====================
+
+    private async Task RegisterAsync()
+    {
+        if (Saving || Registered)
+            return;
+
+        Error = null;
+        Success = null;
+
+        var username = Form.Username.Trim();
+
+        var fullName = Form.FullName.Trim();
+
+        var phone = Form.Phone.Trim();
+
+        var email = Form.Email.Trim();
+
+        var address = Form.Address.Trim();
+
+        // ==================== USERNAME ====================
+
+        if (username.Length is < 3 or > 100)
+        {
+            Error =
+                "Tên đăng nhập phải từ 3 đến 100 ký tự.";
+
+            return;
+        }
+
+        // ==================== PASSWORD ====================
+
+        if (string.IsNullOrWhiteSpace(Form.Password) ||
+            Form.Password.Length < 12 ||
+            Encoding.UTF8.GetByteCount(Form.Password) > 72)
+        {
+            Error =
+                "Mật khẩu phải có ít nhất 12 ký tự.";
+
+            return;
+        }
+
+        if (Form.Password != Form.ConfirmPassword)
+        {
+            Error =
+                "Mật khẩu xác nhận không khớp.";
+
+            return;
+        }
+
+        // ==================== FULL NAME ====================
+
+        if (fullName.Length is < 1 or > 100)
+        {
+            Error =
+                "Họ và tên phải từ 1 đến 100 ký tự.";
+
+            return;
+        }
+
+        // ==================== DATE OF BIRTH ====================
+
+        if (!DateTime.TryParseExact(
+                Form.DateOfBirthInput,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var dateOfBirth))
+        {
+            Error =
+                "Vui lòng chọn ngày sinh hợp lệ.";
+
+            return;
+        }
+
+        if (dateOfBirth.Date > VietnamToday ||
+            dateOfBirth.Date < VietnamToday.AddYears(-150))
+        {
+            Error = "Ngày sinh không hợp lệ.";
+
+            return;
+        }
+
+        // ==================== GENDER ====================
+
+        if (Form.Gender is not ("Male" or "Female" or "Other"))
+        {
+            Error = "Vui lòng chọn giới tính.";
+
+            return;
+        }
+
+        // ==================== PHONE ====================
+
+        if (!string.IsNullOrWhiteSpace(phone) &&
+            !Regex.IsMatch(phone, @"^\+?[0-9]{9,15}$"))
+        {
+            Error =
+                "Số điện thoại phải có từ 9 đến 15 chữ số.";
+
+            return;
+        }
+
+        // ==================== EMAIL ====================
+
+        if (!string.IsNullOrWhiteSpace(email) &&
+            (email.Length > 100 ||
+             !new EmailAddressAttribute().IsValid(email)))
+        {
+            Error =
+                "Email không hợp lệ hoặc vượt quá 100 ký tự.";
+
+            return;
+        }
+
+        // ==================== ADDRESS ====================
+
+        if (address.Length > 250)
+        {
+            Error = "Địa chỉ tối đa 250 ký tự.";
+
+            return;
+        }
+
+        // ==================== CALL API ====================
+
+        Saving = true;
+
+        try
+        {
+            var payload = new
+            {
+                Username = username,
+
+                Password = Form.Password,
+
+                FullName = fullName,
+
+                DateOfBirth = dateOfBirth,
+
+                Gender = Form.Gender,
+
+                Phone = string.IsNullOrWhiteSpace(phone)
+                    ? null
+                    : phone,
+
+                Email = string.IsNullOrWhiteSpace(email)
+                    ? null
+                    : email,
+
+                Address = string.IsNullOrWhiteSpace(address)
+                    ? null
+                    : address
+            };
+
+            await Api.PostAsync<JsonElement>(
+                "api/auth/patient-signup",
+                payload,
+                "");
+
+            Registered = true;
+
+            Form = new RegisterForm();
+
+            Success =
+                "Đăng ký thành công. " +
+                "Vui lòng đăng nhập để sử dụng hệ thống.";
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch
+        {
+            Error =
+                "Không thể xác nhận kết quả đăng ký. " +
+                "Vui lòng kiểm tra trước khi thử lại.";
+        }
+        finally
+        {
+            Saving = false;
+
+            Form.Password = "";
+
+            Form.ConfirmPassword = "";
+        }
+    }
+
+    // ==================== MODEL ====================
+
+    private sealed class RegisterForm
+    {
+        public string Username { get; set; } = "";
+
+        public string Password { get; set; } = "";
+
+        public string ConfirmPassword { get; set; } = "";
+
+        public string FullName { get; set; } = "";
+
+        public string DateOfBirthInput { get; set; } = "";
+
+        public string Gender { get; set; } = "";
+
+        public string Phone { get; set; } = "";
+
+        public string Email { get; set; } = "";
+
+        public string Address { get; set; } = "";
+    }
+}

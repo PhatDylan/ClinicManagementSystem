@@ -1,0 +1,253 @@
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<div class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>@Title</h2>
+            <p>@Description</p>
+        </div>
+        <button class="button-outline"
+                disabled="@Loading"
+                @onclick="LoadAsync">
+            ↻ Làm mới
+        </button>
+    </div>
+
+    <div class="admin-toolbar">
+        <input class="admin-input"
+               placeholder="@SearchPlaceholder"
+               @bind="Keyword"
+               @bind:event="oninput" />
+
+        <span class="small-muted">
+            @FilteredRows.Count bản ghi
+        </span>
+    </div>
+
+    @if (Loading)
+    {
+        <div class="skeleton-line">Đang tải dữ liệu...</div>
+    }
+    else if (Error is not null)
+    {
+        <div class="error-banner">@Error</div>
+    }
+    else if (FilteredRows.Count == 0)
+    {
+        <div class="empty-table">
+            Không tìm thấy dữ liệu phù hợp.
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        @foreach (var column in Columns)
+                        {
+                            <th>@column</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in PagedRows)
+                    {
+                        <tr>
+                            @foreach (var column in Columns)
+                            {
+                                <td>@GetCell(row, column)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="admin-pagination">
+            <span class="small-muted">
+                Trang @CurrentPage / @TotalPages
+            </span>
+
+            <div>
+                <button class="button-outline"
+                        disabled="@(CurrentPage == 1)"
+                        @onclick="PreviousPage">
+                    Trước
+                </button>
+
+                <button class="button-outline"
+                        disabled="@(CurrentPage >= TotalPages)"
+                        @onclick="NextPage">
+                    Sau
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter]
+    public string Description { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Endpoint { get; set; } = "";
+
+    [Parameter]
+    public string SearchPlaceholder { get; set; } = "Tìm kiếm...";
+
+    [Parameter]
+    public int PageSize { get; set; } = 8;
+
+    private List<JsonElement> Rows = [];
+    private List<string> Columns = [];
+
+    private string? Error;
+    private bool Loading;
+    private int CurrentPage = 1;
+
+    private string _keyword = "";
+
+    private string Keyword
+    {
+        get => _keyword;
+        set
+        {
+            _keyword = value;
+            CurrentPage = 1;
+        }
+    }
+
+    private List<JsonElement> FilteredRows =>
+        Rows.Where(row =>
+            string.IsNullOrWhiteSpace(Keyword) || row.ToString().Contains(Keyword.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(FilteredRows.Count / (double)Math.Max(1, PageSize)));
+
+    private IEnumerable<JsonElement> PagedRows => FilteredRows.Skip((CurrentPage - 1) * Math.Max(1, PageSize)).Take(Math.Max(1, PageSize));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        Error = null;
+        Rows = [];
+        Columns = [];
+        CurrentPage = 1;
+
+        try
+        {
+            var state = await Authentication.GetAuthenticationStateAsync();
+
+            var token = state.User.FindFirst("access_token")?.Value;
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                Error = "Phiên đăng nhập đã hết hạn.";
+                return;
+            }
+
+            var result = await Api.GetAsync<JsonElement>(Endpoint, token);
+
+            JsonElement list = result;
+
+            if (result.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var key in new[]
+                {
+                    "items", "results", "records", "data"
+                })
+                {
+                    var property = result.EnumerateObject()
+                        .FirstOrDefault(x =>
+                            x.Name.Equals(key, StringComparison.OrdinalIgnoreCase));
+
+                    if (property.Value.ValueKind == JsonValueKind.Array)
+                    {
+                        list = property.Value;
+                        break;
+                    }
+                }
+            }
+
+            if (list.ValueKind == JsonValueKind.Array)
+            {
+                Rows = list.EnumerateArray()
+                    .Select(x => x.Clone())
+                    .ToList();
+            }
+            else if (list.ValueKind == JsonValueKind.Object)
+            {
+                Error = "API trả về object thay vì danh sách. " +
+                        "Kiểm tra cấu trúc phân trang Backend.";
+                return;
+            }
+
+            if (Rows.Count > 0)
+            {
+                Columns = Rows[0].EnumerateObject()
+                    .Select(p => p.Name)
+                    .Take(7)
+                    .ToList();
+            }
+        }
+        catch (ApiException ex)
+        {
+            Error = $"API {(ex.StatusCode)}: {ex.Message}";
+        }
+        catch (HttpRequestException)
+        {
+            Error = "Không kết nối được Backend.";
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private static string GetCell(JsonElement row, string propertyName)
+    {
+        var property = row.EnumerateObject()
+            .FirstOrDefault(p =>
+                p.Name.Equals(propertyName, StringComparison.OrdinalIgnoreCase));
+
+        var value = property.Value;
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.Undefined => "—",
+            JsonValueKind.Null => "—",
+            JsonValueKind.String => value.GetString() ?? "—",
+            JsonValueKind.True => "Có",
+            JsonValueKind.False => "Không",
+            JsonValueKind.Array => "Danh sách",
+            JsonValueKind.Object => "Chi tiết",
+            _ => value.ToString()
+        };
+    }
+
+    private void PreviousPage()
+    {
+        if (CurrentPage > 1)
+            CurrentPage--;
+    }
+
+    private void NextPage()
+    {
+        if (CurrentPage < TotalPages)
+            CurrentPage++;
+    }
+}

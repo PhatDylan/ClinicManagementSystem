@@ -1,0 +1,310 @@
+@page "/technician/lab-requests/{Id:int}"
+@attribute [Authorize(Roles = "Technician")]
+
+@using System.Text.Json
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+@using Hospital.BlazorServer.Components.Shared
+
+
+<PageTitle>Chi tiết phiếu xét nghiệm – An Nhiên</PageTitle>
+
+<SectionHeader
+    Title="Chi tiết phiếu xét nghiệm"
+    Subtitle="Thông tin phiếu và các xét nghiệm cần thực hiện" />
+
+@if (!string.IsNullOrWhiteSpace(Error))
+{
+    <section class="panel">
+        <div class="error-banner">@Error</div>
+    </section>
+}
+
+@if (Loading)
+{
+    <div class="skeleton-line">
+        Đang tải phiếu xét nghiệm...
+    </div>
+}
+else if (Request is not null)
+{
+    <div class="metric-grid">
+        <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Mã phiếu
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
+        </span>
+    </span>
+
+<b>#@Request.Id</b>
+
+<small class="clinic-stat-description">Mã phiếu xét nghiệm</small>
+</div>
+
+        <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Mã hồ sơ
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
+        </span>
+    </span>
+
+<b>#@Request.MedicalRecordId</b>
+
+<small class="clinic-stat-description">Hồ sơ khám liên quan</small>
+</div>
+
+        <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-purple">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Số xét nghiệm
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10"/></svg>
+        </span>
+    </span>
+
+<b>@Request.Items.Count</b>
+
+<small class="clinic-stat-description">Số xét nghiệm trong phiếu</small>
+</div>
+    </div>
+
+    <section class="panel">
+        <div class="panel-head">
+            <div>
+                <h2>Thông tin phiếu</h2>
+                <p>
+                    Bệnh nhân:
+                    @Request.PatientName
+                    (Mã #@Request.PatientId)
+                </p>
+            </div>
+
+            <a class="button-outline"
+               href="/technician/service-orders">
+                Quay lại
+            </a>
+        </div>
+
+        <p>
+            Gói xét nghiệm:
+            <strong>
+                @(string.IsNullOrWhiteSpace(Request.LabPackageName)
+                    ? "Xét nghiệm riêng lẻ"
+                    : Request.LabPackageName)
+            </strong>
+        </p>
+
+        <p>
+            Ghi chú bác sĩ:
+            @(Request.Notes ?? "Không có")
+        </p>
+
+        <div class="table-scroll" style="margin-top:20px">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mã chỉ định</th>
+                        <th>Xét nghiệm</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var item in Request.Items)
+                    {
+                        <tr>
+                            <td>#@item.ServiceOrderId</td>
+
+                            <td>@item.ServiceName</td>
+
+                            <td>
+                                <StatusPill Text="@StatusLabel(item.Status)" />
+                            </td>
+
+
+                            <td>
+                                @if (item.Status == "Ordered" ||
+                                     item.Status == "InProgress")
+                                {
+                                    <a class="button-primary"
+                                       href="@($"/technician/lab-results?serviceOrderId={item.ServiceOrderId}")">
+                                        Nhập / xem kết quả
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="small-muted">
+                                        Không cần xử lý thêm
+                                    </span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private LabRequestRow? Request;
+
+    private bool Loading = true;
+
+    private string? Error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Loading = true;
+        Error = null;
+
+        try
+        {
+            var state =
+                await Authentication.GetAuthenticationStateAsync();
+
+            var token = state.User
+                .FindFirst("access_token")?.Value
+                ?? throw new ApiException(
+                    "Phiên đăng nhập hết hạn.", 401);
+
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/lab-requests/{Id}",
+                token);
+
+            var data = Property(json, "data");
+
+            if (data.ValueKind == JsonValueKind.Object)
+                json = data;
+
+            Request = new LabRequestRow
+            {
+                Id = Int(json, "id"),
+                MedicalRecordId = Int(
+                    json, "medicalRecordId"),
+                PatientId = Int(json, "patientId"),
+                PatientName = Str(json, "patientName"),
+                LabPackageName = Str(
+                    json, "labPackageName"),
+                Notes = Str(json, "notes"),
+
+                Items = Array(json, "items")
+                    .Select(x => new LabItemRow
+                    {
+                        ServiceOrderId = Int(
+                            x, "serviceOrderId"),
+                        ServiceName = Str(
+                            x, "serviceName"),
+                        Status = Str(x, "status")
+                    })
+                    .ToList()
+            };
+        }
+        catch (ApiException ex)
+        {
+            Error = $"API {ex.StatusCode}: {ex.Message}";
+            Request = null;
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+            Request = null;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private static string StatusLabel(string status) =>
+        (status ?? "").Trim().ToLowerInvariant() switch
+        {
+            "0" or "ordered" => "Chờ thực hiện",
+            "1" or "inprogress" => "Đang thực hiện",
+            "2" or "completed" => "Đã hoàn thành",
+            "3" or "cancelled" or "canceled" => "Đã hủy",
+            _ => status
+        };
+
+
+    private static JsonElement Property(
+        JsonElement json, string name)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var p in json.EnumerateObject())
+        {
+            if (p.Name.Equals(name,
+                StringComparison.OrdinalIgnoreCase))
+                return p.Value;
+        }
+
+        return default;
+    }
+
+    private static string Str(JsonElement json, string key)
+    {
+        var value = Property(json, key);
+
+        return value.ValueKind is
+            JsonValueKind.Null or JsonValueKind.Undefined
+            ? ""
+            : value.ToString();
+    }
+
+    private static int Int(JsonElement json, string key)
+    {
+        return int.TryParse(Str(json, key), out var id)
+            ? id : 0;
+    }
+
+    private static IEnumerable<JsonElement> Array(
+        JsonElement json, string key)
+    {
+        var value = Property(json, key);
+
+        return value.ValueKind == JsonValueKind.Array
+            ? value.EnumerateArray().ToArray()
+            : [];
+    }
+
+    private sealed class LabRequestRow
+    {
+        public int Id { get; set; }
+
+        public int MedicalRecordId { get; set; }
+
+        public int PatientId { get; set; }
+
+        public string PatientName { get; set; } = "";
+
+        public string? LabPackageName { get; set; }
+
+        public string? Notes { get; set; }
+
+        public List<LabItemRow> Items { get; set; } = [];
+    }
+
+    private sealed class LabItemRow
+    {
+        public int ServiceOrderId { get; set; }
+
+        public string ServiceName { get; set; } = "";
+
+        public string Status { get; set; } = "";
+    }
+}

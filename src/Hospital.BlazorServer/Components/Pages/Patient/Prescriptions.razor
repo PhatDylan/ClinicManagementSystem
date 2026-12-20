@@ -1,0 +1,642 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/patient/prescriptions"
+@attribute [Authorize(Roles = "Patient")]
+
+@using System.Globalization
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Đơn thuốc của tôi – An Nhiên</PageTitle>
+
+<SectionHeader
+    Title="Đơn thuốc của tôi"
+    Subtitle="Xem đơn thuốc, liều dùng và thông tin thuốc đã được kê" />
+
+<div class="admin-toolbar">
+    <button type="button"
+            class="button-outline"
+            disabled="@Loading"
+            @onclick="LoadAsync">
+        Làm mới
+    </button>
+</div>
+
+<div class="metric-grid">
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-blue">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Tổng đơn thuốc
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
+        </span>
+    </span>
+
+<b>@Prescription.Count</b>
+
+<small class="clinic-stat-description">Toàn bộ đơn thuốc đã tải</small>
+</div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric clinic-ui-tone-purple">
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Tổng loại thuốc được kê
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 4a5 5 0 0 1 7 0l5 5a5 5 0 0 1-7 7l-5-5a5 5 0 0 1 0-7zM10 13l7-7"/></svg>
+        </span>
+    </span>
+
+<b>@Prescription.Sum(x => x.Details.Count)</b>
+
+<small class="clinic-stat-description">Số dòng thuốc trong các đơn</small>
+</div>
+</div>
+
+@* ==================== CHI TIẾT ĐƠN THUỐC ==================== *@
+
+@if (ShowDetail)
+{
+<ClinicDetailModal
+    Title="Chi tiết đơn thuốc"
+    OnClose="CloseDetail"
+    ErrorMessage="@Error">
+    <section class="panel" style="margin-bottom:16px">
+        <div class="panel-head">
+            <div>
+                <h2>Chi tiết đơn thuốc</h2>
+                <p>Thông tin thuốc và liều dùng theo đơn bác sĩ</p>
+            </div>
+
+            <button type="button"
+                    class="button-outline"
+                    @onclick="CloseDetail">
+                Đóng
+            </button>
+        </div>
+
+        @if (LoadingDetail)
+        {
+            <div class="skeleton-line">
+                Đang tải chi tiết đơn thuốc...
+            </div>
+        }
+        else if (Detail is not null)
+        {
+            <div class="patient-detail-grid">
+                <div>
+                    <span>Mã đơn thuốc</span>
+                    <strong>#@Detail.Id</strong>
+                </div>
+
+                <div>
+                    <span>Mã hồ sơ khám</span>
+                    <strong>#@Detail.MedicalRecordId</strong>
+                </div>
+
+                <div>
+                    <span>Ngày kê đơn</span>
+                    <strong>@FormatDate(Detail.CreatedAt)</strong>
+                </div>
+
+                <div>
+                    <span>Trạng thái</span>
+                    <StatusPill Text="@StatusLabel(Detail.Status)" />
+                </div>
+            </div>
+
+            <h3 style="margin:24px 0 12px">
+                Danh sách thuốc
+            </h3>
+
+            @if (Detail.Details.Count == 0)
+            {
+                <div class="empty-table">
+                    Đơn thuốc chưa có chi tiết.
+                </div>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Tên thuốc</th>
+                                <th>Số lượng</th>
+                                <th>Đơn vị</th>
+                                <th>Liều dùng</th>
+                                <th>Đơn giá</th>
+                                <th>Thành tiền</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @foreach (var item in Detail.Details)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@item.MedicationName</strong>
+                                    </td>
+
+                                    <td>@item.Quantity</td>
+                                    <td>@item.Unit</td>
+                                    <td>@item.Dosage</td>
+
+                                    <td>
+                                        @FormatMoney(item.UnitPrice)
+                                    </td>
+
+                                    <td>
+                                        @FormatMoney(item.UnitPrice * item.Quantity)
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <div class="prescription-summary">
+                <span>Tổng giá trị thuốc theo đơn</span>
+                <strong>@FormatMoney(Detail.TotalMedicineAmount)</strong>
+            </div>
+
+            <div class="prescription-note">
+                <h3>Ghi chú của bác sĩ</h3>
+                <p>@DisplayText(Detail.Notes)</p>
+            </div>
+        }
+    </section>
+</ClinicDetailModal>
+}
+
+@* ==================== DANH SÁCH ĐƠN THUỐC ==================== *@
+
+<section class="panel">
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+    <div class="panel-head">
+        <div>
+            <h2>Danh sách đơn thuốc</h2>
+            <p>@ClinicFilteredPrescriptions.Count đơn thuốc phù hợp</p>
+        </div>
+    </div>
+
+<section class="clinic-ui-filter clinic-ui-workflow clinic-final-filter">
+
+    <div class="clinic-ui-filter-header">
+
+        <div>
+            <strong>Bộ lọc đơn thuốc</strong>
+            <small>Tra cứu đơn thuốc đã được bác sĩ kê</small>
+        </div>
+
+        <button type="button"
+                class="button-outline"
+                
+                @onclick='ResetClinicFilters'>
+            Đặt lại bộ lọc
+        </button>
+
+    </div>
+
+<div class="clinic-ui-filter-grid">
+
+    <label>
+        Tìm kiếm đơn thuốc
+
+        <input class="admin-input"
+               placeholder="Mã đơn, mã hồ sơ hoặc tên thuốc..."
+               @bind="ClinicSearch"
+               @bind:event="oninput"
+               @bind:after="ResetClinicPage" />
+    </label>
+
+</div>
+
+</section>
+    @if (Loading)
+    {
+        <div class="skeleton-line">
+            Đang tải đơn thuốc...
+        </div>
+    }
+    else if (ClinicFilteredPrescriptions.Count == 0)
+    {
+        <div class="empty-table">
+            Không tìm thấy đơn thuốc phù hợp.
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mã đơn</th>
+                        <th>Mã hồ sơ</th>
+                        <th>Ngày kê</th>
+                        <th>Trạng thái</th>
+                        <th>Số loại thuốc</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var item in PagedPrescriptions)
+                    {
+                        <tr>
+                            <td>#@item.Id</td>
+                            <td>#@item.MedicalRecordId</td>
+                            <td>@FormatDate(item.CreatedAt)</td>
+
+                            <td>
+                                <StatusPill Text="@StatusLabel(item.Status)" />
+                            </td>
+
+                            <td>@item.Details.Count</td>
+
+                            <td>
+                                <button type="button"
+                                        class="button-outline"
+                                        @onclick="() => OpenDetailAsync(item.Id)">
+                                    Xem chi tiết
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="admin-pagination">
+            <span>Trang @CurrentPage / @TotalPages</span>
+
+            <div class="doctor-actions">
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage <= 1)"
+                        @onclick="() => CurrentPage--">
+                    Trước
+                </button>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(CurrentPage >= TotalPages)"
+                        @onclick="() => CurrentPage++">
+                    Sau
+                </button>
+            </div>
+        </div>
+    }
+</section>
+
+<style>
+    .prescription-summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 18px;
+        margin-top: 18px;
+        background: #eef6ff;
+        border-radius: 12px;
+        color: #315778;
+    }
+
+    .prescription-summary strong {
+        color: #1264a4;
+        font-size: 20px;
+    }
+
+    .prescription-note {
+        margin-top: 20px;
+        padding: 18px;
+        border: 1px solid #e2eaf3;
+        border-radius: 12px;
+    }
+
+    .prescription-note h3 {
+        margin: 0 0 10px;
+        font-size: 16px;
+        color: #183b60;
+    }
+
+    .prescription-note p {
+        margin: 0;
+        line-height: 1.8;
+        white-space: pre-wrap;
+    }
+</style>
+
+@code {
+    private string ClinicSearch = "";
+
+    private List<PrescriptionRow> ClinicFilteredPrescriptions =>
+        Prescription
+            .Where(x =>
+                string.IsNullOrWhiteSpace(ClinicSearch) ||
+                x.Id.ToString().Contains(ClinicSearch.Trim()) ||
+                x.MedicalRecordId.ToString().Contains(ClinicSearch.Trim()) ||
+                x.Details.Any(item =>
+                    item.MedicationName.Contains(
+                        ClinicSearch.Trim(),
+                        StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
+    private void ResetClinicPage()
+    {
+        CurrentPage = 1;
+    }
+
+    private void ResetClinicFilters()
+    {
+        ClinicSearch = "";
+        CurrentPage = 1;
+    }
+
+    private List<PrescriptionRow> Prescription = [];
+    private PrescriptionRow? Detail;
+
+    private bool Loading = true;
+    private bool LoadingDetail;
+    private bool ShowDetail;
+
+    private string? Error;
+
+    private int CurrentPage = 1;
+    private const int PageSize = 8;
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(ClinicFilteredPrescriptions.Count / (double)PageSize));
+
+    private IEnumerable<PrescriptionRow> PagedPrescriptions =>
+        ClinicFilteredPrescriptions
+            .OrderByDescending(x => x.CreatedAt)
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+            .Take(PageSize);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state = await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    // ==================== LOAD ====================
+
+    private async Task LoadAsync()
+    {
+        Loading = true;
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                "api/prescriptions/patient/me",
+                token);
+
+            var array = FindArray(json);
+
+            if (array.ValueKind != JsonValueKind.Array)
+                throw new InvalidOperationException(
+                    "API không trả danh sách đơn thuốc hợp lệ.");
+
+            Prescription = array.EnumerateArray()
+                .Select(ParsePrescription)
+                .ToList();
+
+            CurrentPage = Math.Min(CurrentPage, TotalPages);
+        }
+        catch (ApiException ex)
+        {
+            Error = $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Error = "Không tải được đơn thuốc: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+    private static string StatusLabel(string status) =>
+    (status ?? "").Trim().ToLowerInvariant() switch
+    {
+        "0" or "draft" => "Bản nháp",
+        "1" or "confirmed" => "Đã xác nhận",
+        "2" or "dispensed" => "Đã cấp phát",
+        "3" or "cancelled" => "Đã hủy",
+        _ => status
+    };
+
+
+    // ==================== DETAIL ====================
+
+    private async Task OpenDetailAsync(int id)
+    {
+        ShowDetail = true;
+        Detail = null;
+        LoadingDetail = true;
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/prescriptions/{id}",
+                token);
+
+            Detail = ParsePrescription(json);
+        }
+        catch (Exception ex)
+        {
+            Error = "Không tải được chi tiết đơn thuốc: " + ex.Message;
+        }
+        finally
+        {
+            LoadingDetail = false;
+        }
+    }
+
+    private void CloseDetail()
+    {
+        ShowDetail = false;
+        Detail = null;
+    }
+
+    // ==================== PARSING ====================
+
+    private static PrescriptionRow ParsePrescription(JsonElement json)
+    {
+        var result = new PrescriptionRow
+        {
+            Id = ReadInt(json, "id"),
+            MedicalRecordId = ReadInt(json, "medicalRecordId"),
+            Status = ReadString(json, "status"),
+            CreatedAt = ReadDate(json, "createdAt"),
+            Notes = ReadString(json, "notes")
+        };
+
+        var details = GetProperty(json, "details");
+
+        if (details.ValueKind == JsonValueKind.Array)
+        {
+            result.Details = details.EnumerateArray()
+                .Select(x => new PrescriptionDetailRow
+                {
+                    Id = ReadInt(x, "id"),
+                    MedicationId = ReadInt(x, "medicationId"),
+                    MedicationName = ReadString(x, "medicationName"),
+                    Unit = ReadString(x, "unit"),
+                    Quantity = ReadInt(x, "quantity"),
+                    Dosage = ReadString(x, "dosage"),
+                    UnitPrice = ReadDecimal(x, "unitPrice")
+                })
+                .ToList();
+        }
+
+        return result;
+    }
+
+    private static JsonElement FindArray(JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Array)
+            return json;
+
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var key in new[]
+        {
+            "data", "items", "results", "prescriptions"
+        })
+        {
+            var value = GetProperty(json, key);
+
+            var result = FindArray(value);
+
+            if (result.ValueKind == JsonValueKind.Array)
+                return result;
+        }
+
+        return default;
+    }
+
+    private static JsonElement GetProperty(
+        JsonElement json, string key)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var property in json.EnumerateObject())
+        {
+            if (property.Name.Equals(
+                key, StringComparison.OrdinalIgnoreCase))
+                return property.Value;
+        }
+
+        return default;
+    }
+
+    private static string ReadString(JsonElement json, string key)
+    {
+        var value = GetProperty(json, key);
+
+        return value.ValueKind is
+            JsonValueKind.Undefined or JsonValueKind.Null
+                ? ""
+                : value.ToString();
+    }
+
+    private static int ReadInt(JsonElement json, string key)
+    {
+        return int.TryParse(
+            ReadString(json, key), out var value)
+            ? value : 0;
+    }
+
+    private static decimal ReadDecimal(JsonElement json, string key)
+    {
+        return decimal.TryParse(
+            ReadString(json, key),
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out var value)
+            ? value : 0;
+    }
+
+    private static DateTime ReadDate(JsonElement json, string key)
+    {
+        return DateTime.TryParse(
+            ReadString(json, key),
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var date)
+            ? date : default;
+    }
+
+    private static string FormatDate(DateTime value)
+    {
+        return value == default
+            ? "—"
+            : value.ToString("dd/MM/yyyy HH:mm");
+    }
+
+    private static string FormatMoney(decimal value)
+    {
+        return value.ToString("N0", CultureInfo.GetCultureInfo("vi-VN"))
+            + " ₫";
+    }
+
+    private static string DisplayText(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "Không có" : value;
+    }
+
+    // ==================== MODELS ====================
+
+    private sealed class PrescriptionRow
+    {
+        public int Id { get; set; }
+        public int MedicalRecordId { get; set; }
+        public string Status { get; set; } = "";
+        public DateTime CreatedAt { get; set; }
+        public string? Notes { get; set; }
+        public List<PrescriptionDetailRow> Details { get; set; } = [];
+
+        public decimal TotalMedicineAmount =>
+            Details.Sum(x => x.Quantity * x.UnitPrice);
+    }
+
+    private sealed class PrescriptionDetailRow
+    {
+        public int Id { get; set; }
+        public int MedicationId { get; set; }
+        public string MedicationName { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public int Quantity { get; set; }
+        public string Dosage { get; set; } = "";
+        public decimal UnitPrice { get; set; }
+    }
+}

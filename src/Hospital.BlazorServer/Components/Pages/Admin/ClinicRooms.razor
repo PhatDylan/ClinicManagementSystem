@@ -1,0 +1,794 @@
+@page "/admin/clinic-rooms"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Quản lý phòng khám – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="AppointmentsChanged"
+                 OnChanged="LoadAsync" />
+
+<SectionHeader Title="Quản lý phòng khám"
+               Subtitle="Quản lý danh mục phòng và khu vực khám bệnh" />
+
+<div class="admin-toolbar">
+
+    <input class="admin-input"
+           placeholder="Tìm mã phòng, tên phòng, vị trí..."
+           @bind="Search"
+           @bind:event="oninput"
+           @bind:after="ResetPage" />
+
+    <div class="doctor-actions">
+
+        <button class="button-outline"
+                disabled="@(Loading || Saving)"
+                @onclick="LoadAsync">
+            Làm mới
+        </button>
+
+        <a class="button-outline"
+           href="/admin/doctor-schedules">
+            Điều phối lịch
+        </a>
+
+        <button class="button-primary"
+                disabled="@Saving"
+                @onclick="OpenCreate">
+            + Thêm phòng khám
+        </button>
+
+    </div>
+
+</div>
+
+@* ==================== METRICS ==================== *@
+
+<div class="metric-grid">
+
+    @foreach (var metric in Metrics)
+    {
+        <button type="button"
+                class="metric-card clinic-ui-metric @metric.Tone cr-metric @(Filter == metric.Key ? "selected" : "")"
+                @onclick="() => SetFilter(metric.Key)">
+
+            <span class="clinic-stat-label">
+                @metric.Label
+            </span>
+
+            <b>@metric.Count</b>
+
+            <small>@metric.Description</small>
+
+        </button>
+    }
+
+</div>
+
+@* ==================== ROOM FORM ==================== *@
+
+@if (ShowForm)
+{
+    <ClinicDetailModal
+        Title="@(EditingId.HasValue ? "Cập nhật phòng khám" : "Thêm phòng khám")"
+        ShowCloseButton="true"
+        OnClose="CloseForm"
+        CanClose="@(!Saving)"
+        ErrorMessage="@ModalError"
+        SuccessMessage="@Success">
+
+        <section class="panel">
+
+            <div class="panel-head">
+                <div>
+                    <h2>
+                        @(EditingId.HasValue
+                            ? "Chỉnh sửa phòng khám"
+                            : "Thêm phòng khám mới")
+                    </h2>
+                    <p>Thông tin dùng khi phân công ca làm việc.</p>
+                </div>
+            </div>
+
+            <EditForm @key="Form"
+                      Model="Form"
+                      OnValidSubmit="SaveAsync"
+                      FormName="ConsultationRoomForm">
+
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <fieldset disabled="@Saving"
+                          style="border:0;padding:0">
+
+                    <div class="admin-form-grid">
+
+                        <label>
+                            Mã phòng *
+
+                            <InputText class="admin-input"
+                                       maxlength="30"
+                                       placeholder="P001"
+                                       readonly="@EditingId.HasValue"
+                                       @bind-Value="Form.Code" />
+
+                            <small class="small-muted">
+                                Mã phòng không thay đổi sau khi tạo.
+                            </small>
+                        </label>
+
+                        <label>
+                            Tên phòng *
+
+                            <InputText class="admin-input"
+                                       maxlength="100"
+                                       placeholder="Phòng khám số 01"
+                                       @bind-Value="Form.Name" />
+                        </label>
+
+                        <label style="grid-column:1/-1">
+
+                            Vị trí / Khu vực
+
+                            <InputText class="admin-input"
+                                       maxlength="100"
+                                       placeholder="Tầng 2 - Khu A"
+                                       @bind-Value="Form.Location" />
+
+                        </label>
+
+                    </div>
+
+                    <div class="cr-note">
+
+                        <strong>Lưu ý nghiệp vụ</strong>
+
+                        <p>
+                            Không thể ngừng sử dụng phòng còn ca
+                            hoạt động hoặc lịch hẹn chưa kết thúc.
+                            Lịch sử khám trước đây được giữ nguyên.
+                        </p>
+
+                    </div>
+
+                    <div class="doctor-actions cr-actions">
+
+                        <button type="button"
+                                class="button-outline"
+                                @onclick="CloseForm">
+                            Hủy
+                        </button>
+
+                        <button type="submit"
+                                class="button-primary"
+                                disabled="@(Saving || Success is not null)">
+
+                            @(Saving
+                                ? "Đang lưu..."
+                                : "Lưu phòng khám")
+
+                        </button>
+
+                    </div>
+
+                </fieldset>
+
+            </EditForm>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* ==================== STATUS CONFIRMATION ==================== *@
+
+@if (StatusTarget is { } target)
+{
+    <ClinicDetailModal
+        Title="Xác nhận thay đổi trạng thái phòng"
+        ShowCloseButton="true"
+        CanClose="@(!Saving)"
+        OnClose="CloseStatus"
+        ErrorMessage="@ModalError"
+        SuccessMessage="@Success">
+
+        <section class="panel">
+
+            <h2>
+                @(target.IsActive
+                    ? "Ngừng sử dụng phòng"
+                    : "Mở lại phòng khám")
+            </h2>
+
+            <p>
+                Xác nhận thay đổi trạng thái của
+                <strong>@target.DisplayName</strong>?
+            </p>
+
+            <p class="small-muted">
+                Thao tác này không xóa lịch sử phòng khám.
+            </p>
+
+            <div class="doctor-actions cr-actions">
+
+                <button class="button-outline"
+                        disabled="@Saving"
+                        @onclick="CloseStatus">
+                    Quay lại
+                </button>
+
+                <button class="button-primary"
+                        disabled="@(Saving || Success is not null)"
+                        @onclick="ChangeStatusAsync">
+
+                    @(Saving ? "Đang xử lý..." : "Xác nhận")
+
+                </button>
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* ==================== ROOM LIST ==================== *@
+
+<section class="panel">
+
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+
+    <div class="panel-head">
+
+        <div>
+            <h2>Danh sách phòng khám</h2>
+            <p>@FilteredRooms.Count phòng phù hợp</p>
+        </div>
+
+        <button class="button-outline"
+                @onclick="ClearFilters">
+            Đặt lại bộ lọc
+        </button>
+
+    </div>
+
+    <div class="clinic-ui-filter cr-filter">
+
+        <label>
+            Trạng thái
+
+            <select class="admin-input"
+                    @bind="Filter"
+                    @bind:after="ResetPage">
+
+                <option value="all">Tất cả</option>
+                <option value="active">Đang sử dụng</option>
+                <option value="inactive">Ngừng sử dụng</option>
+
+            </select>
+        </label>
+
+        <label>
+            Số dòng / trang
+
+            <select class="admin-input"
+                    @bind="PageSize"
+                    @bind:after="ResetPage">
+
+                <option value="10">10 dòng</option>
+                <option value="20">20 dòng</option>
+                <option value="50">50 dòng</option>
+
+            </select>
+        </label>
+
+    </div>
+
+    @if (Loading)
+    {
+        <div class="skeleton-line">
+            Đang tải danh sách phòng...
+        </div>
+    }
+    else if (FilteredRooms.Count == 0)
+    {
+        <div class="empty-table">
+            Không có phòng khám phù hợp.
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+                    <tr>
+                        <th>Mã phòng</th>
+                        <th>Tên phòng khám</th>
+                        <th>Vị trí</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    @foreach (var room in PagedRooms)
+                    {
+                        <tr @key="room.Id">
+
+                            <td>
+                                <strong class="cr-code">
+                                    @room.Code
+                                </strong>
+                            </td>
+
+                            <td>@room.Name</td>
+
+                            <td>
+                                @(room.Location ?? "Chưa cập nhật")
+                            </td>
+
+                            <td>
+                                <span class="admin-tag @(room.IsActive ? "success" : "muted")">
+                                    @(room.IsActive
+                                        ? "Đang sử dụng"
+                                        : "Ngừng sử dụng")
+                                </span>
+                            </td>
+
+                            <td>
+
+                                <div class="doctor-actions">
+
+                                    <button class="button-outline clinic-action-edit"
+                                            disabled="@Saving"
+                                            @onclick="() => OpenEdit(room)">
+                                        Sửa
+                                    </button>
+
+                                    <button class="button-outline clinic-action-status @(room.IsActive ? "clinic-action-danger" : "clinic-action-success")"
+                                            disabled="@Saving"
+                                            @onclick="() => AskStatus(room)">
+
+                                        @(room.IsActive
+                                            ? "Ngừng sử dụng"
+                                            : "Mở lại")
+
+                                    </button>
+
+                                </div>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <div class="admin-pagination">
+
+            <span>Trang @CurrentPage / @TotalPages</span>
+
+            <div class="doctor-actions">
+
+                <button class="button-outline"
+                        disabled="@(CurrentPage <= 1)"
+                        @onclick="PreviousPage">
+                    Trước
+                </button>
+
+                <button class="button-outline"
+                        disabled="@(CurrentPage >= TotalPages)"
+                        @onclick="NextPage">
+                    Sau
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+</section>
+
+<style>
+
+    .cr-metric {
+        cursor: pointer;
+        text-align: left;
+    }
+
+    .cr-metric.selected {
+        outline: 1px solid #1769aa;
+        background: #edf6ff;
+    }
+
+    .cr-filter {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin: 16px 0;
+        padding: 16px;
+        border-radius: 12px;
+        background: #f5f9fd;
+    }
+
+    .cr-filter label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 180px;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .cr-code {
+        color: #1769aa;
+        background: #e6f1fc;
+        padding: 6px 10px;
+        border-radius: 7px;
+    }
+
+    .cr-note {
+        margin-top: 18px;
+        padding: 15px;
+        background: #f1f7fd;
+        border: 1px solid #d9e7f4;
+        border-radius: 10px;
+        color: #365d7d;
+    }
+
+    .cr-note p {
+        margin: 7px 0 0;
+        color: #71869b;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    .cr-actions {
+        justify-content: flex-end;
+        margin-top: 20px;
+    }
+
+</style>
+
+@code {
+
+    private const string Url = "api/clinic-rooms";
+
+    private List<ClinicRoomRow> Rooms = [];
+
+    private RoomForm Form = new();
+
+    private ClinicRoomRow? StatusTarget;
+
+    private int? EditingId;
+
+    private bool ShowForm;
+    private bool Loading = true;
+    private bool Saving;
+
+    private string Search = "";
+    private string Filter = "all";
+
+    private string? Error;
+    private string? Success;
+    private string? ModalError;
+
+    private int CurrentPage = 1;
+    private int PageSize = 10;
+
+    private readonly SemaphoreSlim LoadGate = new(1, 1);
+
+    private (string Key, string Label, int Count,
+        string Description, string Tone)[] Metrics =>
+    [
+        ("all", "Tổng phòng khám", Rooms.Count,
+            "Toàn bộ danh mục phòng",
+            "clinic-ui-tone-blue"),
+
+        ("active", "Đang sử dụng",
+            Rooms.Count(x => x.IsActive),
+            "Phòng có thể được phân công",
+            "clinic-ui-tone-green"),
+
+        ("inactive", "Ngừng sử dụng",
+            Rooms.Count(x => !x.IsActive),
+            "Không nhận phân công mới",
+            "clinic-ui-tone-gray")
+    ];
+
+    private List<ClinicRoomRow> FilteredRooms =>
+        Rooms.Where(x =>
+
+            (Filter == "all" ||
+             (Filter == "active" && x.IsActive) ||
+             (Filter == "inactive" && !x.IsActive))
+
+            &&
+
+            (string.IsNullOrWhiteSpace(Search) ||
+             x.Code.Contains(Search.Trim(),
+                 StringComparison.OrdinalIgnoreCase) ||
+             x.Name.Contains(Search.Trim(),
+                 StringComparison.OrdinalIgnoreCase) ||
+             (x.Location ?? "").Contains(Search.Trim(),
+                 StringComparison.OrdinalIgnoreCase)))
+
+        .OrderBy(x => x.Code)
+        .ToList();
+
+    private int TotalPages =>
+        Math.Max(1, (int)Math.Ceiling(
+            FilteredRooms.Count / (double)PageSize));
+
+    private IEnumerable<ClinicRoomRow> PagedRooms =>
+        FilteredRooms
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1)
+                * PageSize)
+            .Take(PageSize);
+
+    private void ResetPage() => CurrentPage = 1;
+
+    private void PreviousPage() =>
+        CurrentPage = Math.Max(1, CurrentPage - 1);
+
+    private void NextPage() =>
+        CurrentPage = Math.Min(TotalPages, CurrentPage + 1);
+
+    private void SetFilter(string filter)
+    {
+        Filter = filter;
+        ResetPage();
+    }
+
+    private void ClearFilters()
+    {
+        Search = "";
+        Filter = "all";
+        PageSize = 10;
+        ResetPage();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state = await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập không hợp lệ.");
+    }
+
+    private async Task LoadAsync()
+    {
+        await LoadGate.WaitAsync();
+
+        Loading = true;
+        Error = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            Rooms = await Api.GetAsync<List<ClinicRoomRow>>(
+                Url, token) ?? [];
+
+            CurrentPage = Math.Min(CurrentPage, TotalPages);
+        }
+        catch (Exception ex)
+        {
+            Error = "Không tải được danh mục phòng: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+            LoadGate.Release();
+        }
+    }
+
+    private void OpenCreate()
+    {
+        if (Saving)
+            return;
+
+        EditingId = null;
+        StatusTarget = null;
+        ModalError = null;
+        Success = null;
+        Form = new RoomForm();
+        ShowForm = true;
+    }
+
+    private void OpenEdit(ClinicRoomRow room)
+    {
+        if (Saving)
+            return;
+
+        EditingId = room.Id;
+        StatusTarget = null;
+        ModalError = null;
+        Success = null;
+
+        Form = new RoomForm
+        {
+            Code = room.Code,
+            Name = room.Name,
+            Location = room.Location
+        };
+
+        ShowForm = true;
+    }
+
+    private void CloseForm()
+    {
+        if (Saving)
+            return;
+
+        ResetForm();
+    }
+
+    private void ResetForm()
+    {
+        ShowForm = false;
+        EditingId = null;
+        ModalError = null;
+        Form = new();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Saving)
+            return;
+
+        Saving = true;
+        ModalError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            ClinicRoomRow? saved;
+
+            if (EditingId.HasValue)
+            {
+                saved = await Api.PutAsync<ClinicRoomRow>(
+                    $"{Url}/{EditingId.Value}",
+                    new
+                    {
+                        name = Form.Name.Trim(),
+                        location = ClinicRoomUi.Clean(Form.Location)
+                    },
+                    token);
+            }
+            else
+            {
+                saved = await Api.PostAsync<ClinicRoomRow>(
+                    Url,
+                    new
+                    {
+                        code = Form.Code.Trim().ToUpperInvariant(),
+                        name = Form.Name.Trim(),
+                        location = ClinicRoomUi.Clean(Form.Location)
+                    },
+                    token);
+            }
+
+            if (saved is null)
+                throw new InvalidOperationException(
+                    "API chưa xác nhận kết quả lưu.");
+
+            ClearFilters();
+
+            Success = "Lưu phòng khám thành công.";
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ModalError = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    private void AskStatus(ClinicRoomRow room)
+    {
+        if (Saving)
+            return;
+
+        ResetForm();
+
+        StatusTarget = room;
+        ModalError = null;
+        Success = null;
+    }
+
+    private void CloseStatus()
+    {
+        if (Saving)
+            return;
+
+        StatusTarget = null;
+        ModalError = null;
+    }
+
+    private async Task ChangeStatusAsync()
+    {
+        if (Saving || StatusTarget is null)
+            return;
+
+        Saving = true;
+        ModalError = null;
+
+        try
+        {
+            var target = StatusTarget;
+
+            var command = target.IsActive
+                ? "deactivate"
+                : "activate";
+
+            var token = await TokenAsync();
+
+            await Api.PatchAsync<ClinicRoomRow>(
+                $"{Url}/{target.Id}/{command}",
+                new { },
+                token);
+
+            Success = "Cập nhật trạng thái phòng thành công.";
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ModalError = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    public sealed class RoomForm
+    {
+        [Required(ErrorMessage = "Vui lòng nhập mã phòng.")]
+        [StringLength(30)]
+        [RegularExpression(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,29}$")]
+        public string Code { get; set; } = "";
+
+        [Required(ErrorMessage = "Vui lòng nhập tên phòng.")]
+        [StringLength(100)]
+        public string Name { get; set; } = "";
+
+        [StringLength(100)]
+        public string? Location { get; set; }
+    }
+}

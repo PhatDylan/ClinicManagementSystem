@@ -1,0 +1,2225 @@
+@page "/receptionist/patients"
+@attribute [Authorize(Roles = "Receptionist")]
+
+@using System.Text
+@using System.Text.Json
+@using System.Text.RegularExpressions
+@using System.Globalization
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Bệnh nhân – An Nhiên</PageTitle>
+
+@* ==================== REALTIME ==================== *@
+
+<RealtimeRefresh Events="PatientsChanged"
+                 OnChanged="LoadPatientsAsync" />
+
+<SectionHeader
+    Title="Quản lý bệnh nhân"
+    Subtitle="Tra cứu hồ sơ, quản lý thông tin và liên kết tài khoản bệnh nhân" />
+
+@* ==================== TOOLBAR ==================== *@
+
+<div class="patient-toolbar">
+
+    <div class="patient-toolbar-actions">
+
+        <button type="button"
+                class="button-outline"
+                disabled="@Busy"
+                @onclick="LoadPatientsAsync">
+
+            Làm mới
+
+        </button>
+
+        <button type="button"
+                class="button-primary"
+                disabled="@Busy"
+                @onclick="OpenCreate">
+
+            + Thêm bệnh nhân
+
+        </button>
+
+    </div>
+
+</div>
+
+@* ==================== METRICS ==================== *@
+
+<div class="metric-grid">
+
+    @* TOTAL PATIENTS *@
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
+
+        <span class="clinic-stat-heading">
+
+            <span class="clinic-stat-label">
+                Tổng bệnh nhân
+            </span>
+
+            <span class="clinic-stat-icon"
+                  aria-hidden="true">
+
+                <svg width="20" height="20"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <circle cx="9" cy="7" r="3" />
+
+                    <path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v2" />
+
+                </svg>
+
+            </span>
+
+        </span>
+
+        <b>@Patient.Count</b>
+
+        <small class="clinic-stat-description">
+            Toàn bộ hồ sơ bệnh nhân
+        </small>
+
+    </div>
+
+    @* LINKED ACCOUNTS *@
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-green">
+
+        <span class="clinic-stat-heading">
+
+            <span class="clinic-stat-label">
+                Đã liên kết tài khoản
+            </span>
+
+            <span class="clinic-stat-icon"
+                  aria-hidden="true">
+
+                <svg width="20" height="20"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" />
+
+                </svg>
+
+            </span>
+
+        </span>
+
+        <b>@Patient.Count(p => p.UserId.HasValue)</b>
+
+        <small class="clinic-stat-description">
+            Hồ sơ đã có tài khoản
+        </small>
+
+    </div>
+
+    @* UNLINKED ACCOUNTS *@
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-orange">
+
+        <span class="clinic-stat-heading">
+
+            <span class="clinic-stat-label">
+                Chưa liên kết
+            </span>
+
+            <span class="clinic-stat-icon"
+                  aria-hidden="true">
+
+                <svg width="20" height="20"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     stroke-linecap="round"
+                     stroke-linejoin="round">
+
+                    <path d="m12 3 10 17H2zM12 9v5M12 17h.01" />
+
+                </svg>
+
+            </span>
+
+        </span>
+
+        <b>@Patient.Count(p => !p.UserId.HasValue)</b>
+
+        <small class="clinic-stat-description">
+            Hồ sơ chưa có tài khoản
+        </small>
+
+    </div>
+
+</div>
+
+@* ==================== PATIENT LIST ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    @if (!string.IsNullOrWhiteSpace(LoadError))
+    {
+        <div class="error-banner">@LoadError</div>
+    }
+
+    <div class="panel-head">
+
+        <div>
+            <h2>Danh sách bệnh nhân</h2>
+            <p>@FilteredPatients.Count hồ sơ phù hợp</p>
+        </div>
+
+    </div>
+
+    @* ==================== FILTER ==================== *@
+
+    <section class="clinic-ui-filter clinic-ui-workflow">
+
+        <div class="clinic-ui-filter-header">
+
+            <div>
+                <strong>Bộ lọc bệnh nhân</strong>
+                <small>Lọc theo giới tính và tài khoản liên kết</small>
+            </div>
+
+            <button type="button"
+                    class="button-outline"
+                    @onclick="ResetClinicFilters">
+
+                Đặt lại bộ lọc
+
+            </button>
+
+        </div>
+
+        <div class="clinic-ui-filter-label">
+            Giới tính
+        </div>
+
+        <div class="clinic-ui-filter-options">
+
+            <button type="button"
+                    class="clinic-ui-filter-option @(GenderFilter == "all" ? "active" : "")"
+                    @onclick='() => ChangeGenderFilter("all")'>
+
+                Tất cả
+
+                <span>@Patient.Count</span>
+
+            </button>
+
+            <button type="button"
+                    class="clinic-ui-filter-option @(GenderFilter == "male" ? "active" : "")"
+                    @onclick='() => ChangeGenderFilter("male")'>
+
+                Nam
+
+                <span>@CountGender("male")</span>
+
+            </button>
+
+            <button type="button"
+                    class="clinic-ui-filter-option @(GenderFilter == "female" ? "active" : "")"
+                    @onclick='() => ChangeGenderFilter("female")'>
+
+                Nữ
+
+                <span>@CountGender("female")</span>
+
+            </button>
+
+            <button type="button"
+                    class="clinic-ui-filter-option @(GenderFilter == "other" ? "active" : "")"
+                    @onclick='() => ChangeGenderFilter("other")'>
+
+                Khác / Chưa rõ
+
+                <span>@CountGender("other")</span>
+
+            </button>
+
+        </div>
+
+        <div class="clinic-ui-filter-grid">
+
+            <label>
+
+                Tìm kiếm bệnh nhân
+
+                <input class="admin-input"
+                       placeholder="Tên, điện thoại hoặc mã BN..."
+                       @bind="Search"
+                       @bind:event="oninput"
+                       @bind:after="ResetPagination" />
+
+            </label>
+
+            <label>
+
+                Tài khoản liên kết
+
+                <select class="admin-input"
+                        @bind="AccountFilter"
+                        @bind:after="ResetPagination">
+
+                    <option value="all">
+                        Tất cả tài khoản
+                    </option>
+
+                    <option value="linked">
+                        Đã liên kết
+                    </option>
+
+                    <option value="unlinked">
+                        Chưa liên kết
+                    </option>
+
+                </select>
+
+            </label>
+
+        </div>
+
+    </section>
+
+    @* ==================== TABLE ==================== *@
+
+    @if (Loading)
+    {
+        <p>Đang tải danh sách bệnh nhân...</p>
+    }
+    else if (FilteredPatients.Count == 0)
+    {
+        <div class="empty-table">
+            Không tìm thấy bệnh nhân phù hợp.
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+
+                    <tr>
+                        <th>Mã BN</th>
+                        <th>Họ tên</th>
+                        <th>Ngày sinh</th>
+                        <th>Giới tính</th>
+                        <th>Điện thoại</th>
+                        <th>Trạng thái tài khoản</th>
+                        <th>Thao tác</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var patient in PagedPatients)
+                    {
+                        <tr @key="patient.Id">
+
+                            <td>#@patient.Id</td>
+
+                            <td>
+                                <strong>@patient.FullName</strong>
+                            </td>
+
+                            <td>
+                                @FormatDate(patient.DateOfBirth)
+                            </td>
+
+                            <td>
+                                @GenderLabel(patient.Gender)
+                            </td>
+
+                            <td>
+                                @Display(patient.Phone)
+                            </td>
+
+                            <td>
+
+                                @if (patient.UserId.HasValue)
+                                {
+                                    <span class="account-linked">
+                                        Đã liên kết
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="account-unlinked">
+                                        Chưa liên kết
+                                    </span>
+                                }
+
+                            </td>
+
+                            <td>
+
+                                <div class="doctor-actions">
+
+                                    <button type="button"
+                                            class="button-outline"
+                                            disabled="@Busy"
+                                            @onclick="() => OpenDetail(patient)">
+
+                                        Chi tiết
+
+                                    </button>
+
+                                    <button type="button"
+                                            class="button-outline clinic-action-edit"
+                                            disabled="@Busy"
+                                            @onclick="() => OpenEdit(patient)">
+
+                                        Sửa
+
+                                    </button>
+
+                                </div>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        @* ==================== PAGINATION ==================== *@
+
+        <div class="patient-pagination">
+
+            <span>Trang @Page / @TotalPages</span>
+
+            <div class="doctor-actions">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(Busy || Page <= 1)"
+                        @onclick="PreviousPage">
+
+                    Trước
+
+                </button>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(Busy || Page >= TotalPages)"
+                        @onclick="NextPage">
+
+                    Sau
+
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+</section>
+
+@* =====================================================
+   PATIENT DETAIL MODAL
+   ===================================================== *@
+
+@if (SelectedPatient is not null && !ShowEdit && !ShowCreate)
+{
+    <ClinicDetailModal
+        Title="Chi tiết bệnh nhân"
+        OnClose="ClosePanels"
+        CanClose="@(!Busy)"
+        ErrorMessage="@Error"
+        SuccessMessage="@Success">
+
+        <section class="panel patient-detail-panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <h2>Chi tiết bệnh nhân</h2>
+
+                    <p>Mã bệnh nhân #@SelectedPatient.Id</p>
+
+                </div>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@Busy"
+                        @onclick="ClosePanels">
+
+                    Đóng
+
+                </button>
+
+            </div>
+
+            <div class="patient-info-grid">
+
+                <div>
+
+                    <span>Họ tên</span>
+
+                    <strong>
+                        @SelectedPatient.FullName
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Ngày sinh</span>
+
+                    <strong>
+                        @FormatDate(SelectedPatient.DateOfBirth)
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Giới tính</span>
+
+                    <strong>
+                        @GenderLabel(SelectedPatient.Gender)
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Điện thoại</span>
+
+                    <strong>
+                        @Display(SelectedPatient.Phone)
+                    </strong>
+
+                </div>
+
+                @* ==================== EMAIL - NEW ==================== *@
+
+                <div class="patient-full">
+
+                    <span>Email</span>
+
+                    <strong class="patient-email-text">
+
+                        @Display(SelectedPatient.Email)
+
+                    </strong>
+
+                </div>
+
+                <div class="patient-full">
+
+                    <span>Địa chỉ</span>
+
+                    <strong>
+                        @Display(SelectedPatient.Address)
+                    </strong>
+
+                </div>
+
+            </div>
+
+            @* ==================== ACCOUNT STATUS ==================== *@
+
+            <div class="patient-account-section">
+
+                <div class="panel-head">
+
+                    <div>
+
+                        <h2>Thông tin tài khoản</h2>
+
+                        <p>
+                            Trạng thái liên kết tài khoản đăng nhập
+                            của bệnh nhân
+                        </p>
+
+                    </div>
+
+                </div>
+
+                <div class="patient-account-summary">
+
+                    <div>
+
+                        <span>Trạng thái</span>
+
+                        @if (SelectedPatient.UserId.HasValue)
+                        {
+                            <strong class="account-linked">
+                                Đã liên kết tài khoản
+                            </strong>
+                        }
+                        else
+                        {
+                            <strong class="account-unlinked">
+                                Chưa liên kết tài khoản
+                            </strong>
+                        }
+
+                    </div>
+
+                    <div>
+
+                        <span>Mã tài khoản (UserId)</span>
+
+                        <strong>
+
+                            @(SelectedPatient.UserId.HasValue
+                                ? $"#{SelectedPatient.UserId.Value}"
+                                : "Chưa có")
+
+                        </strong>
+
+                    </div>
+
+                </div>
+
+                @if (SelectedPatient.UserId.HasValue)
+                {
+                    <div class="patient-account-message">
+
+                        Bệnh nhân đã có tài khoản liên kết với hồ sơ
+                        này. Khi đăng nhập bằng tài khoản Patient,
+                        người bệnh có thể truy cập các đơn thuốc
+                        và lịch sử khám được phép xem.
+
+                    </div>
+                }
+                else
+                {
+                    <div class="patient-account-message">
+
+                        Bệnh nhân đã có hồ sơ tại phòng khám nhưng
+                        chưa có tài khoản đăng nhập. Có thể liên kết
+                        tài khoản mà không cần tạo lại hồ sơ bệnh nhân.
+
+                    </div>
+
+                    @if (!ShowLinkForm)
+                    {
+                        <div class="doctor-actions"
+                             style="margin-top:18px">
+
+                            <button type="button"
+                                    class="button-primary"
+                                    disabled="@Busy"
+                                    @onclick="OpenLinkForm">
+
+                                Liên kết tài khoản
+
+                            </button>
+
+                        </div>
+                    }
+                }
+
+                @* ==================== LINK ACCOUNT FORM ==================== *@
+
+                @if (ShowLinkForm && !SelectedPatient.UserId.HasValue)
+                {
+                    <div class="patient-link-form">
+
+                        <h3>Liên kết tài khoản bệnh nhân</h3>
+
+                        <p class="patient-help">
+
+                            Hệ thống sẽ tạo tài khoản Patient và
+                            liên kết với hồ sơ #@SelectedPatient.Id.
+
+                            Không tạo hồ sơ khám mới.
+
+                        </p>
+
+                        <div class="admin-form-grid">
+
+                            <label>
+
+                                Tên đăng nhập
+
+                                <input class="admin-input"
+                                       maxlength="100"
+                                       autocomplete="off"
+                                       placeholder="Nhập username"
+                                       @bind="LinkUsername"
+                                       @bind:event="oninput"
+                                       disabled="@Busy" />
+
+                            </label>
+
+                            <label>
+
+                                Mật khẩu do bệnh nhân tự đặt
+
+                                <input type="password"
+                                       class="admin-input"
+                                       minlength="12"
+                                       maxlength="72"
+                                       autocomplete="new-password"
+                                       placeholder="Tối thiểu 12 ký tự"
+                                       @bind="LinkPassword"
+                                       @bind:event="oninput"
+                                       disabled="@Busy" />
+
+                            </label>
+
+                        </div>
+
+                        <p class="patient-help">
+
+                            Mật khẩu phải có ít nhất 12 ký tự
+                            và không vượt quá 72 byte UTF-8.
+
+                        </p>
+
+                        <p class="patient-help">
+
+                            Để bảo vệ thông tin y tế, cần xác minh
+                            đúng bệnh nhân và có sự đồng ý trước
+                            khi liên kết. Bệnh nhân nên tự nhập
+                            mật khẩu, không cung cấp mật khẩu cho
+                            nhân viên.
+
+                        </p>
+
+                        <label class="patient-consent">
+
+                            <input type="checkbox"
+                                   @bind="LinkConsent"
+                                   disabled="@Busy" />
+
+                            <span>
+
+                                Đã xác minh đúng bệnh nhân tại quầy
+                                và bệnh nhân đồng ý tạo tài khoản
+                                liên kết với hồ sơ này.
+
+                            </span>
+
+                        </label>
+
+                        <div class="doctor-actions"
+                             style="margin-top:20px">
+
+                            <button type="button"
+                                    class="button-primary"
+                                    disabled="@(Busy || !CanLink)"
+                                    @onclick="LinkAccountAsync">
+
+                                @(Busy
+                                    ? "Đang liên kết..."
+                                    : "Xác nhận liên kết tài khoản")
+
+                            </button>
+
+                            <button type="button"
+                                    class="button-outline"
+                                    disabled="@Busy"
+                                    @onclick="CancelLink">
+
+                                Hủy
+
+                            </button>
+
+                        </div>
+
+                    </div>
+                }
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* =====================================================
+   CREATE / EDIT PATIENT MODAL
+   ===================================================== *@
+
+@if (ShowCreate || ShowEdit)
+{
+    <ClinicDetailModal
+        Title="@(ShowCreate ? "Thêm bệnh nhân" : "Cập nhật bệnh nhân")"
+        OnClose="ClosePanels"
+        CanClose="@(!Busy)"
+        ErrorMessage="@Error"
+        SuccessMessage="@Success">
+
+        <section class="panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <h2>
+
+                        @(ShowCreate
+                            ? "Thêm bệnh nhân"
+                            : "Cập nhật bệnh nhân")
+
+                    </h2>
+
+                    <p>
+
+                        @(ShowCreate
+                            ? "Tạo hồ sơ bệnh nhân mới"
+                            : $"Chỉnh sửa bệnh nhân #{EditingPatientId}")
+
+                    </p>
+
+                </div>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@Busy"
+                        @onclick="ClosePanels">
+
+                    Đóng
+
+                </button>
+
+            </div>
+
+            <div class="admin-form-grid">
+
+                @* ==================== FULL NAME ==================== *@
+
+                <label>
+
+                    Họ và tên *
+
+                    <input class="admin-input"
+                           maxlength="100"
+                           placeholder="Nhập họ tên bệnh nhân"
+                           @bind="FormFullName"
+                           disabled="@Busy" />
+
+                </label>
+
+                @* ==================== DATE OF BIRTH ==================== *@
+
+                <label>
+
+                    Ngày sinh *
+
+                    <input type="date"
+                           class="admin-input"
+                           max="@MaxBirthDate"
+                           value="@FormDateOfBirth"
+                           @onchange="e => FormDateOfBirth = e.Value?.ToString() ?? string.Empty"
+                           disabled="@Busy" />
+
+                </label>
+
+                @* ==================== GENDER ==================== *@
+
+                <label>
+
+                    Giới tính *
+
+                    <select class="admin-input"
+                            @bind="FormGender"
+                            disabled="@Busy">
+
+                        <option value="Male">Nam</option>
+                        <option value="Female">Nữ</option>
+                        <option value="Other">Khác</option>
+
+                    </select>
+
+                </label>
+
+                @* ==================== PHONE ==================== *@
+
+                <label>
+
+                    Số điện thoại
+
+                    <input class="admin-input"
+                           type="tel"
+                           maxlength="16"
+                           placeholder="Nhập số điện thoại"
+                           @bind="FormPhone"
+                           disabled="@Busy" />
+
+                </label>
+
+                @* ==================== EMAIL - NEW ==================== *@
+
+                <label class="admin-form-full">
+
+                    <span>
+
+                        Email
+
+                        <small class="patient-optional">
+                            (Không bắt buộc)
+                        </small>
+
+                    </span>
+
+                    <div class="patient-email-input">
+
+                        <svg width="17" height="17"
+                             viewBox="0 0 24 24"
+                             fill="none"
+                             stroke="currentColor"
+                             stroke-width="1.7"
+                             stroke-linecap="round"
+                             stroke-linejoin="round"
+                             aria-hidden="true">
+
+                            <rect x="3" y="5"
+                                  width="18" height="14" rx="2" />
+
+                            <path d="m3 7 9 6 9-6" />
+
+                        </svg>
+
+                        <input class="admin-input"
+                               type="email"
+                               maxlength="100"
+                               autocomplete="off"
+                               placeholder="Nhập Email bệnh nhân"
+                               @bind="FormEmail"
+                               disabled="@Busy" />
+
+                    </div>
+
+                    @if (ShowEdit)
+                    {
+                        <small class="patient-email-note">
+
+                            Để trống sẽ giữ nguyên Email đã lưu.
+
+                        </small>
+                    }
+
+                </label>
+
+                @* ==================== ADDRESS ==================== *@
+
+                <label class="admin-form-full">
+
+                    Địa chỉ
+
+                    <input class="admin-input"
+                           maxlength="250"
+                           placeholder="Nhập địa chỉ bệnh nhân"
+                           @bind="FormAddress"
+                           disabled="@Busy" />
+
+                </label>
+
+            </div>
+
+            <div class="doctor-actions"
+                 style="margin-top:24px;
+                        padding-top:20px;
+                        border-top:1px solid #dce6ef">
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@Busy"
+                        @onclick="ClosePanels">
+
+                    Hủy
+
+                </button>
+
+                <button type="button"
+                        class="button-primary"
+                        disabled="@(Busy || Success is not null)"
+                        @onclick="SavePatientAsync">
+
+                    @(Busy
+                        ? "Đang lưu..."
+                        : ShowCreate
+                            ? "Thêm bệnh nhân"
+                            : "Lưu thay đổi")
+
+                </button>
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+<style>
+
+    /* ==================== TOOLBAR ==================== */
+
+    .patient-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        width: 100%;
+        margin-bottom: 24px;
+    }
+
+    .patient-search {
+        flex: 1;
+        min-width: 0;
+        max-width: 600px;
+    }
+
+    .patient-toolbar-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-left: auto;
+        flex-shrink: 0;
+    }
+
+    .patient-toolbar-actions .button-outline,
+    .patient-toolbar-actions .button-primary {
+        white-space: nowrap;
+    }
+
+    .patient-toolbar .admin-input {
+        flex: 1;
+        min-width: 250px;
+        max-width: 480px;
+    }
+
+    /* ==================== FILTER ==================== */
+
+    .patient-list-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        flex-wrap: wrap;
+    }
+
+    .patient-list-header h2 {
+        margin-bottom: 6px;
+    }
+
+    .patient-filter-inline {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .patient-filter-inline label {
+        color: #58758c;
+        font-size: 13px;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    .patient-filter-select {
+        width: 200px;
+        min-width: 180px;
+        height: 42px;
+    }
+
+    /* ==================== ACCOUNT BADGES ==================== */
+
+    .account-linked,
+    .account-unlinked {
+        display: inline-flex;
+        align-items: center;
+        padding: 7px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .account-linked {
+        background: #e7f6ec;
+        color: #167347;
+    }
+
+    .account-unlinked {
+        background: #fff3e0;
+        color: #986019;
+    }
+
+    /* ==================== PAGINATION ==================== */
+
+    .patient-pagination {
+        margin-top: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    /* ==================== PATIENT DETAIL ==================== */
+
+    .patient-info-grid,
+    .patient-account-summary {
+        display: grid;
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 20px;
+    }
+
+    .patient-info-grid > div,
+    .patient-account-summary > div {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        padding: 16px;
+        border: 1px solid #dfebf6;
+        background: #f7fbff;
+        border-radius: 12px;
+    }
+
+    .patient-info-grid span,
+    .patient-account-summary span {
+        color: #7890a7;
+        font-size: 12px;
+    }
+
+    .patient-info-grid strong,
+    .patient-account-summary strong {
+        color: #173e65;
+    }
+
+    .patient-info-grid .patient-full {
+        grid-column: 1 / -1;
+    }
+
+    /* ==================== EMAIL ==================== */
+
+    .patient-optional {
+        color: #8195a9;
+        font-weight: 400;
+        font-size: 11px;
+    }
+
+    .patient-email-input {
+        position: relative;
+        width: 100%;
+    }
+
+    .patient-email-input svg {
+        position: absolute;
+        top: 50%;
+        left: 13px;
+        transform: translateY(-50%);
+        color: #8195a9;
+        pointer-events: none;
+    }
+
+    .patient-email-input .admin-input {
+        width: 100%;
+        box-sizing: border-box;
+        padding-left: 40px !important;
+    }
+
+    .patient-email-note {
+        color: #8195a9;
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.6;
+    }
+
+    .patient-email-text {
+        overflow-wrap: anywhere;
+    }
+
+    /* ==================== ACCOUNT SECTION ==================== */
+
+    .patient-account-section {
+        margin-top: 26px;
+        padding-top: 24px;
+        border-top: 1px solid #e0eaf4;
+    }
+
+    .patient-account-message {
+        margin-top: 20px;
+        padding: 16px;
+        border-radius: 12px;
+        border: 1px solid #d9e8f7;
+        background: #eff6ff;
+        color: #466984;
+        line-height: 1.7;
+    }
+
+    .patient-link-form {
+        margin-top: 20px;
+        padding: 22px;
+        border: 1px solid #cbdff4;
+        border-radius: 14px;
+        background: #f8fbff;
+    }
+
+    .patient-link-form h3 {
+        margin: 0 0 12px;
+        color: #173e65;
+    }
+
+    .patient-help {
+        color: #6b839a;
+        font-size: 13px;
+        line-height: 1.7;
+        margin: 12px 0 18px;
+    }
+
+    .patient-consent {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        color: #315a7e;
+        line-height: 1.6;
+    }
+
+    .patient-consent input {
+        margin-top: 5px;
+        accent-color: #1764a6;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @@media (max-width: 768px) {
+
+        .patient-toolbar {
+            flex-wrap: wrap;
+        }
+
+        .patient-search {
+            max-width: 100%;
+            width: 100%;
+        }
+
+        .patient-toolbar-actions {
+            width: 100%;
+            justify-content: flex-end;
+        }
+    }
+
+    @@media (max-width: 700px) {
+
+        .patient-toolbar .admin-input {
+            max-width: none;
+            width: 100%;
+        }
+
+        .patient-list-header {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .patient-filter-inline {
+            width: 100%;
+        }
+
+        .patient-filter-select {
+            flex: 1;
+            min-width: 0;
+            width: 100%;
+        }
+
+        .patient-info-grid,
+        .patient-account-summary {
+            grid-template-columns: 1fr;
+        }
+
+        .patient-filter-bar {
+            align-items: stretch;
+            flex-direction: column;
+        }
+    }
+
+</style>
+
+@code {
+
+    // ==================== DATA ====================
+
+    private List<PatientRow> Patient = [];
+
+    private PatientRow? SelectedPatient;
+
+    // ==================== FILTER STATE ====================
+
+    private string Search = "";
+
+    private string GenderFilter = "all";
+
+    private string AccountFilter = "all";
+
+    private int Page = 1;
+
+    private const int PageSize = 10;
+
+    // ==================== PAGE STATE ====================
+
+    private bool Loading = true;
+
+    private bool Busy;
+
+    private bool ShowCreate;
+
+    private bool ShowEdit;
+
+    private bool ShowLinkForm;
+
+    private string? Error;
+    private string? LoadError;
+
+    private string? Success;
+
+    // ==================== LINK FORM ====================
+
+    private string LinkUsername = "";
+
+    private string LinkPassword = "";
+
+    private bool LinkConsent;
+
+    private bool CanLink =>
+
+        SelectedPatient is not null &&
+
+        !SelectedPatient.UserId.HasValue &&
+
+        LinkUsername.Trim().Length is >= 3 and <= 100 &&
+
+        !string.IsNullOrWhiteSpace(LinkPassword) &&
+
+        LinkPassword.Length >= 12 &&
+
+        Encoding.UTF8.GetByteCount(LinkPassword) <= 72 &&
+
+        LinkConsent;
+
+    // ==================== PATIENT FORM ====================
+
+    private int EditingPatientId;
+
+    private string FormFullName = "";
+
+    private string FormDateOfBirth = "";
+
+    private string FormGender = "Male";
+
+    private string FormPhone = "";
+
+    private string FormEmail = "";
+
+    private string FormAddress = "";
+
+    // ==================== VIETNAM DATE ====================
+
+    private static DateTime VietnamToday =>
+        DateTimeOffset.UtcNow
+            .ToOffset(TimeSpan.FromHours(7))
+            .Date;
+
+    private static string MaxBirthDate =>
+        VietnamToday.ToString(
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture);
+
+    // ==================== GENDER FILTER ====================
+
+    private static string GenderKey(string? value)
+    {
+        return value?.Trim().ToLowerInvariant() switch
+        {
+            "male" => "male",
+            "female" => "female",
+            _ => "other"
+        };
+    }
+
+    private int CountGender(string gender)
+    {
+        return Patient.Count(p =>
+            GenderKey(p.Gender) == gender);
+    }
+
+    private void ChangeGenderFilter(string gender)
+    {
+        GenderFilter = gender;
+
+        ResetPagination();
+    }
+
+    private void ResetClinicFilters()
+    {
+        Search = "";
+
+        GenderFilter = "all";
+
+        AccountFilter = "all";
+
+        ResetPagination();
+    }
+
+    // ==================== FILTER PATIENTS ====================
+
+    private List<PatientRow> FilteredPatients
+    {
+        get
+        {
+            var keyword = Search.Trim();
+
+            return Patient
+
+                .Where(p =>
+                    GenderFilter == "all" ||
+                    GenderKey(p.Gender) == GenderFilter)
+
+                .Where(p =>
+                    string.IsNullOrWhiteSpace(keyword) ||
+
+                    p.FullName.Contains(
+                        keyword,
+                        StringComparison.OrdinalIgnoreCase) ||
+
+                    (p.Phone ?? "").Contains(keyword) ||
+
+                    p.Id.ToString().Contains(keyword) ||
+
+                    $"#{p.Id}".Contains(keyword))
+
+                .Where(p =>
+
+                    AccountFilter == "all" ||
+
+                    (AccountFilter == "linked" &&
+                        p.UserId.HasValue) ||
+
+                    (AccountFilter == "unlinked" &&
+                        !p.UserId.HasValue))
+
+                .ToList();
+        }
+    }
+
+    private int TotalPages =>
+
+        Math.Max(
+            1,
+            (int)Math.Ceiling(
+                FilteredPatients.Count / (double)PageSize));
+
+    private List<PatientRow> PagedPatients =>
+
+        FilteredPatients
+            .Skip((Math.Min(Page, TotalPages) - 1) * PageSize)
+            .Take(PageSize)
+            .ToList();
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadPatientsAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ==================== AUTHENTICATION ====================
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    // ==================== LOAD PATIENTS ====================
+
+    private async Task LoadPatientsAsync()
+    {
+        if (Busy)
+            return;
+
+        Busy = true;
+
+        Loading = true;
+
+        LoadError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var all = new List<PatientRow>();
+
+            const int fetchSize = 100;
+
+            const int maxPages = 100;
+
+            bool completed = false;
+
+            for (int page = 1; page <= maxPages; page++)
+            {
+                var json = await Api.GetAsync<JsonElement>(
+
+                    $"api/Patients?page={page}&pageSize={fetchSize}",
+
+                    token);
+
+                var data = Unwrap(json);
+
+                var items = GetProperty(data, "items");
+
+                if (items.ValueKind != JsonValueKind.Array)
+                {
+                    throw new InvalidOperationException(
+                        "API bệnh nhân không trả danh sách Items.");
+                }
+
+                var batch = items.EnumerateArray()
+
+                    .Select(ParsePatient)
+
+                    .Where(p => p.Id > 0)
+
+                    .ToList();
+
+                all.AddRange(batch);
+
+                var totalPages = ReadInt(
+                    data,
+                    "totalPages");
+
+                var totalItems = ReadInt(
+                    data,
+                    "totalItems");
+
+                if ((totalPages > 0 && page >= totalPages) ||
+
+                    (totalItems > 0 && all.Count >= totalItems) ||
+
+                    batch.Count == 0 ||
+
+                    batch.Count < fetchSize)
+                {
+                    completed = true;
+
+                    break;
+                }
+            }
+
+            if (!completed)
+            {
+                throw new InvalidOperationException(
+                    "Danh sách bệnh nhân vượt giới hạn tải. " +
+                    "Cần bổ sung bộ lọc phân trang ở Backend.");
+            }
+
+            Patient = all
+
+                .GroupBy(p => p.Id)
+
+                .Select(g => g.First())
+
+                .OrderByDescending(p => p.Id)
+
+                .ToList();
+
+            Page = 1;
+
+            if (SelectedPatient is not null)
+            {
+                var current = Patient.FirstOrDefault(
+                    p => p.Id == SelectedPatient.Id);
+
+                SelectedPatient = current;
+            }
+        }
+        catch (Exception ex)
+        {
+            LoadError =
+                "Không tải được bệnh nhân: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+
+            Loading = false;
+        }
+    }
+
+    // ==================== DETAIL ====================
+
+    private void OpenDetail(PatientRow patient)
+    {
+        Error = null;
+
+        Success = null;
+
+        SelectedPatient = patient;
+
+        ShowCreate = false;
+
+        ShowEdit = false;
+
+        ShowLinkForm = false;
+
+        ClearLinkForm();
+    }
+
+    private void ClosePanels()
+    {
+        if (Busy)
+            return;
+
+        SelectedPatient = null;
+
+        ShowCreate = false;
+
+        ShowEdit = false;
+
+        ShowLinkForm = false;
+
+        Error = null;
+
+        ClearLinkForm();
+
+        ResetPatientForm();
+    }
+
+    // ==================== LINK FORM ====================
+
+    private void OpenLinkForm()
+    {
+        if (SelectedPatient is null ||
+            SelectedPatient.UserId.HasValue)
+        {
+            return;
+        }
+
+        Error = null;
+
+        Success = null;
+
+        ClearLinkForm();
+
+        ShowLinkForm = true;
+    }
+
+    private void CancelLink()
+    {
+        if (Busy)
+            return;
+
+        ShowLinkForm = false;
+
+        Error = null;
+
+        ClearLinkForm();
+    }
+
+    private void ClearLinkForm()
+    {
+        LinkUsername = "";
+
+        LinkPassword = "";
+
+        LinkConsent = false;
+    }
+
+    // ==================== LINK ACCOUNT ====================
+
+    private async Task LinkAccountAsync()
+    {
+        if (Busy || !CanLink || SelectedPatient is null)
+            return;
+
+        Busy = true;
+
+        Error = null;
+
+        Success = null;
+
+        int patientId = SelectedPatient.Id;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var payload = new
+            {
+                Username = LinkUsername.Trim(),
+
+                Password = LinkPassword
+            };
+
+            var json = await Api.PostAsync<JsonElement>(
+
+                $"api/Patients/{patientId}/link-account",
+
+                payload,
+
+                token);
+
+            var result = Unwrap(json);
+
+            var returnedPatientId = ReadInt(
+                result,
+                "patientId");
+
+            var userId = ReadInt(
+                result,
+                "userId");
+
+            if (returnedPatientId != patientId ||
+                userId <= 0)
+            {
+                throw new InvalidOperationException(
+                    "API không trả thông tin liên kết hợp lệ.");
+            }
+
+            var patient = Patient.FirstOrDefault(
+                x => x.Id == patientId);
+
+            if (patient is not null)
+            {
+                patient.UserId = userId;
+
+                SelectedPatient = patient;
+            }
+
+            ShowLinkForm = false;
+
+            ClearLinkForm();
+
+            Success =
+                $"Đã liên kết tài khoản cho bệnh nhân #{patientId} " +
+                $"thành công. UserId = {userId}.";
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch
+        {
+            Error =
+                "Không xác minh được kết quả liên kết. " +
+                "Vui lòng làm mới hồ sơ trước khi thử lại.";
+        }
+        finally
+        {
+            LinkPassword = "";
+
+            Busy = false;
+        }
+    }
+
+    // ==================== CREATE PATIENT ====================
+
+    private void OpenCreate()
+    {
+        Error = null;
+
+        Success = null;
+
+        SelectedPatient = null;
+
+        ShowCreate = true;
+
+        ShowEdit = false;
+
+        ShowLinkForm = false;
+
+        EditingPatientId = 0;
+
+        ClearLinkForm();
+
+        ResetPatientForm();
+    }
+
+    // ==================== EDIT PATIENT ====================
+
+    private void OpenEdit(PatientRow patient)
+    {
+        Error = null;
+
+        Success = null;
+
+        SelectedPatient = null;
+
+        ShowCreate = false;
+
+        ShowEdit = true;
+
+        ShowLinkForm = false;
+
+        ClearLinkForm();
+
+        EditingPatientId = patient.Id;
+
+        FormFullName = patient.FullName;
+
+        FormDateOfBirth = patient.DateOfBirth == default
+
+            ? ""
+
+            : patient.DateOfBirth.ToString("yyyy-MM-dd");
+
+        FormGender = GenderKey(patient.Gender) switch
+        {
+            "male" => "Male",
+
+            "female" => "Female",
+
+            _ => "Other"
+        };
+
+        FormPhone = patient.Phone ?? "";
+
+        // Lấy Email hiện tại của bệnh nhân.
+
+        FormEmail = patient.Email ?? "";
+
+        FormAddress = patient.Address ?? "";
+    }
+
+    // ==================== RESET PATIENT FORM ====================
+
+    private void ResetPatientForm()
+    {
+        FormFullName = "";
+
+        FormDateOfBirth = "";
+
+        FormGender = "Male";
+
+        FormPhone = "";
+
+        FormEmail = "";
+
+        FormAddress = "";
+    }
+
+    // ==================== SAVE PATIENT ====================
+
+    private async Task SavePatientAsync()
+    {
+        if (Busy || (!ShowCreate && !ShowEdit))
+            return;
+
+        Error = null;
+
+        Success = null;
+
+        var fullName = FormFullName.Trim();
+
+        var phone = FormPhone.Trim();
+
+        var email = FormEmail.Trim();
+
+        var address = FormAddress.Trim();
+
+        // ==================== FULL NAME ====================
+
+        if (fullName.Length is < 1 or > 100)
+        {
+            Error =
+                "Họ và tên bệnh nhân phải từ 1 đến 100 ký tự.";
+
+            return;
+        }
+
+        // ==================== DATE OF BIRTH ====================
+
+        if (!DateTime.TryParseExact(
+
+                FormDateOfBirth,
+
+                "yyyy-MM-dd",
+
+                CultureInfo.InvariantCulture,
+
+                DateTimeStyles.None,
+
+                out var dob))
+        {
+            Error = "Ngày sinh không hợp lệ.";
+
+            return;
+        }
+
+        if (dob.Date > VietnamToday ||
+            dob.Date < VietnamToday.AddYears(-150))
+        {
+            Error = "Ngày sinh không hợp lệ.";
+
+            return;
+        }
+
+        // ==================== GENDER ====================
+
+        if (FormGender is not ("Male" or "Female" or "Other"))
+        {
+            Error = "Giới tính không hợp lệ.";
+
+            return;
+        }
+
+        // ==================== PHONE ====================
+
+        if (!string.IsNullOrWhiteSpace(phone) &&
+
+            !Regex.IsMatch(
+                phone,
+                @"^\+?[0-9]{9,15}$"))
+        {
+            Error =
+                "Số điện thoại phải gồm 9–15 chữ số.";
+
+            return;
+        }
+
+        // ==================== EMAIL VALIDATION ====================
+
+        if (!string.IsNullOrWhiteSpace(email) &&
+
+            (email.Length > 100 ||
+
+             !new EmailAddressAttribute().IsValid(email)))
+        {
+            Error =
+                "Email không hợp lệ hoặc vượt quá 100 ký tự.";
+
+            return;
+        }
+
+        // ==================== ADDRESS ====================
+
+        if (address.Length > 250)
+        {
+            Error =
+                "Địa chỉ không được vượt quá 250 ký tự.";
+
+            return;
+        }
+
+        if (ShowEdit && EditingPatientId <= 0)
+        {
+            Error = "Mã bệnh nhân không hợp lệ.";
+
+            return;
+        }
+
+        Busy = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var payload = new
+            {
+                FullName = fullName,
+
+                DateOfBirth = dob.Date,
+
+                Gender = FormGender,
+
+                Phone = string.IsNullOrWhiteSpace(phone)
+                    ? null
+                    : phone,
+
+                // Gửi Email xuống Backend.
+
+                Email = string.IsNullOrWhiteSpace(email)
+                    ? null
+                    : email,
+
+                Address = string.IsNullOrWhiteSpace(address)
+                    ? null
+                    : address
+            };
+
+            if (ShowCreate)
+            {
+                await Api.PostAsync<JsonElement>(
+
+                    "api/Patients",
+
+                    payload,
+
+                    token);
+
+                Success =
+                    "Thêm bệnh nhân thành công.";
+            }
+            else
+            {
+                await Api.PutAsync<JsonElement>(
+
+                    $"api/Patients/{EditingPatientId}",
+
+                    payload,
+
+                    token);
+
+                Success =
+                    "Cập nhật bệnh nhân thành công.";
+            }
+
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+        }
+        catch
+        {
+            Error =
+                "Không thể xác nhận kết quả lưu bệnh nhân. " +
+                "Vui lòng kiểm tra lại danh sách.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+
+        if (Error is null)
+        {
+            var message = Success;
+
+            await LoadPatientsAsync();
+
+            if (Error is null)
+                Success = message;
+        }
+    }
+
+    // ==================== PAGINATION ====================
+
+    private void ResetPagination()
+    {
+        Page = 1;
+    }
+
+    private void PreviousPage()
+    {
+        if (Page > 1)
+            Page--;
+    }
+
+    private void NextPage()
+    {
+        if (Page < TotalPages)
+            Page++;
+    }
+
+    // ==================== JSON HELPERS ====================
+
+    private static JsonElement GetProperty(
+        JsonElement json,
+        string name)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var property in json.EnumerateObject())
+        {
+            if (property.Name.Equals(
+
+                    name,
+
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Value;
+            }
+        }
+
+        return default;
+    }
+
+    private static JsonElement Unwrap(JsonElement json)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return json;
+
+        var data = GetProperty(json, "data");
+
+        return data.ValueKind is JsonValueKind.Object
+            or JsonValueKind.Array
+
+            ? data
+
+            : json;
+    }
+
+    private static string ReadString(
+        JsonElement json,
+        string key)
+    {
+        var value = GetProperty(json, key);
+
+        return value.ValueKind is
+            JsonValueKind.Null or JsonValueKind.Undefined
+
+            ? ""
+
+            : value.ToString();
+    }
+
+    private static int ReadInt(
+        JsonElement json,
+        string key)
+    {
+        return int.TryParse(
+            ReadString(json, key),
+            out var result)
+
+            ? result
+
+            : 0;
+    }
+
+    private static int? ReadNullableInt(
+        JsonElement json,
+        string key)
+    {
+        var value = ReadString(json, key);
+
+        return int.TryParse(value, out var result)
+
+            ? result
+
+            : null;
+    }
+
+    private static DateTime ReadDate(
+        JsonElement json,
+        string key)
+    {
+        return DateTime.TryParse(
+
+            ReadString(json, key),
+
+            CultureInfo.InvariantCulture,
+
+            DateTimeStyles.None,
+
+            out var result)
+
+            ? result
+
+            : default;
+    }
+
+    // ==================== PARSE PATIENT ====================
+
+    private static PatientRow ParsePatient(JsonElement json)
+    {
+        return new PatientRow
+        {
+            Id = ReadInt(json, "id"),
+
+            UserId = ReadNullableInt(json, "userId"),
+
+            FullName = ReadString(json, "fullName"),
+
+            DateOfBirth = ReadDate(json, "dateOfBirth"),
+
+            Gender = ReadString(json, "gender"),
+
+            Phone = ReadString(json, "phone"),
+
+            Email = ReadString(json, "email"),
+
+            Address = ReadString(json, "address")
+        };
+    }
+
+    // ==================== DISPLAY ====================
+
+    private static string Display(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+
+            ? "Chưa cập nhật"
+
+            : value;
+    }
+
+    private static string FormatDate(DateTime value)
+    {
+        return value == default
+
+            ? "—"
+
+            : value.ToString("dd/MM/yyyy");
+    }
+
+    private static string GenderLabel(string gender)
+    {
+        return gender.Trim().ToLowerInvariant() switch
+        {
+            "male" => "Nam",
+
+            "female" => "Nữ",
+
+            "other" => "Khác",
+
+            _ => gender
+        };
+    }
+
+    // ==================== MODEL ====================
+
+    private sealed class PatientRow
+    {
+        public int Id { get; set; }
+
+        public int? UserId { get; set; }
+
+        public string FullName { get; set; } = "";
+
+        public DateTime DateOfBirth { get; set; }
+
+        public string Gender { get; set; } = "";
+
+        public string? Phone { get; set; }
+
+        public string? Email { get; set; }
+
+        public string? Address { get; set; }
+    }
+}

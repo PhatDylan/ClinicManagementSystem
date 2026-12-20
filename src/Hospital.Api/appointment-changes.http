@@ -1,0 +1,28 @@
+@baseUrl = http://localhost:5150
+@patientToken = replace-with-a-patient-access-token
+@receptionistToken = replace-with-a-receptionist-access-token
+@patientAppointmentId = 5008
+@doctorId = 2
+@doctorScheduleId = 3
+@consultationRoomId = 2
+@appointmentDate = 2026-12-18T03:00:00Z
+
+### Find slots for the signed-in patient's appointment, excluding its current slot
+GET {{baseUrl}}/api/appointments/available-slots?doctorId={{doctorId}}&excludeAppointmentId={{patientAppointmentId}}
+Authorization: Bearer {{patientToken}}
+
+### Reschedule the signed-in patient's future booked appointment
+PATCH {{baseUrl}}/api/appointments/patient/me/{{patientAppointmentId}}/reschedule
+Authorization: Bearer {{patientToken}}
+Content-Type: application/json
+
+{
+  "doctorId": {{doctorId}},
+  "appointmentDate": "{{appointmentDate}}",
+  "doctorScheduleId": {{doctorScheduleId}},
+  "consultationRoomId": {{consultationRoomId}}
+}
+
+### Mark today's past unchecked bookings as missed
+PATCH {{baseUrl}}/api/appointments/close-day/missed
+Authorization: Bearer {{receptionistToken}}

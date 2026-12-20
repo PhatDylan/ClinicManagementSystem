@@ -1,0 +1,50 @@
+@baseUrl = http://localhost:5150
+@doctorToken = replace-with-a-doctor-access-token
+@adminToken = replace-with-an-admin-access-token
+@receptionistToken = replace-with-a-receptionist-access-token
+
+### Use an active Friday shift ID to notify Admin and receptionists about one date only
+POST {{baseUrl}}/api/notifications/doctor-schedule-absence
+Authorization: Bearer {{doctorToken}}
+Content-Type: application/json
+
+{
+  "doctorScheduleId": 1,
+  "requestedDate": "2026-12-18",
+  "reason": "Tham dự hội thảo chuyên môn y khoa"
+}
+
+### Load dispatch details for the reported date
+GET {{baseUrl}}/api/doctorSchedules/1/dispatch-context?date=2026-12-18
+Authorization: Bearer {{adminToken}}
+
+### Assign a substitute doctor for this date and update existing bookings
+POST {{baseUrl}}/api/doctorSchedules/1/dispatch
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "substituteDoctorId": 2,
+  "consultationRoomId": 1,
+  "date": "2026-12-18",
+  "startTime": "08:00:00",
+  "endTime": "12:00:00",
+  "updateRecurringSchedule": false,
+  "notifyAffectedUsers": true
+}
+
+### Find a replacement slot while excluding the affected appointment itself
+GET {{baseUrl}}/api/appointments/available-slots?doctorId=2&patientId=5&date=2026-12-18&excludeAppointmentId=5008
+Authorization: Bearer {{receptionistToken}}
+
+### Move one affected appointment to the selected available slot
+PATCH {{baseUrl}}/api/appointments/5008/reschedule
+Authorization: Bearer {{receptionistToken}}
+Content-Type: application/json
+
+{
+  "doctorId": 2,
+  "appointmentDate": "2026-12-18T01:00:00Z",
+  "doctorScheduleId": 3,
+  "consultationRoomId": 2
+}

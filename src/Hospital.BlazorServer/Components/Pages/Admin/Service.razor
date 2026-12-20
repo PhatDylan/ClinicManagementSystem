@@ -1,0 +1,1146 @@
+@page "/admin/services"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using System.Text
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Quản lý dịch vụ – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="ServicesChanged" OnChanged="LoadAsync" />
+
+<SectionHeader Title="Quản lý dịch vụ phòng khám"
+               Subtitle="Quản lý danh mục khám chuyên khoa, xét nghiệm, chẩn đoán và thủ thuật" />
+
+<div class="admin-toolbar">
+    <input class="admin-input" placeholder="Tìm mã, tên hoặc mô tả dịch vụ..." @bind="Search" @bind:event="oninput"
+           @bind:after="ResetPage" />
+
+    <div class="doctor-actions">
+        <button class="button-outline" disabled="@(Loading || Saving)" @onclick="LoadAsync">
+            Làm mới
+        </button>
+
+        <button class="button-primary" disabled="@Saving" @onclick="OpenCreate">
+            + Thêm dịch vụ
+        </button>
+    </div>
+</div>
+
+<div class="metric-grid">
+    <button class="metric-card service-metric clinic-ui-metric clinic-ui-tone-blue" @onclick="ClearFilters">
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Tổng dịch vụ
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <rect x="4" y="3" width="16" height="18" rx="2" />
+                    <path d="M8 7h8M8 12h8M8 17h8" />
+                </svg>
+            </span>
+        </span>
+
+        <b>@Services.Count</b>
+
+        <small>Toàn bộ danh mục</small>
+    </button>
+
+    <button class="metric-card service-metric clinic-ui-metric clinic-ui-tone-green"
+            @onclick='() => QuickFilter("all", "active")'>
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Đang hoạt động
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="m8 12 3 3 5-6" />
+                </svg>
+            </span>
+        </span>
+
+        <b style="color:#25805f">@Services.Count(s => s.IsActive)</b>
+
+        <small>Có thể sử dụng</small>
+    </button>
+
+    @foreach (var category in Categories.Where(c =>
+        c.Key != "Unclassified"))
+    {
+        <button
+            class="metric-card service-metric clinic-ui-metric @(category.Key == "Consultation" ? "clinic-ui-tone-blue" : "clinic-ui-tone-purple")"
+            @onclick='() => QuickFilter(category.Key, "active")'>
+            <span class="clinic-stat-heading">
+                <span class="clinic-stat-label">
+                    @category.Label
+                </span>
+                <span class="clinic-stat-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                         stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true" focusable="false">
+                        <rect x="3" y="5" width="18" height="16" rx="3" />
+                        <path d="M9 5V3h6v2M12 10v7M8.5 13.5h7" />
+                    </svg>
+                </span>
+            </span>
+
+            <b>
+                @Services.Count(s =>
+                    s.IsActive && s.Category == category.Key)
+            </b>
+
+            <small>Dịch vụ đang hoạt động</small>
+        </button>
+    }
+</div>
+
+@if (ShowForm)
+{
+    <ClinicDetailModal Title="@(EditingId.HasValue ? "Cập nhật dịch vụ" : "Thêm dịch vụ mới")" OnClose="CloseForm"
+                       CanClose="@(!Saving)" ErrorMessage="@Error" SuccessMessage="@Success">
+
+        <section class="panel service-form-panel">
+            <div class="panel-head">
+                <div>
+                    <h2>
+                        @(EditingId.HasValue
+                            ? "Cập nhật dịch vụ"
+                            : "Thêm dịch vụ mới")
+                    </h2>
+
+                    <p>Phân loại dịch vụ trước khi sử dụng trong lịch khám.</p>
+                </div>
+
+                <button class="button-outline" disabled="@Saving" @onclick="CloseForm">
+                    Đóng
+                </button>
+            </div>
+
+            <EditForm @key="Form" Model="Form" OnValidSubmit="SaveAsync" FormName="ServiceForm">
+
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <fieldset disabled="@Saving" style="border:0;padding:0;min-width:0">
+
+                    <div class="admin-form-grid">
+                        <label>
+                            Tên dịch vụ *
+                            <InputText class="admin-input" @bind-Value="Form.Name" />
+                        </label>
+
+                        <label>
+                            Giá dịch vụ (VNĐ) *
+                            <InputNumber class="admin-input" min="0" step="1000" @bind-Value="Form.Price" />
+                        </label>
+
+                        <label class="admin-form-full">
+                            Mô tả
+                            <InputTextArea class="admin-input" rows="3" @bind-Value="Form.Description" />
+                        </label>
+
+                        <div class="admin-form-full service-category-box">
+                            <label>
+                                Nhóm dịch vụ *
+
+                                <InputSelect class="admin-input" @bind-Value="Form.Category">
+                                    <option value="Unclassified">
+                                        -- Chọn nhóm dịch vụ --
+                                    </option>
+
+                                    @foreach (var category in Categories
+                                        .Where(c => c.Key != "Unclassified"))
+                                    {
+                                        <option value="@category.Key">
+                                            @category.Label
+                                        </option>
+                                    }
+                                </InputSelect>
+                            </label>
+
+                            <div class="service-category-help">
+                                <strong>@CategoryLabel(Form.Category)</strong>
+                                <p>@CategoryDescription(Form.Category)</p>
+                            </div>
+
+                            <small class="small-muted">
+                                Backend tự xác định RequiresLabResult
+                                dựa trên nhóm dịch vụ.
+                            </small>
+                        </div>
+                    </div>
+
+                    @if (EditingId.HasValue)
+                    {
+                        <div class="service-edit-notice">
+                            Dịch vụ đã có chỉ định hoặc thuộc gói xét nghiệm
+                            có thể không được đổi nhóm. Nếu API trả 409,
+                            hãy giữ bản ghi cũ và tạo dịch vụ mới phù hợp.
+                        </div>
+                    }
+
+                    @if (DuplicateService is { } duplicate)
+                    {
+                        <div class="service-edit-notice">
+                            Đã có dịch vụ cùng tên đang hoạt động
+                            trong nhóm này (#@duplicate.Id).
+                            Vui lòng kiểm tra để tránh tạo trùng.
+                        </div>
+                    }
+
+                    <div class="doctor-actions" style="margin-top:20px">
+                        <button type="submit" class="button-primary" disabled="@(Saving || Success is not null)">
+                            @(Saving
+                                ? "Đang lưu..."
+                                : EditingId.HasValue
+                                    ? "Lưu thay đổi"
+                                    : "Tạo dịch vụ")
+                        </button>
+
+                        <button type="button" class="button-outline" @onclick="CloseForm">
+                            Hủy
+                        </button>
+                    </div>
+                </fieldset>
+            </EditForm>
+        </section>
+    </ClinicDetailModal>
+}
+
+@if (StatusTarget is not null)
+{
+    <section class="panel service-confirm-panel" style="margin:20px 0">
+        <div class="panel-head">
+            <div>
+                <h2>Xác nhận trạng thái dịch vụ</h2>
+            </div>
+        </div>
+
+        <p>
+            Bạn có chắc muốn
+            <strong>
+                @(StatusTarget.IsActive
+                    ? "ngừng hoạt động"
+                    : "kích hoạt lại")
+            </strong>
+            dịch vụ <strong>@StatusTarget.Name</strong>?
+        </p>
+
+        <p class="small-muted">
+            Việc thay đổi trạng thái không xóa lịch sử chỉ định
+            và hóa đơn đã lập.
+        </p>
+
+        <div class="doctor-actions">
+            <button class="button-primary" disabled="@(Saving || Success is not null)" @onclick="ConfirmStatusAsync">
+                Xác nhận
+            </button>
+
+            <button class="button-outline" disabled="@Saving" @onclick="CancelStatus">
+                Hủy
+            </button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Error))
+        {
+            <div class="error-banner" role="alert">@Error</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Success))
+        {
+            <div class="success-banner" role="status">@Success</div>
+        }
+    </section>
+}
+
+<section class="panel" style="margin-top:20px">
+    @if (ListError is not null)
+    {
+        <div class="error-banner">@ListError</div>
+    }
+    <div class="panel-head">
+        <div>
+            <h2>Danh sách dịch vụ</h2>
+            <p>@FilteredServices.Count / @Services.Count dịch vụ phù hợp</p>
+        </div>
+    </div>
+
+    <div class="service-filter-box clinic-ui-filter">
+        <div class="service-filter-header">
+            <div class="service-filter-title">
+                <div class="service-filter-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round">
+                        <path d="M4 6h16M7 12h10M10 18h4" />
+                    </svg>
+                </div>
+
+                <div>
+                    <strong>Bộ lọc dịch vụ</strong>
+                    <small>Phân loại và tìm kiếm danh mục</small>
+                </div>
+            </div>
+
+            <button class="button-outline" @onclick="ClearFilters">
+                Đặt lại bộ lọc
+            </button>
+        </div>
+
+        <div class="service-filter-grid">
+            <label>
+                Nhóm dịch vụ
+                <select class="admin-input" @bind="TypeFilter" @bind:after="ResetPage">
+                    <option value="all">Tất cả nhóm</option>
+
+                    @foreach (var category in Categories)
+                    {
+                        <option value="@category.Key">
+                            @category.Label (@CountCategory(category.Key))
+                        </option>
+                    }
+                </select>
+            </label>
+
+            <label>
+                Trạng thái hoạt động
+                <select class="admin-input" @bind="StatusFilter" @bind:after="ResetPage">
+                    <option value="all">Tất cả trạng thái</option>
+                    <option value="active">Đang hoạt động</option>
+                    <option value="inactive">Ngừng hoạt động</option>
+                </select>
+            </label>
+
+            <label>
+                Yêu cầu kết quả
+                <select class="admin-input" @bind="ResultFilter" @bind:after="ResetPage">
+                    <option value="all">Tất cả</option>
+                    <option value="yes">Có yêu cầu kết quả</option>
+                    <option value="no">Không yêu cầu kết quả</option>
+                </select>
+            </label>
+
+            <label>
+                Sắp xếp
+                <select class="admin-input" @bind="SortBy" @bind:after="ResetPage">
+                    <option value="active">Đang hoạt động trước</option>
+                    <option value="newest">ID giảm dần</option>
+                    <option value="name">Tên A-Z</option>
+                    <option value="priceAsc">Giá tăng dần</option>
+                    <option value="priceDesc">Giá giảm dần</option>
+                </select>
+            </label>
+
+            <label>
+                Số dòng / trang
+                <select class="admin-input" @bind="PageSize" @bind:after="ResetPage">
+                    <option value="10">10 dòng</option>
+                    <option value="20">20 dòng</option>
+                    <option value="50">50 dòng</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="service-filter-footer">
+            <span>
+                Tìm thấy <strong>@FilteredServices.Count</strong> dịch vụ
+            </span>
+
+            @if (TypeFilter != "all")
+            {
+                <span class="service-filter-chip">
+                    @CategoryLabel(TypeFilter)
+                </span>
+            }
+
+            @if (StatusFilter != "all")
+            {
+                <span class="service-filter-chip">
+                    @(StatusFilter == "active"
+                        ? "Đang hoạt động"
+                        : "Ngừng hoạt động")
+                </span>
+            }
+
+            @if (ResultFilter != "all")
+            {
+                <span class="service-filter-chip">
+                    @(ResultFilter == "yes"
+                        ? "Có yêu cầu kết quả"
+                        : "Không yêu cầu kết quả")
+                </span>
+            }
+        </div>
+    </div>
+
+    @if (Loading && Services.Count == 0)
+    {
+        <div class="skeleton-line">
+            Đang tải danh mục dịch vụ...
+        </div>
+    }
+    else if (FilteredServices.Count == 0)
+    {
+        <div class="empty-table">
+            <p>Không tìm thấy dịch vụ phù hợp.</p>
+
+            <button class="button-outline" @onclick="ClearFilters">
+                Xóa bộ lọc
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mã</th>
+                        <th>Tên dịch vụ</th>
+                        <th>Nhóm</th>
+                        <th>Yêu cầu kết quả</th>
+                        <th>Giá</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var item in PagedServices)
+                    {
+                        <tr @key="item.Id">
+                            <td>#@item.Id</td>
+
+                            <td>
+                                <strong>@item.Name</strong>
+
+                                <div class="small-muted">
+                                    @(string.IsNullOrWhiteSpace(item.Description)
+                                        ? "Chưa có mô tả"
+                                        : item.Description)
+                                </div>
+                            </td>
+
+                            <td>
+                                <span class="@CategoryCss(item.Category)">
+                                    @CategoryLabel(item.Category)
+                                </span>
+                            </td>
+
+                            <td>
+                                <span class="@(item.RequiresLabResult
+                                      ? "service-result-required"
+                                      : "small-muted")">
+                                    @(item.RequiresLabResult ? "Có" : "Không")
+                                </span>
+                            </td>
+
+                            <td>
+                                <strong class="service-money">
+                                    @Money(item.Price)
+                                </strong>
+                            </td>
+
+                            <td>
+                                <span class="admin-tag @(item.IsActive
+                                      ? "success" : "muted")">
+                                    @(item.IsActive
+                                        ? "Hoạt động"
+                                        : "Ngừng hoạt động")
+                                </span>
+                            </td>
+
+                            <td>
+                                <div class="doctor-actions">
+
+                                    <button type="button" class="button-outline clinic-action-edit" disabled="@Saving"
+                                            @onclick="() => OpenEdit(item)">
+                                        Sửa
+                                    </button>
+
+                                    <button type="button" class="@(item.IsActive
+                                                ? "button-outline clinic-action-danger"
+                                                : "button-outline clinic-action-success")" disabled="@Saving" @onclick="() => OpenStatus(item)">
+
+                                        @(item.IsActive
+                                            ? "Ngừng hoạt động"
+                                            : "Kích hoạt")
+
+                                    </button>
+
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="admin-pagination">
+            <span class="small-muted">
+                Trang @CurrentPage / @TotalPages
+            </span>
+
+            <div class="doctor-actions">
+                <button class="button-outline" disabled="@(CurrentPage <= 1)" @onclick="PreviousPage">
+                    Trước
+                </button>
+
+                <button class="button-outline" disabled="@(CurrentPage >= TotalPages)" @onclick="NextPage">
+                    Sau
+                </button>
+            </div>
+        </div>
+    }
+</section>
+
+<style>
+    .service-metric {
+        cursor: pointer;
+        text-align: left;
+    }
+
+    .service-metric:hover {
+        background: #edf6ff;
+        outline: 1px solid #b9d4f0;
+    }
+
+    .service-filter-box {
+        margin: 18px 0 25px;
+        padding: 20px;
+        background: #f5f9fd;
+        border: 1px solid #dce8f5;
+        border-radius: 13px;
+    }
+
+    .service-filter-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin-bottom: 22px;
+    }
+
+    .service-filter-title {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .service-filter-icon {
+        display: grid;
+        place-items: center;
+        width: 43px;
+        height: 43px;
+        border-radius: 10px;
+        background: #e1edfc;
+        color: #1769aa;
+    }
+
+    .service-filter-title strong {
+        color: #173e65;
+        font-size: 15px;
+    }
+
+    .service-filter-title small {
+        display: block;
+        margin-top: 6px;
+        color: #8496a8;
+        font-size: 12px;
+    }
+
+    .service-filter-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+    }
+
+    .service-filter-grid label,
+    .service-category-box label {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        color: #526f8a;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .service-filter-grid select {
+        background: white;
+        width: 100%;
+    }
+
+    .service-filter-footer {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 9px;
+        margin-top: 18px;
+        padding-top: 15px;
+        border-top: 1px solid #dce8f5;
+        font-size: 12px;
+        color: #71869e;
+    }
+
+    .service-filter-chip {
+        padding: 5px 10px;
+        border-radius: 6px;
+        background: #e1edfc;
+        color: #1769aa;
+        font-weight: 600;
+    }
+
+    .service-category-tag {
+        display: inline-flex;
+        padding: 7px 10px;
+        border-radius: 7px;
+        background: #e5f0fc;
+        color: #1769aa;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .service-category-tag.unclassified {
+        background: #edf1f5;
+        color: #71869e;
+    }
+
+    .service-result-required {
+        font-size: 12px;
+        font-weight: 600;
+        color: #1769aa;
+    }
+
+    .service-money {
+        color: #173e65;
+        white-space: nowrap;
+    }
+
+    .service-category-box {
+        padding: 18px;
+        background: #f5f9fd;
+        border: 1px solid #dce8f5;
+        border-radius: 12px;
+    }
+
+    .service-category-help {
+        margin: 12px 0;
+        padding: 14px;
+        border-radius: 9px;
+        background: #e8f2fc;
+        color: #315a7e;
+    }
+
+    .service-category-help p {
+        margin: 7px 0 0;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    .service-edit-notice {
+        margin-top: 15px;
+        padding: 14px;
+        background: #fff6e8;
+        border: 1px solid #f0deb9;
+        border-radius: 9px;
+        color: #946020;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+
+    @@media(max-width:950px) {
+        .service-filter-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media(max-width:550px) {
+        .service-filter-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@code {
+    private List<ServiceRow> Services = [];
+
+    private string Search = "";
+    private string TypeFilter = "all";
+    private string StatusFilter = "all";
+    private string ResultFilter = "all";
+    private string SortBy = "active";
+
+    private string? Error;
+    private string? Success;
+    private string? ListError;
+
+    private bool Loading;
+    private bool Saving;
+    private bool ShowForm;
+
+    private int? EditingId;
+    private ServiceRow? StatusTarget;
+
+    private ServiceForm Form = new();
+
+    private int PageSize = 10;
+    private int CurrentPage = 1;
+
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+
+    private readonly (string Key, string Label)[] Categories =
+    [
+        ("Consultation", "Khám chuyên khoa"),
+        ("Laboratory", "Xét nghiệm"),
+        ("Imaging", "Chẩn đoán hình ảnh"),
+        ("Procedure", "Thủ thuật / Điều trị"),
+        ("Unclassified", "Chưa phân loại")
+    ];
+
+    // ==================== FILTER ====================
+
+    private List<ServiceRow> FilteredServices
+    {
+        get
+        {
+            var keyword = Normalize(Search.Trim().TrimStart('#'));
+
+            var query = Services
+                .Where(s =>
+                    keyword.Length == 0 ||
+                    Normalize(s.Name).Contains(keyword) ||
+                    Normalize(s.Description).Contains(keyword) ||
+                    s.Id.ToString().Contains(keyword))
+                .Where(s =>
+                    TypeFilter == "all" ||
+                    s.Category.Equals(
+                        TypeFilter,
+                        StringComparison.OrdinalIgnoreCase))
+                .Where(s =>
+                    StatusFilter == "all" ||
+                    (StatusFilter == "active" && s.IsActive) ||
+                    (StatusFilter == "inactive" && !s.IsActive))
+                .Where(s =>
+                    ResultFilter == "all" ||
+                    (ResultFilter == "yes" && s.RequiresLabResult) ||
+                    (ResultFilter == "no" && !s.RequiresLabResult));
+
+            return SortBy switch
+            {
+                "newest" => query.OrderByDescending(s => s.Id).ToList(),
+
+                "name" => query.OrderBy(s => s.Name)
+                               .ThenBy(s => s.Id).ToList(),
+
+                "priceAsc" => query.OrderBy(s => s.Price)
+                                   .ThenBy(s => s.Id).ToList(),
+
+                "priceDesc" => query.OrderByDescending(s => s.Price)
+                                    .ThenBy(s => s.Id).ToList(),
+
+                _ => query.OrderByDescending(s => s.IsActive)
+                          .ThenBy(s => s.Name)
+                          .ThenBy(s => s.Id)
+                          .ToList()
+            };
+        }
+    }
+
+    private int CountCategory(string category) =>
+        Services.Count(s => s.Category == category);
+
+    private int TotalPages =>
+        Math.Max(1, (int)Math.Ceiling(
+            FilteredServices.Count / (double)PageSize));
+
+    private IEnumerable<ServiceRow> PagedServices =>
+        FilteredServices
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+            .Take(PageSize);
+
+    private void ResetPage() => CurrentPage = 1;
+
+    private void PreviousPage() =>
+        CurrentPage = Math.Max(1, CurrentPage - 1);
+
+    private void NextPage() =>
+        CurrentPage = Math.Min(TotalPages, CurrentPage + 1);
+
+    private void ClearFilters()
+    {
+        Search = "";
+        TypeFilter = "all";
+        StatusFilter = "all";
+        ResultFilter = "all";
+        SortBy = "active";
+        PageSize = 10;
+        ResetPage();
+    }
+
+    private void QuickFilter(string type, string status)
+    {
+        Search = "";
+        TypeFilter = type;
+        StatusFilter = status;
+        ResultFilter = "all";
+        ResetPage();
+    }
+
+    // Cảnh báo trùng tên, không thay thế validation Backend.
+
+    private ServiceRow? DuplicateService =>
+        string.IsNullOrWhiteSpace(Form.Name)
+            ? null
+            : Services.FirstOrDefault(s =>
+                s.IsActive &&
+                s.Id != EditingId &&
+                s.Category == Form.Category &&
+                string.Equals(
+                    s.Name.Trim(),
+                    Form.Name.Trim(),
+                    StringComparison.OrdinalIgnoreCase));
+
+    // ==================== LOAD ====================
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state = await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new ApiException(
+                "Phiên đăng nhập hết hạn.", 401);
+    }
+
+    private async Task LoadAsync()
+    {
+        await _loadGate.WaitAsync();
+
+        Loading = true;
+        ListError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            Services = await Api.GetAsync<List<ServiceRow>>(
+                "api/Services/manage",
+                token) ?? [];
+
+            CurrentPage = Math.Clamp(CurrentPage, 1, TotalPages);
+        }
+        catch (Exception ex)
+        {
+            ListError = "Không tải được danh mục dịch vụ: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+            _loadGate.Release();
+        }
+    }
+
+    // ==================== FORM ====================
+
+    private void OpenCreate()
+    {
+        if (Saving)
+            return;
+
+        Error = null;
+        Success = null;
+        StatusTarget = null;
+        EditingId = null;
+
+        Form = new ServiceForm();
+        ShowForm = true;
+    }
+
+    private void OpenEdit(ServiceRow service)
+    {
+        if (Saving)
+            return;
+
+        Error = null;
+        Success = null;
+        StatusTarget = null;
+        EditingId = service.Id;
+
+        Form = new ServiceForm
+        {
+            Name = service.Name,
+            Description = service.Description,
+            Price = service.Price,
+            Category = service.Category
+        };
+
+        ShowForm = true;
+    }
+
+    private void CloseForm()
+    {
+        if (!Saving)
+            ResetForm();
+    }
+
+    private void ResetForm()
+    {
+        ShowForm = false;
+        EditingId = null;
+        Form = new();
+    }
+
+    // ==================== SAVE ====================
+
+    private async Task SaveAsync()
+    {
+        if (Saving)
+            return;
+
+        Error = null;
+        Success = null;
+
+        if (Form.Category is not (
+            "Consultation" or
+            "Laboratory" or
+            "Imaging" or
+            "Procedure"))
+        {
+            Error = "Vui lòng chọn nhóm dịch vụ hợp lệ.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Form.Name))
+        {
+            Error = "Tên dịch vụ không được để trống.";
+            return;
+        }
+
+        Saving = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var category = Form.Category;
+            var creating = !EditingId.HasValue;
+
+            var payload = new
+            {
+                name = Form.Name.Trim(),
+
+                description =
+                    string.IsNullOrWhiteSpace(Form.Description)
+                        ? null
+                        : Form.Description.Trim(),
+
+                price = Form.Price,
+                category
+            };
+
+            if (EditingId.HasValue)
+            {
+                await Api.PutAsync<ServiceRow>(
+                    $"api/Services/{EditingId.Value}",
+                    payload,
+                    token);
+
+                Success = "Cập nhật dịch vụ thành công.";
+            }
+            else
+            {
+                await Api.PostAsync<ServiceRow>(
+                    "api/Services",
+                    payload,
+                    token);
+
+                Success = "Tạo dịch vụ thành công.";
+            }
+
+            if (creating)
+            {
+                ClearFilters();
+                TypeFilter = category;
+                SortBy = "newest";
+            }
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== CHANGE STATUS ====================
+
+    private void OpenStatus(ServiceRow service)
+    {
+        if (Saving)
+            return;
+
+        Error = null;
+        Success = null;
+
+        ResetForm();
+
+        StatusTarget = service;
+    }
+
+    private void CancelStatus()
+    {
+        if (!Saving)
+            StatusTarget = null;
+    }
+
+    private async Task ConfirmStatusAsync()
+    {
+        if (Saving || StatusTarget is null)
+            return;
+
+        Saving = true;
+        Error = null;
+        Success = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            if (StatusTarget.IsActive)
+            {
+                await Api.PatchAsync<bool>(
+                    $"api/Services/{StatusTarget.Id}/deactivate",
+                    new { },
+                    token);
+
+                Success = "Đã ngừng hoạt động dịch vụ.";
+            }
+            else
+            {
+                await Api.PatchAsync<ServiceRow>(
+                    $"api/Services/{StatusTarget.Id}/activate",
+                    new { },
+                    token);
+
+                Success = "Đã kích hoạt lại dịch vụ.";
+            }
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== LABELS ====================
+
+    private static string CategoryLabel(string category) =>
+        category switch
+        {
+            "Consultation" => "Khám chuyên khoa",
+            "Laboratory" => "Xét nghiệm",
+            "Imaging" => "Chẩn đoán hình ảnh",
+            "Procedure" => "Thủ thuật / Điều trị",
+            _ => "Chưa phân loại"
+        };
+
+    private static string CategoryDescription(string category) =>
+        category switch
+        {
+            "Consultation" =>
+                "Ví dụ: Khám ngoại khoa, khám tim mạch. " +
+                "Không yêu cầu kết quả xét nghiệm.",
+
+            "Laboratory" =>
+                "Ví dụ: Xét nghiệm máu, nước tiểu. " +
+                "Có thể đưa vào gói xét nghiệm.",
+
+            "Imaging" =>
+                "Ví dụ: Siêu âm, X-quang. " +
+                "Cần kết quả chẩn đoán theo chỉ định.",
+
+            "Procedure" =>
+                "Dịch vụ thủ thuật hoặc điều trị thông thường.",
+
+            _ => "Vui lòng chọn đúng nhóm dịch vụ."
+        };
+
+    private static string CategoryCss(string category) =>
+        category == "Unclassified"
+            ? "service-category-tag unclassified"
+            : "service-category-tag";
+
+    private static string Money(decimal amount) =>
+        amount.ToString(
+            "N0",
+            CultureInfo.GetCultureInfo("vi-VN")) + " ₫";
+
+    private static string Normalize(string? value)
+    {
+        var text = (value ?? "").ToLowerInvariant()
+            .Replace('đ', 'd')
+            .Normalize(NormalizationForm.FormD);
+
+        return string.Concat(text.Where(c =>
+            CharUnicodeInfo.GetUnicodeCategory(c) !=
+                UnicodeCategory.NonSpacingMark))
+            .Normalize(NormalizationForm.FormC);
+    }
+
+    // ==================== MODELS ====================
+
+    private sealed class ServiceRow
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public string? Description { get; set; }
+        public decimal Price { get; set; }
+        public string Category { get; set; } = "Unclassified";
+        public bool RequiresLabResult { get; set; }
+        public bool IsActive { get; set; }
+    }
+
+    private sealed class ServiceForm
+    {
+        [Required(ErrorMessage = "Nhập tên dịch vụ.")]
+        [StringLength(150, MinimumLength = 2)]
+        public string Name { get; set; } = "";
+
+        [StringLength(500)]
+        public string? Description { get; set; }
+
+        [Range(typeof(decimal), "0", "9999999999999999.99",
+            ErrorMessage = "Giá dịch vụ không hợp lệ.")]
+        public decimal Price { get; set; }
+
+        [Required]
+        public string Category { get; set; } = "Consultation";
+    }
+}

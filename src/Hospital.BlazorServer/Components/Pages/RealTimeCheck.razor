@@ -1,0 +1,137 @@
+
+@page "/realtime-check"
+@rendermode InteractiveServer
+
+@attribute [Authorize(
+    Roles = "Admin,Receptionist,Doctor,Technician,Pharmacist,Patient")]
+
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+
+@inject ClinicRealtimeClient Realtime
+@inject AuthenticationStateProvider Authentication
+
+@implements IAsyncDisposable
+
+<PageTitle>Kiểm tra SignalR – An Nhiên</PageTitle>
+
+<SectionHeader
+    Title="Kiểm tra SignalR"
+    Subtitle="Trang kiểm tra kết nối thời gian thực" />
+
+<section class="panel">
+
+    <h2>Trạng thái kết nối</h2>
+
+    <p>
+        Tài khoản:
+        <strong>@Username</strong>
+    </p>
+
+    <p>
+        Vai trò:
+        <strong>@Roles</strong>
+    </p>
+
+    <p>
+        SignalR:
+        <strong>
+            @(Realtime.IsConnected
+                ? "Đã kết nối"
+                : "Chưa kết nối")
+        </strong>
+    </p>
+
+    <p>
+        SessionKey:
+        <code>@Realtime.SessionKey</code>
+    </p>
+
+    @if (!string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="error-banner">
+            @Error
+        </div>
+    }
+
+    <button type="button"
+            class="button-primary"
+            disabled="@Connecting"
+            @onclick="ConnectAsync">
+
+        @(Connecting
+            ? "Đang kết nối..."
+            : "Kết nối lại")
+
+    </button>
+
+</section>
+
+@code {
+
+    private string Username = "";
+    private string Roles = "";
+
+    private string? Error;
+    private bool Connecting;
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await ConnectAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ConnectAsync()
+    {
+        if (Connecting)
+            return;
+
+        Connecting = true;
+        Error = null;
+
+        try
+        {
+            var state =
+                await Authentication.GetAuthenticationStateAsync();
+
+            Username =
+                state.User.Identity?.Name ?? "Không xác định";
+
+            Roles = string.Join(
+                ", ",
+                state.User.FindAll(
+                    System.Security.Claims.ClaimTypes.Role)
+                    .Select(c => c.Value));
+
+            var token = state.User
+                .FindFirst("access_token")?.Value;
+
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                throw new InvalidOperationException(
+                    "Không tìm thấy JWT.");
+            }
+
+            await Realtime.ConnectAsync(token);
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Connecting = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Realtime.DisposeAsync();
+    }
+}

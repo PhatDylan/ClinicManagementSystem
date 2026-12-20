@@ -1,0 +1,581 @@
+@inherits LayoutComponentBase
+
+@using System.Security.Claims
+@using Hospital.BlazorServer.Components.Shared
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+
+@implements IDisposable
+
+@inject NavigationManager Navigation
+
+<link rel="stylesheet" href="css/clinic-chat.css" />
+
+<div id="clinic-app-shell" class="app-shell">
+
+    <aside class="sidebar">
+
+        <NavMenu />
+
+    </aside>
+
+    <div class="main-pane">
+
+        <header class="topbar @(IsAdminDashboard ? "topbar-dashboard" : "")">
+
+            <div class="breadcrumb">
+
+                <span>Phòng khám</span>
+
+                <span class="breadcrumb-divider">›</span>
+
+                <strong>@CurrentSection</strong>
+
+            </div>
+
+            @if (IsAdminDashboard)
+            {
+                <div class="topbar-dashboard-filter">
+
+                    <AuthorizeView Roles="Admin">
+
+                        <AdminDashboardFilter />
+
+                    </AuthorizeView>
+
+                </div>
+            }
+
+            <div class="topbar-actions">
+
+                <AuthorizeView>
+
+                    <Authorized Context="currentUser">
+
+                        @{
+                            var role = GetRole(currentUser.User);
+
+                            var profileUrl =
+                                GetProfileUrl(role);
+                        }
+
+                        <NotificationBell
+                            @key="currentUser.User.FindFirst(ClaimTypes.NameIdentifier)?.Value" />
+
+                        <a href="@profileUrl"
+                           class="topbar-profile-link @(IsProfilePage ? "profile-active" : "")"
+                           aria-label="Hồ sơ cá nhân"
+                           title="Xem hồ sơ cá nhân">
+
+                            <span class="user-avatar">
+
+                                @Initials(
+                                    currentUser.User.Identity?.Name)
+
+                            </span>
+
+                            <div class="topbar-user">
+
+                                <strong>
+
+                                    @(currentUser.User.Identity?.Name
+                                        ?? "Người dùng")
+
+                                </strong>
+
+                                <small>@RoleLabel(role)</small>
+
+                            </div>
+
+                            <svg class="topbar-profile-chevron"
+                                 width="15"
+                                 height="15"
+                                 viewBox="0 0 24 24"
+                                 fill="none"
+                                 stroke="currentColor"
+                                 stroke-width="1.8"
+                                 stroke-linecap="round"
+                                 stroke-linejoin="round"
+                                 aria-hidden="true">
+
+                                <path d="m9 18 6-6-6-6" />
+
+                            </svg>
+
+                        </a>
+
+                    </Authorized>
+
+                    <NotAuthorized>
+
+                        <a class="button-outline"
+                           href="/signin">
+
+                            Đăng nhập
+
+                        </a>
+
+                    </NotAuthorized>
+
+                </AuthorizeView>
+
+            </div>
+
+        </header>
+
+        <main class="content">
+
+            @Body
+
+        </main>
+
+    </div>
+
+</div>
+
+@* ==================== PATIENT LIVE CHAT ==================== *@
+
+@if (IsPatientPage)
+{
+    <AuthorizeView Roles="Patient">
+
+        <Authorized Context="patientAuth">
+
+            <PatientChatWidget
+                @key="patientAuth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value" />
+
+        </Authorized>
+
+    </AuthorizeView>
+}
+
+<style>
+
+    /* ==================== PREVENT OVERSCROLL ==================== */
+
+    html:has(.app-shell),
+    body:has(.app-shell) {
+        margin: 0;
+        padding: 0;
+        overscroll-behavior: none !important;
+        overscroll-behavior-x: none !important;
+        overscroll-behavior-y: none !important;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+
+    html:has(.app-shell)::-webkit-scrollbar,
+    body:has(.app-shell)::-webkit-scrollbar {
+        display: none;
+        width: 0;
+        height: 0;
+    }
+
+    /* ==================== APP SHELL ==================== */
+
+    .app-shell {
+        width: 100%;
+        min-height: 100vh;
+        min-height: 100dvh;
+        box-sizing: border-box;
+    }
+
+    .app-shell > .sidebar {
+        overscroll-behavior-y: none;
+    }
+
+    .app-shell > .main-pane {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    /* ==================== FIXED HEADER ==================== */
+
+    .app-shell .main-pane > .topbar {
+        position: sticky !important;
+        top: 0;
+        z-index: 1000;
+        width: 100%;
+        box-sizing: border-box;
+        background: #ffffff;
+        overflow: visible !important;
+    }
+
+    .app-shell .topbar-actions {
+        overflow: visible !important;
+        flex-shrink: 0;
+    }
+
+    /* ==================== PROFILE LINK ==================== */
+
+    #clinic-app-shell .topbar-profile-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px 11px;
+        border: 1px solid transparent;
+        border-radius: 11px;
+        color: inherit;
+        text-decoration: none !important;
+        cursor: pointer;
+        transition:
+            background-color .18s ease,
+            border-color .18s ease;
+    }
+
+    #clinic-app-shell .topbar-profile-link:hover {
+        background: #f0f6fc;
+        border-color: #dce8f3;
+    }
+
+    #clinic-app-shell .topbar-profile-link.profile-active {
+        background: #f2f7fc;
+        border-color: #e0eaf4;
+    }
+
+    #clinic-app-shell .topbar-profile-link:focus-visible {
+        outline: 2px solid #438bc1;
+        outline-offset: 3px;
+    }
+
+    #clinic-app-shell .topbar-profile-link .user-avatar {
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: #dcecff;
+        color: #1769aa;
+        font-size: 13px;
+        font-weight: 750;
+    }
+
+    #clinic-app-shell .topbar-profile-link .topbar-user {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 5px;
+    }
+
+    #clinic-app-shell .topbar-profile-link .topbar-user strong {
+        color: #173e65;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    #clinic-app-shell .topbar-profile-link .topbar-user small {
+        color: #8094aa;
+        font-size: 11px;
+    }
+
+    #clinic-app-shell .topbar-profile-chevron {
+        flex-shrink: 0;
+        color: #8094aa;
+    }
+
+    #clinic-app-shell
+    .topbar-profile-link:hover
+    .topbar-profile-chevron {
+        color: #1769aa;
+    }
+
+    /* ==================== ADMIN DASHBOARD ==================== */
+
+    .app-shell .main-pane > .topbar-dashboard {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        column-gap: 20px;
+        height: auto;
+        min-height: 88px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+    }
+
+    .topbar-dashboard > .breadcrumb {
+        grid-column: 1;
+        white-space: nowrap;
+    }
+
+    .topbar-dashboard > .topbar-dashboard-filter {
+        grid-column: 2;
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .topbar-dashboard > .topbar-actions {
+        grid-column: 3;
+        justify-self: end;
+        gap: 13px;
+    }
+
+    .topbar-dashboard > .topbar-actions .topbar-user {
+        white-space: nowrap;
+    }
+
+    /* ==================== CONTENT ==================== */
+
+    .app-shell .main-pane > .content {
+        width: 100%;
+        max-width: none;
+        min-width: 0;
+        box-sizing: border-box;
+        margin: 0;
+        padding: 38px 42px 70px;
+    }
+
+    .main-pane .table-scroll {
+        max-width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @@media (max-width: 1280px) {
+
+        .app-shell .main-pane > .topbar-dashboard {
+            grid-template-columns: minmax(0, 1fr) auto;
+            row-gap: 12px;
+            column-gap: 12px;
+        }
+
+        .topbar-dashboard > .breadcrumb {
+            grid-column: 1;
+            grid-row: 1;
+        }
+
+        .topbar-dashboard > .topbar-actions {
+            grid-column: 2;
+            grid-row: 1;
+        }
+
+        .topbar-dashboard > .topbar-dashboard-filter {
+            grid-column: 1 / -1;
+            grid-row: 2;
+            justify-content: flex-end;
+        }
+    }
+
+    @@media (max-width: 1200px) {
+
+        .app-shell .main-pane > .topbar {
+            padding-left: 24px;
+            padding-right: 24px;
+        }
+
+        .app-shell .main-pane > .content {
+            padding: 30px 24px 50px;
+        }
+    }
+
+    @@media (max-width: 850px) {
+
+        .app-shell .main-pane > .topbar {
+            padding-left: 17px;
+            padding-right: 17px;
+        }
+
+        .app-shell .main-pane > .content {
+            padding: 25px 17px 40px;
+        }
+
+        .app-shell .main-pane > .topbar-dashboard {
+            min-height: 68px;
+        }
+
+        .topbar-dashboard > .topbar-dashboard-filter {
+            justify-content: flex-start;
+        }
+    }
+
+    @@media (max-width: 480px) {
+
+        .topbar-dashboard > .breadcrumb {
+            font-size: 11px;
+            gap: 7px;
+        }
+
+        .topbar-dashboard > .topbar-actions {
+            gap: 8px;
+        }
+
+        #clinic-app-shell .topbar-profile-link {
+            gap: 7px;
+            padding: 5px;
+        }
+
+        #clinic-app-shell .topbar-profile-chevron {
+            display: none;
+        }
+
+        #clinic-app-shell .topbar-profile-link .user-avatar {
+            width: 36px;
+            height: 36px;
+        }
+
+        #clinic-app-shell .topbar-profile-link .topbar-user {
+            max-width: 90px;
+        }
+
+        #clinic-app-shell .topbar-profile-link .topbar-user strong {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+
+</style>
+
+@code {
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(
+        object? sender,
+        LocationChangedEventArgs args)
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static string GetRole(ClaimsPrincipal user)
+    {
+        var roles = new[]
+        {
+            "Admin",
+            "Doctor",
+            "Receptionist",
+            "Pharmacist",
+            "Technician",
+            "Patient"
+        };
+
+        return roles.FirstOrDefault(user.IsInRole) ?? "";
+    }
+
+    private static string GetProfileUrl(string role)
+    {
+        return role switch
+        {
+            "Patient" => "/patient/profile",
+
+            "Admin" or
+            "Doctor" or
+            "Receptionist" or
+            "Pharmacist" or
+            "Technician" => "/staff/profile",
+
+            _ => "/access-denied"
+        };
+    }
+
+    private static string RoleLabel(string role)
+    {
+        return role switch
+        {
+            "Admin" => "Quản trị viên",
+            "Doctor" => "Bác sĩ",
+            "Receptionist" => "Lễ tân",
+            "Pharmacist" => "Dược sĩ",
+            "Technician" => "Kỹ thuật viên",
+            "Patient" => "Bệnh nhân",
+            _ => "Người dùng"
+        };
+    }
+
+    private bool IsProfilePage =>
+        CurrentPath is "/patient/profile"
+                    or "/staff/profile";
+
+    private string CurrentPath =>
+        Navigation
+            .ToAbsoluteUri(Navigation.Uri)
+            .AbsolutePath
+            .TrimEnd('/')
+            .ToLowerInvariant();
+
+    private bool IsAdminDashboard =>
+        CurrentPath == "/admin/dashboard";
+
+    private bool IsPatientPage =>
+        CurrentPath == "/patient" ||
+        CurrentPath.StartsWith(
+            "/patient/",
+            StringComparison.OrdinalIgnoreCase);
+
+    private string CurrentSection
+    {
+        get
+        {
+            var section = CurrentPath
+                .Split('/')
+                .LastOrDefault();
+
+            return section switch
+            {
+                "dashboard" => "Tổng quan",
+                "profile" => "Hồ sơ cá nhân",
+                "appointments" => "Lịch hẹn",
+                "patients" => "Bệnh nhân",
+                "users" => "Người dùng",
+                "doctors" => "Bác sĩ",
+
+                "doctor-schedules" =>
+                    "Điều phối lịch bác sĩ",
+
+                "clinic-rooms" =>
+                    "Quản lý phòng khám",
+
+                "services" => "Dịch vụ phòng khám",
+                "lab-packages" => "Gói xét nghiệm",
+                "prescriptions" => "Đơn thuốc",
+
+                "medications" or "inventory" =>
+                    "Danh mục thuốc",
+
+                "medication-stock" => "Nhập / xuất kho",
+                "reports" => "Báo cáo",
+                "payments" => "Thu tiền",
+                "invoices" => "Hóa đơn",
+                "lab-results" => "Xét nghiệm",
+                "service-orders" => "Chỉ định",
+                "medical-records" => "Hồ sơ khám",
+                "dispensations" => "Cấp phát thuốc",
+
+                // ==================== LIVE CHAT ====================
+
+                "chat" => "Hỗ trợ trực tuyến",
+
+                "signin" => "Đăng nhập",
+
+                _ => "Tổng quan"
+            };
+        }
+    }
+
+    private static string Initials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "AT";
+
+        return string.Concat(
+            name.Split(
+                    ' ',
+                    StringSplitOptions.RemoveEmptyEntries)
+                .TakeLast(2)
+                .Select(x =>
+                    char.ToUpperInvariant(x[0])));
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

@@ -1,0 +1,10 @@
+<div class="page-heading">
+  <div><div class="eyebrow">@DateTime.Now.ToString("dddd, dd 'tháng' MM, yyyy", new System.Globalization.CultureInfo("vi-VN")).ToUpperInvariant()</div><h1>@Title</h1><p>@Subtitle</p></div>
+  @if (!string.IsNullOrEmpty(ActionUrl)) { <a href="@ActionUrl" class="button-primary">+ @ActionLabel</a> }
+</div>
+@code {
+ [Parameter, EditorRequired] public string Title { get; set; } = "";
+ [Parameter] public string Subtitle { get; set; } = "";
+ [Parameter] public string? ActionUrl { get; set; }
+ [Parameter] public string ActionLabel { get; set; } = "Tạo mới";
+}

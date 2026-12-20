@@ -1,0 +1,418 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using System.Globalization
+
+@{
+    var parsed = Parse(ResultText);
+}
+
+@if (parsed.IsStructured)
+{
+    <div class="lab-sheet-card">
+        <div class="lab-section-title">PHIẾU KẾT QUẢ XÉT NGHIỆM</div>
+
+        @if (parsed.Metadata.Count > 0)
+        {
+            <div class="lab-meta-grid">
+                @foreach (var meta in parsed.Metadata)
+                {
+                    <div class="lab-meta-item">
+                        <span class="lab-meta-label">@meta.Key:</span>
+                        <strong class="lab-meta-val">@meta.Value</strong>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (parsed.Indicators.Count > 0)
+        {
+            <div class="lab-section-title">CÁC CHỈ TIÊU XÉT NGHIỆM</div>
+            <div class="lab-table-wrap">
+                <table class="lab-table">
+                    <thead>
+                        <tr>
+                            <th>Chỉ số xét nghiệm</th>
+                            <th style="text-align: center;">Kết quả</th>
+                            <th style="text-align: center;">Đơn vị</th>
+                            <th style="text-align: center;">Khoảng tham chiếu</th>
+                            <th style="text-align: center;">Đánh giá</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ind in parsed.Indicators)
+                        {
+                            var isAbnormal = ind.Flag != ResultFlag.Normal;
+                            <tr class="@(isAbnormal ? "lab-row-abnormal" : "")">
+                                <td><strong>@ind.Name</strong></td>
+                                <td style="text-align: center;">
+                                    <span class="@(isAbnormal ? "lab-val-danger" : "lab-val-normal")">
+                                        @ind.Value
+                                    </span>
+                                </td>
+                                <td style="text-align: center;">@(string.IsNullOrWhiteSpace(ind.Unit) ? "—" : ind.Unit)</td>
+                                <td style="text-align: center;">@(string.IsNullOrWhiteSpace(ind.ReferenceRange) ? "—" :
+                                                            ind.ReferenceRange)</td>
+                                    <td style="text-align: center;">
+                                        @if (ind.Flag == ResultFlag.Low)
+                                        {
+                                            <span class="lab-badge-abnormal">↓ Thấp</span>
+                                        }
+                                        else if (ind.Flag == ResultFlag.High)
+                                        {
+                                            <span class="lab-badge-abnormal">↑ Cao</span>
+                                        }
+                                        else if (ind.Flag == ResultFlag.Abnormal)
+                                        {
+                                            <span class="lab-badge-abnormal">⚠ Bất thường</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="lab-badge-normal">✓ Bình thường</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(parsed.TechnicianNote))
+            {
+                <div class="lab-section-title" style="margin-top: 4px;">GHI CHÚ KỸ THUẬT VIÊN</div>
+                <div class="lab-note-box">
+                    <div class="lab-note-text">@parsed.TechnicianNote</div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="lab-raw-fallback">
+            @(string.IsNullOrWhiteSpace(ResultText) ? "Chưa có nội dung kết quả." : ResultText)
+        </div>
+    }
+
+    <style>
+        .lab-sheet-card {
+            margin-top: 14px;
+            padding: 18px 20px;
+            background: #ffffff;
+            border: 1px solid #dce6f2;
+            border-radius: 12px;
+            text-align: left;
+        }
+
+        .lab-section-title {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.9px;
+            color: #5b7594;
+            margin-bottom: 10px;
+        }
+
+        .lab-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px 24px;
+            padding: 14px 16px;
+            background: #f5f8fc;
+            border: 1px solid #dfe8f3;
+            border-radius: 10px;
+            margin-bottom: 18px;
+        }
+
+        .lab-meta-item {
+            font-size: 13px;
+            color: #5b7594;
+        }
+
+        .lab-meta-val {
+            color: #122e52;
+            margin-left: 6px;
+            font-weight: 700;
+        }
+
+        .lab-table-wrap {
+            overflow-x: auto;
+            border: 1px solid #e1eaf4;
+            border-radius: 10px;
+            margin-bottom: 16px;
+        }
+
+        .lab-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+
+        .lab-table th {
+            background: #f4f7fb;
+            color: #4f6b8a;
+            font-weight: 700;
+            padding: 11px 14px;
+            text-align: left;
+            border-bottom: 1px solid #e1eaf4;
+            white-space: nowrap;
+        }
+
+        .lab-table td {
+            padding: 12px 14px;
+            color: #18365a;
+            border-bottom: 1px solid #edf2f8;
+        }
+
+        .lab-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .lab-row-abnormal {
+            background: #fffafa;
+        }
+
+        .lab-val-danger {
+            color: #dc2626;
+            font-weight: 800;
+            font-size: 14px;
+        }
+
+        .lab-val-normal {
+            color: #167a5c;
+            font-weight: 700;
+        }
+
+        .lab-badge-abnormal {
+            display: inline-block;
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            background: #fee2e2;
+            color: #b91c1c;
+            white-space: nowrap;
+        }
+
+        .lab-badge-normal {
+            display: inline-block;
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            background: #e6f7f1;
+            color: #167a5c;
+            white-space: nowrap;
+        }
+
+        .lab-note-box {
+            padding: 13px 16px;
+            background: #fffcf5;
+            border: 1px solid #f5e6c8;
+            border-left: 4px solid #d97706;
+            border-radius: 10px;
+        }
+
+        .lab-note-text {
+            font-size: 13px;
+            color: #5c4319;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .lab-raw-fallback {
+            margin-top: 14px;
+            padding: 18px;
+            background: #ffffff;
+            border: 1px solid #dce6f2;
+            border-radius: 10px;
+            color: #234866;
+            line-height: 1.8;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        @@media (max-width: 700px) {
+            .lab-meta-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+
+@code {
+    [Parameter]
+    public string? ResultText { get; set; }
+
+    private enum ResultFlag
+    {
+        Normal,
+        Low,
+        High,
+        Abnormal
+    }
+
+    private sealed class LabIndicatorItem
+    {
+        public string Name { get; set; } = "";
+        public string Value { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public string ReferenceRange { get; set; } = "";
+        public ResultFlag Flag { get; set; } = ResultFlag.Normal;
+    }
+
+    private sealed class ParsedLabResult
+    {
+        public bool IsStructured { get; set; }
+        public Dictionary<string, string> Metadata { get; set; } = new();
+        public List<LabIndicatorItem> Indicators { get; set; } = new();
+        public string TechnicianNote { get; set; } = "";
+    }
+
+    private static ParsedLabResult Parse(string? rawText)
+    {
+        var res = new ParsedLabResult();
+        if (string.IsNullOrWhiteSpace(rawText))
+            return res;
+
+        var lines = rawText.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries)
+                           .Select(l => l.Trim())
+                           .Where(l => !string.IsNullOrEmpty(l))
+                           .ToList();
+
+        int section = 0;
+        LabIndicatorItem? currentInd = null;
+        var noteLines = new List<string>();
+
+        foreach (var line in lines)
+        {
+            if (line.StartsWith("PHIẾU KẾT QUẢ", StringComparison.OrdinalIgnoreCase))
+            {
+                section = 1;
+                res.IsStructured = true;
+                continue;
+            }
+            if (line.StartsWith("CÁC CHỈ TIÊU", StringComparison.OrdinalIgnoreCase))
+            {
+                section = 2;
+                res.IsStructured = true;
+                continue;
+            }
+            if (line.StartsWith("GHI CHÚ KỸ THUẬT VIÊN", StringComparison.OrdinalIgnoreCase))
+            {
+                section = 3;
+                res.IsStructured = true;
+                continue;
+            }
+
+            if (section == 1 && line.Contains(':'))
+            {
+                var idx = line.IndexOf(':');
+                var k = line[..idx].Trim();
+                var v = line[(idx + 1)..].Trim();
+                res.Metadata[k] = v;
+            }
+            else if (section == 2)
+            {
+                if (line.StartsWith("-"))
+                {
+                    currentInd = new LabIndicatorItem { Name = line.TrimStart('-').Trim() };
+                    res.Indicators.Add(currentInd);
+                }
+                else if (currentInd != null && line.Contains(':'))
+                {
+                    var idx = line.IndexOf(':');
+                    var k = line[..idx].Trim();
+                    var v = line[(idx + 1)..].Trim();
+
+                    if (k.StartsWith("Kết quả", StringComparison.OrdinalIgnoreCase))
+                        currentInd.Value = v;
+                    else if (k.StartsWith("Đơn vị", StringComparison.OrdinalIgnoreCase))
+                        currentInd.Unit = v;
+                    else if (k.StartsWith("Khoảng tham chiếu", StringComparison.OrdinalIgnoreCase))
+                        currentInd.ReferenceRange = v;
+                }
+            }
+            else if (section == 3)
+            {
+                noteLines.Add(line);
+            }
+        }
+        res.TechnicianNote = string.Join("\n", noteLines);
+        
+        foreach (var ind in res.Indicators)
+        {
+            var rawVal = ind.Value.Trim();
+            var rawRef = ind.ReferenceRange.Trim();
+
+            if (string.IsNullOrWhiteSpace(rawVal) || string.IsNullOrWhiteSpace(rawRef))
+                continue;
+
+            // 1. Trường hợp kết quả là số
+            if (double.TryParse(rawVal.Replace(',', '.'), NumberStyles.Any,
+                CultureInfo.InvariantCulture, out var val))
+            {
+                // Dạng một đầu: "< 5.6" hoặc "<= 5.6"
+                if (rawRef.StartsWith("<="))
+                {
+                    if (TryParseNum(rawRef[2..], out var max) && val > max)
+                        ind.Flag = ResultFlag.High;
+                }
+                else if (rawRef.StartsWith("<"))
+                {
+                    if (TryParseNum(rawRef[1..], out var max) && val >= max)
+                        ind.Flag = ResultFlag.High;
+                }
+                // Dạng một đầu: "> 10" hoặc ">= 10"
+                else if (rawRef.StartsWith(">="))
+                {
+                    if (TryParseNum(rawRef[2..], out var min) && val < min)
+                        ind.Flag = ResultFlag.Low;
+                }
+                else if (rawRef.StartsWith(">"))
+                {
+                    if (TryParseNum(rawRef[1..], out var min) && val <= min)
+                        ind.Flag = ResultFlag.Low;
+                }
+                // Dạng khoảng hai đầu: "3.5 - 3.6"
+                else
+                {
+                    var parts = rawRef.Split(['-', '–'], StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length == 2 &&
+                        TryParseNum(parts[0], out var min) &&
+                        TryParseNum(parts[1], out var max))
+                    {
+                        if (val < min)
+                            ind.Flag = ResultFlag.Low;
+                        else if (val > max)
+                            ind.Flag = ResultFlag.High;
+                    }
+                }
+            }
+            // 2. Trường hợp kết quả dạng chữ (VD: Tham chiếu "Âm tính", Kết quả "Dương tính")
+            else
+            {
+                var isPositive = rawVal.Contains("dương tính", StringComparison.OrdinalIgnoreCase)
+                                 || rawVal.Equals("positive", StringComparison.OrdinalIgnoreCase)
+                                 || rawVal == "+";
+
+                var expectsNegative = rawRef.Contains("âm tính", StringComparison.OrdinalIgnoreCase)
+                                      || rawRef.Equals("negative", StringComparison.OrdinalIgnoreCase)
+                                      || rawRef == "-";
+
+                if (isPositive && expectsNegative)
+                {
+                    ind.Flag = ResultFlag.Abnormal;
+                }
+            }
+        }
+
+        return res;
+    }
+
+    private static bool TryParseNum(string text, out double result) =>
+        double.TryParse(
+            text.Trim().Replace(',', '.'),
+            NumberStyles.Any,
+            CultureInfo.InvariantCulture,
+            out result);
+
+}

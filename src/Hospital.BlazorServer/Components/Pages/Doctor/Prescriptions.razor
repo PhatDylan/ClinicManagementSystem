@@ -1,0 +1,1240 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/doctor/prescriptions"
+@attribute [Authorize(Roles = "Doctor")]
+
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+@using static Hospital.BlazorServer.Services.ClinicRecordUi
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Kê đơn thuốc – An Nhiên</PageTitle>
+
+<RealtimeRefresh Events="AppointmentsChanged,PrescriptionsChanged" OnChanged="LoadAsync" />
+
+<SectionHeader Title="Kê đơn thuốc" Subtitle="Tạo đơn thuốc, xác nhận và tra cứu đơn đã kê" />
+
+<div class="metric-grid">
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Hồ sơ khám phụ trách
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                    <path d="M14 3v6h6M8 13h8M8 17h6" />
+                </svg>
+            </span>
+        </span>
+
+        <b>@Records.Count</b>
+
+        <small class="clinic-stat-description">Hồ sơ khám được phân công</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-orange">
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Hồ sơ chưa kê đơn
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                    <path d="M14 3v6h6M8 13h8M8 17h6" />
+                </svg>
+            </span>
+        </span>
+
+        <b>@AvailableRecords.Count</b>
+
+        <small class="clinic-stat-description">Hồ sơ đủ điều kiện kê đơn</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-purple">
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Hồ sơ đã có đơn thuốc
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M8 4a5 5 0 0 1 7 0l5 5a5 5 0 0 1-7 7l-5-5a5 5 0 0 1 0-7zM10 13l7-7" />
+                </svg>
+            </span>
+        </span>
+
+        <b>@Records.Count(x => Bool(x, "hasPrescription"))</b>
+
+        <small class="clinic-stat-description">Hồ sơ đã được lập đơn thuốc</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-green">
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Thuốc đang hoạt động
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M8 4a5 5 0 0 1 7 0l5 5a5 5 0 0 1-7 7l-5-5a5 5 0 0 1 0-7zM10 13l7-7" />
+                </svg>
+            </span>
+        </span>
+
+        <b>@Medications.Count</b>
+
+        <small class="clinic-stat-description">Danh mục thuốc đang sử dụng</small>
+    </div>
+
+</div>
+
+<section class="panel">
+
+    <div class="panel-head">
+        <div>
+            <h2>Tạo đơn thuốc</h2>
+            <p>Chỉ hiển thị hồ sơ đang khám và chưa có đơn thuốc.</p>
+        </div>
+
+        <button class="button-outline" disabled="@Busy" @onclick="LoadAsync">
+            Làm mới
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(LoadError))
+    {
+        <div class="error-banner">@LoadError</div>
+    }
+
+    @if (!InitialLoadStarted || (Busy && !Ready))
+    {
+        <div class="skeleton-line">Đang tải dữ liệu...</div>
+    }
+    else if (!Ready || Records.Any(x => !HasRecordFlags(x)))
+    {
+        <div class="rx-warning">
+            Chưa xác minh được hồ sơ nào đã có đơn thuốc.
+            Tạm khóa chức năng tạo đơn mới.
+        </div>
+    }
+
+    else if (AvailableRecords.Count == 0)
+    {
+        <div class="empty-table">
+            Không có hồ sơ nào đủ điều kiện tạo đơn mới.
+            Vui lòng tra cứu đơn thuốc đã lưu ở phần bên dưới.
+        </div>
+    }
+    else
+    {
+        <div class="admin-form-grid">
+
+            <label class="admin-form-full">
+
+                Hồ sơ khám bệnh
+
+                <select class="admin-input" disabled="@(Busy || Form.Details.Count > 0)" @bind="Form.MedicalRecordId">
+
+                    <option value="0">-- Chọn hồ sơ khám --</option>
+
+                    @foreach (var record in AvailableRecords)
+                    {
+                        <option value="@Int(record, "id")">
+                            Hồ sơ #@Int(record, "id")
+                            – @PatientName(record)
+                        </option>
+                    }
+
+                </select>
+
+            </label>
+
+        </div>
+
+        @if (Int(SelectedRecord, "id") > 0)
+        {
+            <div class="rx-context-banner">
+                <!-- Cột trái: Tên bệnh nhân & Mã hồ sơ -->
+                <div class="rx-context-left">
+                    <div class="rx-context-header">
+                        <strong class="rx-patient-title">@PatientName(SelectedRecord)</strong>
+                        <span class="rx-pill rx-pill-primary">Bệnh nhân #@Int(SelectedRecord, "patientId")</span>
+                        <span class="rx-pill rx-pill-light">Hồ sơ #@Int(SelectedRecord, "id")</span>
+                    </div>
+                    <div class="rx-context-sub">
+                        <span>Hồ sơ đang khám</span>
+                        <span class="rx-sep">•</span>
+                        <span class="rx-status-note">Sẵn sàng kê đơn thuốc</span>
+                    </div>
+                </div>
+
+                <!-- Cột phải: Chẩn đoán lâm sàng -->
+                <div class="rx-context-right">
+                    <div class="rx-diag-label">CHẨN ĐOÁN LÂM SÀNG</div>
+                    <div class="rx-diag-value">
+                        @Display(Str(SelectedRecord, "diagnosis"))
+                    </div>
+                </div>
+            </div>
+        }
+
+
+        <div class="panel-head" style="margin-top:24px">
+
+            <div>
+                <h3>Danh sách thuốc kê đơn</h3>
+                <p>Nhập thuốc và hướng dẫn sử dụng do bác sĩ chỉ định.</p>
+            </div>
+
+            <button class="button-outline" disabled="@(!CanCreate)" @onclick="AddMedication">
+                + Thêm thuốc
+            </button>
+
+        </div>
+
+        @if (Form.Details.Count == 0)
+        {
+            <div class="empty-table">
+                Chưa có thuốc trong đơn.
+            </div>
+        }
+        else
+        {
+            @foreach (var detail in Form.Details)
+            {
+                <div class="rx-medication-card" @key="detail.Key">
+
+                    <div class="panel-head">
+
+                        <strong>
+                            Thuốc @(Form.Details.IndexOf(detail) + 1)
+                        </strong>
+
+                        <button class="button-outline rx-remove" disabled="@Busy" @onclick="() => Form.Details.Remove(detail)">
+                            Xóa thuốc
+                        </button>
+
+                    </div>
+
+                    <div class="admin-form-grid">
+
+                        <label>
+
+                            Tên thuốc
+
+                            <select class="admin-input" disabled="@(!CanCreate)" @bind="detail.MedicationId">
+
+                                <option value="0">-- Chọn thuốc --</option>
+
+                                @foreach (var medication in Medications)
+                                {
+                                    <option value="@Int(medication, "id")">
+
+                                        @Str(medication, "name")
+                                        (@Str(medication, "unit"))
+
+                                    </option>
+                                }
+
+                            </select>
+
+                        </label>
+
+                        <label>
+
+                            Số lượng
+
+                            <input type="number" min="1" step="1" class="admin-input" disabled="@(!CanCreate)"
+                                   @bind="detail.Quantity" />
+
+                        </label>
+
+                        <label class="admin-form-full">
+
+                            Liều dùng / Hướng dẫn sử dụng
+
+                            <input class="admin-input" maxlength="300" disabled="@(!CanCreate)" @bind="detail.Dosage" />
+
+                        </label>
+
+                    </div>
+
+                    @{
+                        var medicationInfo = FindMedication(
+                            detail.MedicationId);
+                    }
+
+                    @if (Int(medicationInfo, "id") > 0)
+                    {
+                        <div class="rx-price-info">
+
+                            <span>
+                                Đơn vị: @Str(medicationInfo, "unit")
+                            </span>
+
+                            <span>
+                                Tồn kho: @Int(medicationInfo, "stock")
+                            </span>
+
+                            <span>
+                                Đơn giá:
+                                @Money(Dec(medicationInfo, "price"))
+                            </span>
+
+                            <strong>
+                                Tạm tính:
+                                @Money(Dec(medicationInfo, "price")
+                                    * Math.Max(0, detail.Quantity))
+                            </strong>
+
+                        </div>
+                    }
+
+                </div>
+            }
+        }
+
+        <label>
+
+            Ghi chú đơn thuốc
+
+            <textarea class="admin-input" rows="3" maxlength="1000" disabled="@(!CanCreate)" @bind="Form.Notes"></textarea>
+
+        </label>
+
+        <div class="rx-total">
+
+            <div>
+                <strong>Tổng tiền thuốc dự kiến</strong>
+                <p>Giá tham khảo từ danh mục hiện tại.</p>
+            </div>
+
+            <strong>@Money(EstimatedTotal)</strong>
+
+        </div>
+
+        <div class="doctor-actions" style="margin-top:18px">
+
+            <button class="button-primary" disabled="@(!CanCreate || Form.Details.Count == 0)"
+                    @onclick="CreatePrescriptionAsync">
+                Lưu đơn thuốc
+            </button>
+
+            <button class="button-outline" disabled="@Busy" @onclick="ResetForm">
+                Đặt lại form
+            </button>
+
+        </div>
+    }
+
+    @if (Int(ViewedPrescription, "id") <= 0 && !string.IsNullOrWhiteSpace(Error))
+    {
+        <div class="error-banner">@Error</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(CreateSuccess))
+    {
+        <div class="success-banner">@CreateSuccess</div>
+    }
+
+</section>
+
+@* ==================== PRESCRIPTION HISTORY ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    <div class="panel-head">
+
+        <div>
+            <h2>Tra cứu đơn thuốc</h2>
+            <p>Hồ sơ đã kê đơn hoặc đã hoàn thành vẫn được xem lại.</p>
+        </div>
+
+    </div>
+
+    <section class="clinic-ui-filter clinic-ui-workflow">
+
+        <div class="clinic-ui-filter-header">
+
+            <div>
+                <strong>Bộ lọc đơn thuốc</strong>
+                <small>Tra cứu theo hồ sơ khám hoặc mã đơn thuốc</small>
+            </div>
+
+            <button type="button" class="button-outline" disabled="@Busy" @onclick="ResetPrescriptionHistoryAsync">
+                Đặt lại bộ lọc
+            </button>
+
+        </div>
+
+        <div class="clinic-ui-filter-grid">
+
+            <label>
+                Hồ sơ đã có đơn thuốc
+
+                <select class="admin-input" disabled="@Busy" @bind="HistoryRecordId" @bind:after="LoadAsync">
+
+                    <option value="0">-- Chọn hồ sơ --</option>
+
+                    @foreach (var record in Records.Where(x =>
+                        Bool(x, "hasPrescription")))
+                    {
+                        <option value="@Int(record, "id")">
+                            Hồ sơ #@Int(record, "id")
+                            – @PatientName(record)
+                            – @RecordLabel(record)
+                        </option>
+                    }
+
+                </select>
+            </label>
+
+            <label>
+                Mã đơn thuốc
+
+                <input type="number" min="1" class="admin-input" disabled="@Busy" @bind="LookupPrescriptionId" />
+            </label>
+
+            <div class="clinic-ui-filter-action">
+
+                <button type="button" class="button-primary" disabled="@(Busy || LookupPrescriptionId <= 0)"
+                        @onclick="LookupAsync">
+                    Tìm đơn thuốc
+                </button>
+
+            </div>
+
+        </div>
+
+    </section>
+
+    @if (HistoryRecordId > 0 && Int(ViewedPrescription, "id") <= 0)
+    {
+        <div class="empty-table" style="margin-top:18px">
+            Chưa tải được đơn thuốc của hồ sơ này.
+        </div>
+    }
+
+    @if (Int(ViewedPrescription, "id") > 0)
+    {
+        <ClinicDetailModal Title="Chi tiết đơn thuốc" OnClose="ResetPrescriptionHistoryAsync" CanClose="@(!Busy)"
+                           ErrorMessage="@Error" ShowCloseButton="true">
+            <div class="rx-detail">
+
+                <div class="panel-head">
+
+                    <div>
+                        <h2>Đơn thuốc #@Int(ViewedPrescription, "id")</h2>
+
+                        <p>
+                            Hồ sơ #@Int(ViewedPrescription, "medicalRecordId")
+                            – @PatientName(ViewedRecord)
+                        </p>
+
+                        <p>
+                            Ngày tạo:
+                            @DateText(ViewedPrescription, "createdAt")
+                        </p>
+                    </div>
+
+                    <span class="rx-tag @(IsDraft(ViewedPrescription)
+                          ? "rx-orange"
+                          : "rx-green")">
+
+                        @PrescriptionLabel(ViewedPrescription)
+
+                    </span>
+
+                </div>
+
+                @if (IsCompleted(ViewedRecord))
+                {
+                    <div class="rx-locked">
+                        ✓ Hồ sơ khám đã hoàn thành.
+                        Đơn thuốc đang ở chế độ chỉ đọc.
+                    </div>
+                }
+                else if (IsDraft(ViewedPrescription))
+                {
+                    <div class="rx-warning">
+                        Đơn thuốc đang là bản nháp.
+                        Cần xác nhận trước khi hoàn thành ca khám.
+                    </div>
+                }
+
+                <div class="table-scroll">
+
+                    <table class="data-table">
+
+                        <thead>
+                            <tr>
+                                <th>Tên thuốc</th>
+                                <th>Đơn vị</th>
+                                <th>Số lượng</th>
+                                <th>Hướng dẫn sử dụng</th>
+                                <th>Đơn giá</th>
+                                <th>Thành tiền</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            @foreach (var item in PrescriptionDetails)
+                            {
+                                <tr>
+
+                                    <td>@Str(item, "medicationName")</td>
+                                    <td>@Str(item, "unit")</td>
+                                    <td>@Int(item, "quantity")</td>
+                                    <td>@Str(item, "dosage")</td>
+                                    <td>@Money(Dec(item, "unitPrice"))</td>
+
+                                    <td>
+                                        @Money(Dec(item, "unitPrice")
+                                            * Int(item, "quantity"))
+                                    </td>
+
+                                </tr>
+                            }
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+                <div class="rx-note-box">
+                    <div class="rx-note-label">GHI CHÚ ĐƠN THUỐC</div>
+                    <div class="rx-note-content">
+                        @Display(Str(ViewedPrescription, "notes"))
+                    </div>
+                </div>
+
+                <div class="rx-total">
+
+                    <strong>Tổng tiền thuốc theo đơn</strong>
+
+                    <strong>
+                        @Money(PrescriptionDetails.Sum(x =>
+                            Dec(x, "unitPrice") * Int(x, "quantity")))
+                    </strong>
+
+                </div>
+
+                <div class="doctor-actions" style="margin-top:18px">
+
+                    @if (CanConfirm)
+                    {
+                        <button class="button-primary" disabled="@Busy" @onclick="ConfirmPrescriptionAsync">
+                            ✓ Xác nhận đơn thuốc
+                        </button>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(ConfirmSuccess))
+                    {
+                        <div class="success-banner">@ConfirmSuccess</div>
+                    }
+
+                    @if (Int(ViewedRecord, "appointmentId") > 0)
+                    {
+                        <a class="button-outline"
+                           href="@($"/doctor/medical-records?appointmentId={Int(ViewedRecord, "appointmentId")}")">
+                            ← Quay lại hồ sơ khám
+                        </a>
+                    }
+
+                </div>
+
+            </div>
+        </ClinicDetailModal>
+    }
+
+</section>
+
+<style>
+    .rx-context-banner {
+        display: grid;
+        grid-template-columns: 1fr 1.25fr;
+        gap: 20px;
+        align-items: center;
+        background: #f4f8fd;
+        border: 1px solid #d7e4f4;
+        border-left: 4px solid #1762a6;
+        border-radius: 12px;
+        padding: 16px 20px;
+        margin: 14px 0 22px;
+    }
+
+    .rx-context-header {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 6px;
+    }
+
+    .rx-patient-title {
+        font-size: 16px;
+        font-weight: 800;
+        color: #122e52;
+    }
+
+    .rx-pill {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 10px;
+        border-radius: 999px;
+    }
+
+    .rx-pill-primary {
+        background: #e0edff;
+        color: #1762a6;
+    }
+
+    .rx-pill-light {
+        background: #ffffff;
+        border: 1px solid #d5e2f2;
+        color: #4b688a;
+    }
+
+    .rx-context-sub {
+        font-size: 12px;
+        color: #5b7594;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .rx-status-note {
+        color: #167a5c;
+        font-weight: 600;
+    }
+
+    .rx-context-right {
+        border-left: 1px solid #d5e2f2;
+        padding-left: 20px;
+    }
+
+    .rx-diag-label {
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        color: #6582a2;
+        margin-bottom: 4px;
+    }
+
+    .rx-diag-value {
+        font-size: 15px;
+        font-weight: 600;
+        color: #18365a;
+        line-height: 1.5;
+    }
+
+    .rx-note-box {
+        margin: 18px 0 14px;
+        padding: 14px 18px;
+        background: #f8fafd;
+        border: 1px solid #e1eaf4;
+        border-left: 3px solid #8eb4d9;
+        border-radius: 10px;
+    }
+
+    .rx-note-label {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.8px;
+        color: #5b7594;
+        margin-bottom: 6px;
+    }
+
+    .rx-note-content {
+        font-size: 13px;
+        color: #18365a;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    @@media (max-width: 768px) {
+        .rx-context-banner {
+            grid-template-columns: 1fr;
+            gap: 12px;
+        }
+
+        .rx-context-right {
+            border-left: 0;
+            border-top: 1px solid #d5e2f2;
+            padding-left: 0;
+            padding-top: 12px;
+        }
+    }
+
+    .rx-medication-card,
+    .rx-detail {
+        padding: 20px;
+        margin: 16px 0;
+        background: #f5f9fc;
+        border: 1px solid #dce8f2;
+        border-radius: 12px;
+    }
+
+    .rx-detail {
+        background: white;
+    }
+
+    .rx-price-info {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        padding: 14px;
+        margin-top: 15px;
+        background: #edf6ff;
+        border-radius: 8px;
+        color: #176db5;
+        font-size: 13px;
+    }
+
+    .rx-total {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-top: 20px;
+        padding: 20px;
+        background: #edf6ff;
+        border: 1px solid #d5e6f7;
+        border-radius: 12px;
+        color: #176db5;
+    }
+
+    .rx-total p {
+        margin: 6px 0;
+        color: #71859a;
+        font-size: 12px;
+    }
+
+    .rx-remove {
+        color: #b34f4f;
+    }
+
+    .rx-tag {
+        padding: 7px 12px;
+        border-radius: 30px;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .rx-green,
+    .rx-locked {
+        color: #25805f;
+        background: #e5f6ee;
+    }
+
+    .rx-orange,
+    .rx-warning {
+        color: #956321;
+        background: #fff8e9;
+    }
+
+    .rx-warning,
+    .rx-locked {
+        padding: 14px 16px;
+        border-radius: 10px;
+        margin: 15px 0;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+</style>
+
+
+
+@code {
+    private async Task ResetPrescriptionHistoryAsync()
+    {
+        if (Busy)
+            return;
+
+        HistoryRecordId = 0;
+        LookupPrescriptionId = 0;
+
+        await LoadAsync();
+    }
+
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "medicalRecordId")]
+    public int? RequestedMedicalRecordId { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "appointmentId")]
+    public int? RequestedAppointmentId { get; set; }
+
+    private List<JsonElement> Records = [];
+    private List<JsonElement> Medications = [];
+
+    private PrescriptionForm Form = new();
+
+    private JsonElement ViewedRecord;
+    private JsonElement ViewedPrescription;
+
+    private int HistoryRecordId;
+    private int LookupPrescriptionId;
+
+    private bool Busy;
+    private bool Ready;
+    private bool InitialLoadStarted;
+    private bool AppliedQuery;
+    private bool RefreshPending;
+
+    private string? Error;
+    private string? CreateSuccess;
+    private string? ConfirmSuccess;
+    private string? LoadError;
+
+    private List<JsonElement> AvailableRecords =>
+        Records.Where(CanCreatePrescription).ToList();
+
+    private JsonElement SelectedRecord =>
+        FindRecord(Form.MedicalRecordId);
+
+    private List<JsonElement> PrescriptionDetails =>
+        Children(ViewedPrescription, "details");
+
+    private bool CanCreate =>
+        Ready && !Busy
+        && Records.All(HasRecordFlags)
+        && CanCreatePrescription(SelectedRecord);
+
+    private bool CanConfirm =>
+        Ready && !Busy
+        && IsDraft(ViewedRecord)
+        && IsDraft(ViewedPrescription)
+        && SummaryReady(ViewedRecord)
+        && Int(ViewedPrescription, "medicalRecordId")
+            == Int(ViewedRecord, "id");
+
+    private decimal EstimatedTotal =>
+        Form.Details.Sum(x =>
+            Dec(FindMedication(x.MedicationId), "price")
+            * Math.Max(0, x.Quantity));
+
+    private JsonElement FindRecord(int id)
+        => Records.FirstOrDefault(x =>
+            Int(x, "id") == id);
+
+    private JsonElement FindMedication(int id)
+        => Medications.FirstOrDefault(x =>
+            Int(x, "id") == id);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    // ==================== LOAD DATA ====================
+
+    private async Task LoadAsync()
+    {
+        if (Busy)
+        {
+            RefreshPending = true;
+            return;
+        }
+        InitialLoadStarted = true;
+        Busy = true;
+        Ready = false;
+        LoadError = null;
+
+        try
+        {
+            do
+            {
+                RefreshPending = false;
+
+                var token = await TokenAsync();
+
+                Records = Rows(await Api.GetAsync<JsonElement>(
+                    "api/medicalrecords/doctor/me",
+                    token));
+
+                Medications = Rows(await Api.GetAsync<JsonElement>(
+                    "api/medications",
+                    token))
+                    .Where(x => Bool(x, "isActive"))
+                    .OrderBy(x => Str(x, "name"))
+                    .ToList();
+
+                if (!AppliedQuery)
+                {
+                    ApplyQuery();
+                    AppliedQuery = true;
+                }
+
+                if (Form.MedicalRecordId > 0
+                    && !CanCreatePrescription(SelectedRecord))
+                {
+                    if (Bool(SelectedRecord, "hasPrescription"))
+                        HistoryRecordId = Form.MedicalRecordId;
+
+                    Form = new PrescriptionForm();
+                }
+
+                await LoadHistoryCoreAsync(token);
+
+                Ready = true;
+
+            } while (RefreshPending);
+        }
+        catch (Exception ex)
+        {
+            Ready = false;
+            LoadError = "Không tải được dữ liệu kê đơn: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void ApplyQuery()
+    {
+        if (RequestedMedicalRecordId is not > 0)
+            return;
+
+        var record = FindRecord(RequestedMedicalRecordId.Value);
+
+        if (Int(record, "id") <= 0
+            || (RequestedAppointmentId is > 0
+                && Int(record, "appointmentId")
+                    != RequestedAppointmentId.Value))
+        {
+            LoadError = "Không tìm thấy hồ sơ khám hợp lệ.";
+            return;
+        }
+
+        if (CanCreatePrescription(record))
+        {
+            Form.MedicalRecordId = Int(record, "id");
+        }
+        else if (Bool(record, "hasPrescription"))
+        {
+            // Đã có đơn thì mở lại đơn hiện tại,
+            // không đưa vào form tạo mới.
+
+            HistoryRecordId = Int(record, "id");
+        }
+    }
+
+    // ==================== FORM ====================
+
+    private void AddMedication()
+    {
+        if (!CanCreate)
+            return;
+
+        Form.Details.Add(new PrescriptionItem());
+    }
+
+    private void ResetForm()
+    {
+        if (Busy)
+            return;
+
+        Form = new PrescriptionForm();
+    }
+
+    private string? ValidateForm()
+    {
+        if (!CanCreate)
+            return "Hồ sơ không còn đủ điều kiện kê đơn.";
+
+        if (Form.Details.Count == 0)
+            return "Đơn thuốc phải có ít nhất một loại thuốc.";
+
+        if (Form.Notes.Length > 1000)
+            return "Ghi chú tối đa 1000 ký tự.";
+
+        var ids = Form.Details.Select(x => x.MedicationId).ToList();
+
+        if (ids.Distinct().Count() != ids.Count)
+            return "Không được kê trùng thuốc trong cùng một đơn.";
+
+        foreach (var detail in Form.Details)
+        {
+            var medication = FindMedication(detail.MedicationId);
+
+            if (Int(medication, "id") <= 0)
+                return "Vui lòng chọn thuốc hợp lệ.";
+
+            if (detail.Quantity <= 0)
+                return "Số lượng thuốc phải lớn hơn 0.";
+
+            if (string.IsNullOrWhiteSpace(detail.Dosage))
+                return "Vui lòng nhập hướng dẫn sử dụng.";
+
+            if (detail.Dosage.Length > 300)
+                return "Hướng dẫn sử dụng tối đa 300 ký tự.";
+        }
+
+        return null;
+    }
+
+    // ==================== CREATE PRESCRIPTION ====================
+
+    private async Task CreatePrescriptionAsync()
+    {
+        if (Busy)
+            return;
+
+        var validation = ValidateForm();
+
+        if (validation is not null)
+        {
+            Error = validation;
+            return;
+        }
+
+        var recordId = Form.MedicalRecordId;
+
+        await ExecuteAsync(async token =>
+        {
+            var record = Unwrap(
+                await Api.GetAsync<JsonElement>(
+                    $"api/medicalrecords/{recordId}",
+                    token));
+
+            if (Int(record, "id") != recordId
+                || !CanCreatePrescription(record))
+            {
+                throw new InvalidOperationException(
+                    "Hồ sơ đã có đơn thuốc hoặc đã hoàn thành.");
+            }
+
+            var payload = new
+            {
+                MedicalRecordId = recordId,
+
+                Notes = string.IsNullOrWhiteSpace(Form.Notes)
+                    ? null
+                    : Form.Notes.Trim(),
+
+                Details = Form.Details
+                    .Select(x => new
+                    {
+                        x.MedicationId,
+                        x.Quantity,
+                        Dosage = x.Dosage.Trim()
+                    })
+                    .ToList()
+            };
+
+            var json = await Api.PostAsync<JsonElement>(
+                "api/prescriptions/doctor/create",
+                payload,
+                token);
+
+            var id = Int(Unwrap(json), "id");
+
+            if (id <= 0)
+            {
+                throw new InvalidOperationException(
+                    "Chưa nhận được mã đơn thuốc. "
+                    + "Vui lòng kiểm tra lại lịch sử.");
+            }
+
+            HistoryRecordId = recordId;
+            LookupPrescriptionId = id;
+
+            Form = new PrescriptionForm();
+
+            CreateSuccess = $"Đã tạo đơn thuốc #{id}.";
+        });
+    }
+
+    // ==================== HISTORY ====================
+
+    private async Task LoadHistoryCoreAsync(string token)
+    {
+        ViewedRecord = default;
+        ViewedPrescription = default;
+
+        if (HistoryRecordId <= 0)
+            return;
+
+        if (Int(FindRecord(HistoryRecordId), "id") <= 0)
+        {
+            HistoryRecordId = 0;
+            return;
+        }
+
+        var record = Unwrap(
+            await Api.GetAsync<JsonElement>(
+                $"api/medicalrecords/{HistoryRecordId}",
+                token));
+
+        if (Int(record, "id") != HistoryRecordId)
+            throw new InvalidOperationException(
+                "API trả sai hồ sơ khám.");
+
+        ViewedRecord = record.Clone();
+
+        var prescription = Prop(record, "prescription");
+
+        if (Int(prescription, "id") > 0)
+        {
+            if (Int(prescription, "medicalRecordId")
+                != HistoryRecordId)
+            {
+                throw new InvalidOperationException(
+                    "Đơn thuốc không thuộc hồ sơ đang chọn.");
+            }
+
+            ViewedPrescription = prescription.Clone();
+
+            LookupPrescriptionId = Int(prescription, "id");
+        }
+    }
+
+    private async Task LookupAsync()
+    {
+        if (Busy || LookupPrescriptionId <= 0)
+            return;
+
+        await ExecuteAsync(async token =>
+        {
+            var prescription = Unwrap(
+                await Api.GetAsync<JsonElement>(
+                    $"api/prescriptions/{LookupPrescriptionId}",
+                    token));
+
+            var recordId = Int(
+                prescription, "medicalRecordId");
+
+            if (Int(prescription, "id") != LookupPrescriptionId
+                || Int(FindRecord(recordId), "id") <= 0)
+            {
+                throw new InvalidOperationException(
+                    "Không tìm thấy đơn thuốc thuộc quyền phụ trách.");
+            }
+
+            HistoryRecordId = recordId;
+        });
+    }
+
+    // ==================== CONFIRM ====================
+
+    private async Task ConfirmPrescriptionAsync()
+    {
+        if (!CanConfirm)
+            return;
+
+        var prescriptionId = Int(ViewedPrescription, "id");
+        var recordId = Int(ViewedRecord, "id");
+
+        await ExecuteAsync(async token =>
+        {
+            var current = Unwrap(
+                await Api.GetAsync<JsonElement>(
+                    $"api/medicalrecords/{recordId}",
+                    token));
+
+            var prescription = Prop(current, "prescription");
+
+            if (Int(current, "id") != recordId
+                || !IsDraft(current)
+                || Int(prescription, "id") != prescriptionId
+                || !IsDraft(prescription))
+            {
+                throw new InvalidOperationException(
+                    "Đơn thuốc không còn được phép xác nhận.");
+            }
+
+            await Api.PatchAsync<JsonElement>(
+                $"api/prescriptions/doctor/{prescriptionId}/confirm",
+                null,
+                token);
+
+            ConfirmSuccess = $"Đã xác nhận đơn thuốc #{prescriptionId}.";
+        });
+    }
+
+    // ==================== EXECUTE COMMAND ====================
+
+    private async Task ExecuteAsync(Func<string, Task> action)
+    {
+        if (Busy)
+            return;
+
+        Busy = true;
+        Error = null;
+        CreateSuccess = null;
+        ConfirmSuccess = null;
+
+        try
+        {
+            await action(await TokenAsync());
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+
+        var commandError = Error;
+
+        await LoadAsync();
+
+        if (!string.IsNullOrWhiteSpace(commandError))
+            Error = commandError;
+    }
+
+    private sealed class PrescriptionForm
+    {
+        public int MedicalRecordId { get; set; }
+
+        public string Notes { get; set; } = "";
+
+        public List<PrescriptionItem> Details { get; set; } = [];
+    }
+
+    private sealed class PrescriptionItem
+    {
+        public Guid Key { get; set; } = Guid.NewGuid();
+
+        public int MedicationId { get; set; }
+
+        public int Quantity { get; set; } = 1;
+
+        public string Dosage { get; set; } = "";
+    }
+}

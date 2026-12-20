@@ -1,0 +1,2643 @@
+@page "/pharmacist/dispensations"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Pharmacist")]
+
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
+
+<PageTitle>Cấp phát thuốc – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="PrescriptionsChanged,StockChanged,MedicationsChanged,AppointmentsChanged"
+                 OnChanged="OnRealtimeChangedAsync" />
+
+<SectionHeader Title="Cấp phát thuốc" Subtitle="Soạn thuốc theo lô, kiểm tra hạn sử dụng và hoàn tất cấp phát" />
+
+@* ==================== KPI ==================== *@
+
+<div class="metric-grid dispense-metrics">
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-orange">
+        <span class="clinic-stat-label">Đơn chờ cấp phát</span>
+        <b>@(QueueLoaded ? Pending.Count.ToString() : "—")</b>
+        <small>Đơn đang chờ xử lý</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-blue">
+        <span class="clinic-stat-label">Đơn đang chọn</span>
+        <b>@(Selected is null ? "—" : $"#{Selected.Id}")</b>
+        <small>Đơn thuốc hiện tại</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-green">
+        <span class="clinic-stat-label">Đã soạn / Cần soạn</span>
+        <b>@TotalPicked / @TotalRequired</b>
+        <small>Tổng số lượng trên phiếu</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-purple">
+        <span class="clinic-stat-label">Dòng đã đối chiếu</span>
+        <b>@Lines.Count(l => l.Verified) / @Lines.Count</b>
+        <small>Kiểm tra mã lô và hạn sử dụng</small>
+    </div>
+
+</div>
+
+@* ==================== SELECT PRESCRIPTION ==================== *@
+
+<section class="panel" style="margin-top:20px">
+
+    <div class="panel-head">
+
+        <div>
+            <h2>Chọn đơn thuốc</h2>
+            <p>Chọn đơn đang chờ hoặc tra cứu đơn theo mã.</p>
+        </div>
+
+        @if (LoadError is not null)
+        {
+            <div class="error-banner">@LoadError</div>
+        }
+
+        @if (RealtimeError is not null)
+        {
+            <div class="error-banner">@RealtimeError</div>
+        }
+
+        <button class="button-outline" disabled="@Busy" @onclick="ReloadAsync">
+            Làm mới
+        </button>
+
+    </div>
+
+    <div class="admin-form-grid">
+
+        <label>
+            Đơn đang chờ cấp phát
+
+            <select class="admin-input" value="@(Selected?.Id ?? 0)" disabled="@Busy" @onchange="SelectChangedAsync">
+
+                <option value="0">-- Chọn đơn thuốc --</option>
+
+                @if (Selected is not null &&
+                     !Pending.Any(p => p.Id == Selected.Id))
+                {
+                    <option value="@Selected.Id">
+                        Đơn #@Selected.Id – Đang tra cứu
+                    </option>
+                }
+
+                @foreach (var item in Pending)
+                {
+                    <option value="@item.Id">
+                        Đơn #@item.Id – HS #@item.MedicalRecordId
+                    </option>
+                }
+
+            </select>
+        </label>
+
+        <label>
+            Tra cứu mã đơn
+
+            <input type="number" class="admin-input" min="1" @bind="LookupId" disabled="@Busy" />
+        </label>
+
+        <div class="doctor-actions">
+
+            <button class="button-primary" disabled="@(Busy || LookupId <= 0)" @onclick="() => OpenAsync(LookupId)">
+                Tra cứu
+            </button>
+
+            <a class="button-outline" href="/pharmacist/prescriptions">
+                Danh sách đơn
+            </a>
+
+        </div>
+
+    </div>
+
+</section>
+
+@if (Busy && Selected is null)
+{
+    <div class="panel" style="margin-top:20px">
+        <div class="skeleton-line">Đang tải phiếu soạn...</div>
+    </div>
+}
+
+@if (Selected is not null)
+{
+    <section class="panel" style="margin-top:20px">
+
+        @* ==================== 1. HEADER & THÔNG TIN CHUNG ĐƠN THUỐC ==================== *@
+        <div class="panel-head">
+            <div>
+                <h2>Phiếu cấp phát đơn thuốc #@Selected.Id</h2>
+                <p>
+                    Hồ sơ khám #@Selected.MedicalRecordId
+                    · Ngày kê: @PharmacistDisplay.DateText(Selected.CreatedAt)
+                </p>
+            </div>
+
+            <div class="doctor-actions">
+                @if (Completed)
+                {
+                    <span class="admin-tag success">✓ Đã cấp phát hoàn tất</span>
+                }
+                else
+                {
+                    <span class="admin-tag warning">Chờ cấp phát</span>
+                }
+
+                <button class="button-outline" disabled="@Busy" @onclick="() => OpenAsync(0)">
+                    Đóng phiếu
+                </button>
+            </div>
+        </div>
+
+        <div class="patient-detail-grid" style="margin-bottom: 14px;">
+            <div>
+                <span>Mã đơn thuốc</span>
+                <strong>#@Selected.Id</strong>
+            </div>
+            <div>
+                <span>Số loại thuốc bác sĩ kê</span>
+                <strong>@Selected.Details.Count loại</strong>
+            </div>
+            <div>
+                <span>Tổng SL bác sĩ kê</span>
+                <strong>@TotalRequired</strong>
+            </div>
+            <div>
+                <span>Tổng tiền thuốc</span>
+                <strong>@PharmacistDisplay.Money(Selected.TotalAmount)</strong>
+            </div>
+        </div>
+
+        <div class="dispense-dosage" style="margin-bottom: 24px;">
+            <strong>Ghi chú của bác sĩ:</strong> @(string.IsNullOrWhiteSpace(Selected.Notes) ? "Không có ghi chú" :
+                    Selected.Notes)
+        </div>
+
+        @* ==================== 2. BẢNG ĐƠN THUỐC BÁC SĨ KÊ & SOẠN THUỐC ==================== *@
+
+        <div style="border-top: 1px solid #e0e9f2; padding-top: 20px; margin-bottom: 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                <div>
+                    <h3 style="margin: 0 0 4px; color: #153a60; font-size: 17px;">Chi tiết thuốc bác sĩ kê & Số lượng soạn
+                    </h3>
+                    <p style="margin: 0; color: #71859a; font-size: 13px;">Đối chiếu số lượng bác sĩ chỉ định và xác nhận số
+                        lượng thực tế soạn từ kho.</p>
+                    </div>
+                    <span class="admin-tag @(TotalPicked == TotalRequired ? "success" : "warning")">
+                        Đã soạn: @TotalPicked / @TotalRequired
+                    </span>
+                </div>
+
+                <div class="table-scroll">
+                    <table class="data-table dispense-split-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 28%;">Tên thuốc & Hàm lượng</th>
+                                <th style="width: 12%;">Đơn vị kê</th>
+                                <th style="width: 34%;">Hướng dẫn sử dụng (Bác sĩ kê)</th>
+                                <th style="text-align: center; width: 13%;">SL bác sĩ kê</th>
+                                <th style="text-align: center; width: 13%;">Tồn khả dụng</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in Lines)
+                            {
+                                var validBatches = GetValidBatches(line);
+                                var validStock = validBatches.Sum(b => b.Stock);
+                                var selectedBatch = validBatches.FirstOrDefault(b => b.BatchId == line.SelectedBatchId);
+
+                                @* DÒNG 1: THÔNG TIN THUỐC BÁC SĨ KÊ *@
+                                <tr class="rx-info-row" @key="@($"info-{line.DetailId}")">
+                                    <td>
+                                        <strong style="color: #153a60; font-size: 14px;">@line.MedicationName</strong>
+                                    </td>
+                                    <td>@line.Unit</td>
+                                    <td>@line.Dosage</td>
+                                    <td style="text-align: center;">
+                                        <strong style="font-size: 16px; color: #1762a6;">@line.Required</strong>
+                                    </td>
+                                    <td style="text-align: center;">
+                                        <span class="@(validStock >= line.Required ? "dispense-green" : "dispense-red")"
+                                              style="font-weight: 700;">
+                                            @validStock @line.Unit.ToLower()
+                                        </span>
+                                    </td>
+                                </tr>
+
+                                @* DÒNG 2: SUB-FORM SOẠN THUỐC CỦA DƯỢC SĨ *@
+
+                                <tr class="rx-prep-row" @key="@($"prep-{line.DetailId}")">
+                                    <td colspan="5" style="padding: 0 12px 16px 12px;">
+                                        <div class="pharmacist-subform @(line.Verified ? "is-verified" : "")">
+                                            <div class="subform-title">
+                                                <span class="subform-icon">💊</span>
+                                                <strong>Dược sĩ soạn xuất:</strong>
+                                            </div>
+
+                                            <div class="subform-controls">
+                                                @* 1. Chọn lô / HSD *@
+                                                <div class="subform-field">
+                                                    <label>Chọn lô / HSD</label>
+                                                    @if (Completed)
+                                                    {
+                                                        <span class="subform-static-val">
+                                                            @(selectedBatch is not null
+                                                                ? $"{selectedBatch.BatchNumber} - HSD:                      {selectedBatch.ExpiryDate:dd/MM/yyyy}"
+                                                                : "Đã xuất theo lô chỉ định")
+                                                        </span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <select class="admin-input subform-select"
+                                                                disabled="@(Busy || validBatches.Count == 0)" value="@line.SelectedBatchId"
+                                                                @onchange="@(e => OnBatchChanged(line, e))">
+                                                            @if (validBatches.Count == 0)
+                                                            {
+                                                                <option value="0">-- Không có lô khả dụng --</option>
+                                                            }
+                                                            else
+                                                            {
+                                                                @foreach (var batch in validBatches)
+                                                                {
+                                                                    <option value="@batch.BatchId">
+                                                                        @batch.BatchNumber - HSD: @(batch.ExpiryDate?.ToString("dd/MM/yyyy") ??
+                                                                        "N/A") (Tồn: @batch.Stock)
+                                                                    </option>
+                                                                }
+                                                            }
+                                                        </select>
+                                                    }
+                                                </div>
+
+                                                @* 2. SL thực soạn *@
+                                                <div class="subform-field">
+                                                    <label>SL thực soạn <span style="color:#d93025">*</span></label>
+                                                    <div class="subform-qty-group">
+                                                        @if (Completed)
+                                                        {
+                                                            <strong class="dispense-green"
+                                                                    style="padding: 6px 12px;">@line.Required</strong>
+                                                        }
+                                                        else
+                                                        {
+                                                            <input type="number" class="admin-input subform-qty-input" min="0"
+                                                                   max="@(selectedBatch?.Stock ?? line.Required)"
+                                                                   disabled="@(Busy || selectedBatch is null)" value="@line.ManualPicked"
+                                                                   @oninput="@(e => OnManualQtyChanged(line, e))" />
+                                                        }
+                                                        <span class="subform-unit-addon">@line.Unit</span>
+                                                    </div>
+                                                </div>
+
+                                                @* 3. Checkbox Đã đối chiếu thuốc *@
+                                                <div class="subform-field">
+                                                    <label class="subform-verify-pill @(line.Verified ? "checked" : "")">
+                                                        <input type="checkbox"
+                                                               disabled="@(Busy || Completed || line.ManualPicked != line.Required || selectedBatch is null || selectedBatch.Stock < line.ManualPicked)"
+                                                               @bind="line.Verified" @bind:after="OnLineVerifyChanged" />
+                                                        <span>@(line.Verified ? "✓ Đã đối chiếu thuốc" : "Xác nhận đối chiếu")</span>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            @* ==================== 3. XÁC NHẬN ĐỐI CHIẾU & CẤP PHÁT ==================== *@
+            <div style="border-top: 1px solid #e0e9f2; padding-top: 20px;">
+                @if (Completed)
+                {
+                    <div class="dispense-notice success">
+                        <strong>✓ Đơn thuốc đã được cấp phát thành công.</strong>
+                        @if (CompletedAt.HasValue)
+                        {
+                            <div style="margin-top:6px">Thời gian giao thuốc: @PharmacistDisplay.DateText(CompletedAt.Value)</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(CompletedNotes))
+                        {
+                            <div>Ghi chú cấp phát: @CompletedNotes</div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="admin-form-grid">
+                        <label class="admin-form-full">
+                            Ghi chú cấp phát (tùy chọn)
+                            <textarea class="admin-input" rows="2" maxlength="500" disabled="@Busy"
+                                      placeholder="Ví dụ: Đã hướng dẫn bệnh nhân cách uống sau ăn..." @bind="DispenseNotes"
+                                      @bind:event="oninput"></textarea>
+                        </label>
+                    </div>
+
+                    <label class="dispense-verification">
+                        <input type="checkbox" disabled="@(Busy || !AllQuantitiesMatched)" @bind="FinalVerified" />
+                        <span>
+                            Tôi xác nhận đã đối chiếu đúng tên thuốc, liều dùng của bác sĩ kê và soạn đủ số lượng thực tế để cấp
+                            phát.
+                        </span>
+                    </label>
+
+                    @if (!CanUnifiedDispense)
+                    {
+                        <div class="dispense-notice warning">
+                            @UnifiedValidationMessage
+                        </div>
+                    }
+
+                    <div class="doctor-actions" style="margin-top: 18px;">
+                        <button class="button-primary" disabled="@(Busy || !CanUnifiedDispense)" @onclick="UnifiedDispenseAsync">
+                            @(Dispensing ? "Đang cấp phát thuốc..." : "✓ Xác nhận đối chiếu & Cấp phát")
+                        </button>
+
+                        <button class="button-outline" disabled="@Busy" @onclick="ReloadAsync">
+                            Làm mới số liệu
+                        </button>
+                    </div>
+
+                    @if (DispenseError is not null)
+                    {
+                        <div class="error-banner" style="margin-top: 12px;">@DispenseError</div>
+                    }
+
+                    @if (DispenseSuccess is not null)
+                    {
+                        <div class="success-banner" style="margin-top: 12px;">@DispenseSuccess</div>
+                    }
+                }
+            </div>
+
+        </section>
+    }
+
+    
+    @* ==================== SESSION HISTORY ==================== *@
+
+    <section class="panel" style="margin-top:20px">
+
+        <div class="panel-head">
+            <div>
+                <h2>Tra cứu & Lịch sử đơn đã cấp phát</h2>
+                <p>@FilteredHistory.Count / @History.Count đơn trong danh sách</p>
+            </div>
+        </div>
+
+        <section class="clinic-ui-filter clinic-ui-workflow" style="margin-bottom: 18px;">
+            <div class="clinic-ui-filter-header">
+                <div>
+                    <strong>Bộ lọc & Tra cứu đơn đã cấp phát</strong>
+                    <small>Nhập mã đơn / ghi chú hoặc chọn ngày cấp phát để tìm kiếm</small>
+                </div>
+
+                <button type="button"
+                        class="button-outline"
+                        disabled="@(Busy || !HasActiveHistoryFilter)"
+                        @onclick="ResetHistoryFilter">
+                    Đặt lại bộ lọc
+                </button>
+            </div>
+
+            <div class="rx-lookup-row">
+                <label class="rx-lookup-field">
+                    Mã đơn / Từ khóa:
+                    <input class="admin-input"
+                           placeholder="Nhập mã đơn thuốc (VD: 1005) hoặc ghi chú..."
+                           @bind="HistorySearch"
+                           @bind:event="oninput"
+                           @onkeydown="OnHistoryKeyDown"
+                           disabled="@Busy" />
+                </label>
+
+                <label class="rx-lookup-field">
+                    Ngày cấp phát:
+                    <input type="date"
+                           class="admin-input"
+                           @bind="HistoryDateInput"
+                           disabled="@Busy" />
+                </label>
+
+                <div class="rx-lookup-action">
+                    <button type="button"
+                            class="button-primary rx-lookup-btn"
+                            disabled="@(Busy || !CanSearchHistory)"
+                            @onclick="SearchHistoryAsync">
+                        <svg xmlns="http://w3.org" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                             stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+                             aria-hidden="true">
+                            <circle cx="11" cy="11" r="8" />
+                            <path d="m21 21-4.3-4.3" />
+                        </svg>
+                        <span>@(Busy ? "Đang tìm..." : "Tìm kiếm")</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        @if (!string.IsNullOrWhiteSpace(HistoryLookupError))
+        {
+            <div class="error-banner" style="margin-bottom: 14px;">@HistoryLookupError</div>
+        }
+
+        @if (History.Count == 0)
+        {
+            <div class="empty-table">
+                Chưa có đơn nào được cấp phát trong phiên này. Nhập <strong>Mã đơn</strong> vào ô trên và bấm <strong>Tìm kiếm</strong> để tra cứu đơn đã cấp từ hệ thống.
+            </div>
+        }
+        else if (FilteredHistory.Count == 0)
+        {
+            <div class="empty-table">
+                Không tìm thấy đơn phù hợp trong danh sách với bộ lọc hiện tại.
+                @if (LookupHistoryPrescriptionId > 0)
+                {
+                    <span> Bạn có thể bấm nút <strong>Tìm kiếm</strong> ở trên để tra cứu đơn <strong>#@LookupHistoryPrescriptionId</strong> từ hệ thống.</span>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+
+                    <thead>
+                        <tr>
+                            <th>Mã đơn</th>
+                            <th>Hồ sơ khám</th>
+                            <th>Số lượng</th>
+                            <th>Thời gian cấp phát</th>
+                            <th>Ghi chú</th>
+                            <th>Trạng thái</th>
+                            <th>Thao tác</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var item in FilteredHistory)
+                        {
+                            <tr @key="item.PrescriptionId">
+                                <td><strong>#@item.PrescriptionId</strong></td>
+                                <td>@(item.MedicalRecordId > 0 ? $"#{item.MedicalRecordId}" : "—")</td>
+                                <td><strong>@item.Quantity</strong></td>
+                                <td>@(item.DispensedAt == default ? "Đã cấp phát" : PharmacistDisplay.DateText(item.DispensedAt))</td>
+                                <td>@(string.IsNullOrWhiteSpace(item.Notes) ? "—" : item.Notes)</td>
+                                <td>
+                                    <span class="admin-tag success">Đã cấp phát</span>
+                                </td>
+                                <td>
+                                    <button type="button"
+                                            class="button-outline"
+                                            disabled="@Busy"
+                                            @onclick="() => PreviewHistoryItemAsync(item)">
+                                        Xem lại đơn
+                                    </button>
+                                </td
+                            </tr>
+                        }
+                    </tbody>
+
+                </table>
+            </div>
+        }
+
+    </section>
+
+    @* ==================== HISTORY PREVIEW MODAL ==================== *@
+
+    @if (HistoryPreviewPrescription is not null)
+    {
+        <ClinicDetailModal Title="@($"Chi tiết đơn thuốc đã cấp phát #{HistoryPreviewPrescription.Id}")"
+                           OnClose="CloseHistoryPreview"
+                           ShowCloseButton="true">
+
+            <section class="panel">
+                <div class="panel-head">
+                    <div>
+                        <h2>Đơn thuốc #@HistoryPreviewPrescription.Id</h2>
+                        <p>
+                            Hồ sơ khám #@HistoryPreviewPrescription.MedicalRecordId
+                            · Ngày kê: @PharmacistDisplay.DateText(HistoryPreviewPrescription.CreatedAt)
+                            @if (HistoryPreviewMeta is not null && HistoryPreviewMeta.DispensedAt != default)
+                            {
+                                <span> · Cấp phát: @PharmacistDisplay.DateText(HistoryPreviewMeta.DispensedAt)</span>
+                            }
+                        </p>
+                    </div>
+
+                    <span class="admin-tag success">✓ Đã cấp phát</span>
+                </div>
+
+                <div class="patient-detail-grid" style="margin-bottom: 14px;">
+                    <div>
+                        <span>Mã đơn thuốc</span>
+                        <strong>#@HistoryPreviewPrescription.Id</strong>
+                    </div>
+                    <div>
+                        <span>Số loại thuốc</span>
+                        <strong>@HistoryPreviewPrescription.Details.Count loại</strong>
+                    </div>
+                    <div>
+                        <span>Tổng số lượng cấp</span>
+                        <strong>@HistoryPreviewPrescription.Details.Sum(d => (long)d.Quantity)</strong>
+                    </div>
+                    <div>
+                        <span>Tổng tiền thuốc</span>
+                        <strong>@PharmacistDisplay.Money(HistoryPreviewPrescription.TotalAmount)</strong>
+                    </div>
+                </div>
+
+                <div class="dispense-dosage" style="margin-bottom: 16px;">
+                    <strong>Ghi chú bác sĩ:</strong>
+                    @(string.IsNullOrWhiteSpace(HistoryPreviewPrescription.Notes) ? "Không có ghi chú" : HistoryPreviewPrescription.Notes)
+
+                    @if (HistoryPreviewMeta is not null && !string.IsNullOrWhiteSpace(HistoryPreviewMeta.Notes))
+                    {
+                        <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cbd9e6;">
+                            <strong>Ghi chú cấp phát:</strong> @HistoryPreviewMeta.Notes
+                        </div>
+                    }
+                </div>
+
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>STT</th>
+                                <th>Tên thuốc & Hàm lượng</th>
+                                <th>Đơn vị</th>
+                                <th>Hướng dẫn sử dụng</th>
+                                <th style="text-align: center;">Số lượng</th>
+                                <th style="text-align: right;">Đơn giá</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var index = 1; }
+                            @foreach (var d in HistoryPreviewPrescription.Details)
+                            {
+                                <tr @key="d.Id">
+                                    <td>@(index++)</td>
+                                    <td><strong>@d.MedicationName</strong></td>
+                                    <td>@d.Unit</td>
+                                    <td>@d.Dosage</td>
+                                    <td style="text-align: center;"><strong>@d.Quantity</strong></td>
+                                    <td style="text-align: right;">@PharmacistDisplay.Money(d.UnitPrice)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="doctor-actions" style="justify-content: flex-end; margin-top: 18px;">
+                    <button type="button" class="button-outline" @onclick="CloseHistoryPreview">
+                        Đóng
+                    </button>
+                </div>
+            </section>
+
+        </ClinicDetailModal>
+    }
+
+
+
+    <style>
+
+                .rx-lookup-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
+            gap: 14px;
+            align-items: end;
+        }
+
+        .rx-lookup-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin: 0;
+            font-size: 13px;
+            font-weight: 600;
+            color: #1e3a5f;
+        }
+
+        .rx-lookup-field .admin-input {
+            height: 42px;
+            box-sizing: border-box;
+        }
+
+        .rx-lookup-action {
+            display: flex;
+            align-items: flex-end;
+        }
+
+        .rx-lookup-btn {
+            height: 42px;
+            padding: 0 22px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+
+        @@media (max-width: 900px) {
+            .rx-lookup-row {
+                grid-template-columns: 1fr;
+            }
+
+            .rx-lookup-btn {
+                width: 100%;
+            }
+        }
+
+        /* Sub-form soạn thuốc của dược sĩ */
+        .dispense-split-table tbody tr.rx-info-row td {
+            border-bottom: none !important;
+            padding-bottom: 10px;
+            vertical-align: middle;
+        }
+
+        .dispense-split-table tbody tr.rx-prep-row td {
+            border-bottom: 1px solid #e0e9f2;
+        }
+
+        .pharmacist-subform {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+            background: #f4f8fc;
+            border: 1px solid #dce7f2;
+            border-radius: 10px;
+            padding: 10px 16px;
+            transition: all 0.2s ease;
+        }
+
+        .pharmacist-subform.is-verified {
+            background: #f2fbf7;
+            border-color: #bfe3d1;
+        }
+
+        .subform-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #153a60;
+            font-size: 13.5px;
+            white-space: nowrap;
+        }
+
+        .subform-controls {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 18px;
+        }
+
+        .subform-field {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .subform-field>label:not(.subform-verify-pill) {
+            font-size: 13px;
+            color: #56738e;
+            white-space: nowrap;
+            margin: 0;
+        }
+
+        .subform-select {
+            min-width: 245px;
+            height: 36px;
+            padding: 4px 10px;
+            font-size: 13px;
+            background-color: #fff;
+        }
+
+        .subform-qty-group {
+            display: inline-flex;
+            align-items: center;
+            background: #fff;
+            border: 1px solid #cbd9e6;
+            border-radius: 6px;
+            overflow: hidden;
+            height: 36px;
+        }
+
+        .subform-qty-input {
+            width: 64px !important;
+            height: 100% !important;
+            border: none !important;
+            border-radius: 0 !important;
+            text-align: center;
+            font-weight: 700;
+            color: #153a60;
+            padding: 0 6px !important;
+            box-shadow: none !important;
+        }
+
+        .subform-unit-addon {
+            padding: 0 10px;
+            font-size: 12.5px;
+            color: #56738e;
+            background: #f8fbff;
+            border-left: 1px solid #e0e9f2;
+            height: 100%;
+            display: flex;
+            align-items: center;
+        }
+
+        .subform-verify-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            height: 36px;
+            padding: 0 14px;
+            border-radius: 7px;
+            border: 1px solid #cbd9e6;
+            background: #fff;
+            color: #456987;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.15s ease;
+            margin: 0;
+        }
+
+        .subform-verify-pill input[type="checkbox"] {
+            accent-color: #169c68;
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            cursor: pointer;
+        }
+
+        .subform-verify-pill.checked {
+            background: #e6f7ef;
+            border-color: #9ad8bc;
+            color: #157347;
+            font-weight: 600;
+        }
+
+        .dispense-metrics {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        .dispense-line {
+            padding: 20px;
+            margin: 16px 0;
+            border: 1px solid #dce7f2;
+            border-radius: 12px;
+            background: #fff;
+        }
+
+        .dispense-line-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            color: #244d72;
+        }
+
+        .dispense-line-heading>div>strong {
+            font-size: 15px;
+        }
+
+        .dispense-count {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 6px;
+        }
+
+        .dispense-count small {
+            color: #8299ae;
+            font-size: 11px;
+        }
+
+        .dispense-count strong {
+            font-size: 22px !important;
+        }
+
+        .dispense-progress {
+            height: 7px;
+            overflow: hidden;
+            background: #edf2f8;
+            border-radius: 10px;
+            margin: 14px 0;
+        }
+
+        .dispense-progress>div {
+            height: 100%;
+            background: #247ab9;
+            border-radius: 10px;
+            transition: width .2s;
+        }
+
+        .dispense-dosage {
+            color: #56738e;
+            background: #f1f6fc;
+            padding: 12px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            line-height: 1.65;
+        }
+
+        .dispense-batch-table {
+            min-width: 650px;
+        }
+
+        .dispense-quantity {
+            width: 85px;
+        }
+
+        .dispense-blocked-row {
+            background: #fff8f8;
+        }
+
+        .dispense-verification {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 14px;
+            margin-top: 16px;
+            border: 1px solid #dce7f2;
+            border-radius: 8px;
+            background: #f8fbff;
+            font-size: 13px;
+            color: #456987;
+            line-height: 1.6;
+        }
+
+        .dispense-verification input {
+            accent-color: #1769aa;
+            width: 17px;
+            height: 17px;
+            flex-shrink: 0;
+        }
+
+        .dispense-notice {
+            padding: 14px 16px;
+            margin: 14px 0;
+            border: 1px solid #dce7f2;
+            border-radius: 9px;
+            font-size: 12px;
+            line-height: 1.7;
+        }
+
+        .dispense-notice.warning {
+            background: #fff8e8;
+            border-color: #eeddb5;
+            color: #997221;
+        }
+
+        .dispense-notice.info {
+            background: #f0f7fd;
+            border-color: #dce9f6;
+            color: #527a9e;
+        }
+
+        .dispense-notice.success {
+            background: #ecf8f1;
+            border-color: #cfe8db;
+            color: #25805f;
+        }
+
+        .dispense-green {
+            color: #25805f;
+        }
+
+        .dispense-orange {
+            color: #b47b20;
+        }
+
+        .dispense-red {
+            color: #bc4141 !important;
+        }
+
+        @@media (max-width: 900px) {
+            .dispense-metrics {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @@media (max-width: 550px) {
+            .dispense-line {
+                padding: 12px;
+            }
+
+            .dispense-line-heading {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+
+@code {
+
+    // =====================================================
+    // ROUTE AND STATE
+    // =====================================================
+
+    [SupplyParameterFromQuery(Name = "prescriptionId")]
+    public int? PrescriptionIdFromQuery { get; set; }
+
+    private List<PharmacistPrescriptionModel> Pending = [];
+
+    private PharmacistPrescriptionModel? Selected;
+
+    private List<PrepareLine> Lines = [];
+
+    private List<HistoryItem> History = [];
+
+    private Guid? PreparationVersion;
+
+    private int LookupId;
+
+    private int? LastQueryId;
+
+    private bool Initialized;
+
+    private bool Busy;
+
+    private bool Saving;
+
+    private bool Dispensing;
+
+    private bool QueueLoaded;
+
+    private bool SavedReady;
+
+    private bool Dirty;
+
+    private bool FinalVerified;
+
+    private bool MustReload;
+
+    private bool Completed;
+
+    private bool RefreshPending;
+
+    private DateTime? CompletedAt;
+
+    private string CompletedNotes = "";
+
+    private string DispenseNotes = "";
+
+    private string? LoadError;
+    private string? RealtimeError;
+    private string? PreparationError;
+    private string? DispenseError;
+
+    private string? PreparationSuccess;
+    private string? DispenseSuccess;
+
+        private string HistorySearch = "";
+    private DateTime? HistoryDateInput = null;
+    private DateTime? AppliedHistoryDate = null;
+    private string? HistoryLookupError;
+
+    private bool HasActiveHistoryFilter =>
+        !string.IsNullOrWhiteSpace(HistorySearch) ||
+        HistoryDateInput.HasValue ||
+        AppliedHistoryDate.HasValue;
+
+    private bool CanSearchHistory =>
+        !string.IsNullOrWhiteSpace(HistorySearch) ||
+        HistoryDateInput.HasValue;
+
+    private int LookupHistoryPrescriptionId =>
+        int.TryParse(HistorySearch.Trim().TrimStart('#'), out var id) && id > 0
+            ? id
+            : 0;
+
+    private List<HistoryItem> FilteredHistory
+    {
+        get
+        {
+            IEnumerable<HistoryItem> query = History;
+
+            if (AppliedHistoryDate.HasValue)
+            {
+                var targetDate = AppliedHistoryDate.Value.Date;
+                query = query.Where(x =>
+                    x.DispensedAt != default &&
+                    x.DispensedAt.Date == targetDate);
+            }
+
+            var keyword = HistorySearch.Trim().TrimStart('#');
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                query = query.Where(x =>
+                    x.PrescriptionId.ToString().Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                    (x.MedicalRecordId > 0 && x.MedicalRecordId.ToString().Contains(keyword, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrWhiteSpace(x.Notes) && x.Notes.Contains(keyword, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            return query.ToList();
+        }
+    }
+
+    private void ResetHistoryFilter()
+    {
+        HistorySearch = "";
+        HistoryDateInput = null;
+        AppliedHistoryDate = null;
+        HistoryLookupError = null;
+    }
+
+    private async Task OnHistoryKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && CanSearchHistory && !Busy)
+        {
+            await SearchHistoryAsync();
+        }
+    }
+
+    private async Task SearchHistoryAsync()
+    {
+        if (Busy || !CanSearchHistory)
+            return;
+
+        HistoryLookupError = null;
+        AppliedHistoryDate = HistoryDateInput;
+
+        if (LookupHistoryPrescriptionId > 0)
+        {
+            await LookupDispensedPrescriptionAsync(LookupHistoryPrescriptionId);
+            return;
+        }
+
+        if (FilteredHistory.Count == 0)
+        {
+            HistoryLookupError = AppliedHistoryDate.HasValue && string.IsNullOrWhiteSpace(HistorySearch)
+                ? $"Không có đơn cấp phát nào trong danh sách vào ngày {AppliedHistoryDate.Value:dd/MM/yyyy}. Nếu tìm đơn cũ trên hệ thống, vui lòng nhập thêm Mã đơn."
+                : "Không tìm thấy đơn phù hợp trong danh sách hiện tại.";
+        }
+    }
+
+    private async Task LookupDispensedPrescriptionAsync(int prescriptionId)
+    {
+        if (Busy || prescriptionId <= 0)
+            return;
+
+        Busy = true;
+        HistoryLookupError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var isDispensed = await Api.GetAsync<bool>(
+                $"api/pharmacist-read/dispensed/{prescriptionId}",
+                token);
+
+            if (!isDispensed)
+            {
+                HistoryLookupError = $"Đơn thuốc #{prescriptionId} chưa được cấp phát hoặc không tồn tại.";
+                return;
+            }
+
+            var prescription = await Api.GetAsync<PharmacistPrescriptionModel>(
+                $"api/Prescriptions/{prescriptionId}",
+                token);
+
+            if (prescription is null || prescription.Id != prescriptionId)
+            {
+                HistoryLookupError = $"Không tải được chi tiết đơn thuốc #{prescriptionId}.";
+                return;
+            }
+
+            var existing = History.FirstOrDefault(h => h.PrescriptionId == prescriptionId);
+            var item = new HistoryItem
+            {
+                PrescriptionId = prescription.Id,
+                MedicalRecordId = prescription.MedicalRecordId,
+                Quantity = existing?.Quantity > 0
+                    ? existing.Quantity
+                    : prescription.Details.Sum(d => (long)d.Quantity),
+                DispensedAt = existing?.DispensedAt ?? prescription.CreatedAt,
+                Notes = !string.IsNullOrWhiteSpace(existing?.Notes)
+                    ? existing.Notes
+                    : (prescription.Notes ?? "")
+            };
+
+            if (AppliedHistoryDate.HasValue && item.DispensedAt != default && item.DispensedAt.Date != AppliedHistoryDate.Value.Date)
+            {
+                AppliedHistoryDate = null;
+                HistoryDateInput = null;
+            }
+
+            History.RemoveAll(h => h.PrescriptionId == prescriptionId);
+            History.Insert(0, item);
+
+            HistoryPreviewMeta = item;
+            HistoryPreviewPrescription = prescription;
+        }
+
+        catch (Exception ex)
+        {
+            HistoryLookupError = "Không tra cứu được đơn đã cấp phát: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private PharmacistPrescriptionModel? HistoryPreviewPrescription;
+    private HistoryItem? HistoryPreviewMeta;
+
+    private void CloseHistoryPreview()
+    {
+        HistoryPreviewPrescription = null;
+        HistoryPreviewMeta = null;
+    }
+
+    private async Task PreviewHistoryItemAsync(HistoryItem item)
+    {
+        if (Busy)
+            return;
+
+        Busy = true;
+        HistoryLookupError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+            var prescription = await Api.GetAsync<PharmacistPrescriptionModel>(
+                $"api/Prescriptions/{item.PrescriptionId}",
+                token);
+
+            if (prescription is null || prescription.Id != item.PrescriptionId)
+            {
+                HistoryLookupError = $"Không tải được chi tiết đơn thuốc #{item.PrescriptionId}.";
+                return;
+            }
+
+            HistoryPreviewMeta = item;
+            HistoryPreviewPrescription = prescription;
+        }
+        catch (Exception ex)
+        {
+            HistoryLookupError = "Không mở được chi tiết đơn thuốc: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+
+    private static DateOnly Today =>
+        PharmacistDisplay.Today;
+
+    private long TotalPicked =>
+        Lines.Sum(l => (long)l.ManualPicked);
+
+    private long TotalRequired =>
+        Lines.Sum(l => (long)l.Required);
+
+    // =====================================================
+    // VALIDATION
+    // =====================================================
+
+    private bool AllPrepared =>
+
+        Lines.Count > 0 &&
+
+        Lines.All(l =>
+            LineComplete(l) &&
+            l.Verified);
+
+    private bool CanSave =>
+
+        Selected is not null &&
+
+        QueueLoaded &&
+
+        Pending.Any(p => p.Id == Selected.Id) &&
+
+        !Completed &&
+
+        !MustReload &&
+
+        Lines.Count > 0 &&
+
+        Lines.Count == Selected.Details.Count &&
+
+        Lines.All(LineValid);
+
+    private bool CanSubmit =>
+
+        CanSave &&
+
+        AllPrepared &&
+
+        SavedReady &&
+
+        !Dirty &&
+
+        FinalVerified &&
+
+        PreparationVersion.HasValue &&
+
+        PreparationVersion.Value != Guid.Empty &&
+
+        DispenseNotes.Length <= 500;
+
+    private string CompletionMessage
+    {
+        get
+        {
+            if (MustReload)
+                return "Dữ liệu đã thay đổi. Vui lòng tải lại phiếu.";
+
+            if (Dirty)
+                return "Phiếu soạn đã thay đổi. Cần lưu lại.";
+
+            if (!AllPrepared)
+                return "Chưa soạn đủ hoặc chưa đối chiếu toàn bộ lô.";
+
+            if (!SavedReady || !PreparationVersion.HasValue)
+                return "Cần lưu phiếu soạn và được Backend xác nhận.";
+
+            if (!FinalVerified)
+                return "Vui lòng tích xác nhận đối chiếu cuối cùng.";
+
+            if (DispenseNotes.Length > 500)
+                return "Ghi chú tối đa 500 ký tự.";
+
+            return "Đơn thuốc chưa đủ điều kiện cấp phát.";
+        }
+    }
+
+    // =====================================================
+    // INITIALIZATION
+    // =====================================================
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        Initialized = true;
+
+        LastQueryId = PrescriptionIdFromQuery;
+
+        await LoadAsync(PrescriptionIdFromQuery ?? 0);
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Initialized ||
+            LastQueryId == PrescriptionIdFromQuery)
+        {
+            return;
+        }
+
+        if (Busy)
+        {
+            RefreshPending = true;
+            return;
+        }
+
+        LastQueryId = PrescriptionIdFromQuery;
+
+        await LoadAsync(PrescriptionIdFromQuery ?? 0);
+    }
+
+    // =====================================================
+    // AUTHENTICATION
+    // =====================================================
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    private static string PreparationPath(int id)
+    {
+        return
+            $"api/MedicationDispensations/pharmacist/prescription/{id}/preparation";
+    }
+
+    private static string DispensePath(int id)
+    {
+        return
+            $"api/MedicationDispensations/pharmacist/prescription/{id}";
+    }
+
+    // =====================================================
+    // NAVIGATION
+    // =====================================================
+
+    private async Task SelectChangedAsync(ChangeEventArgs e)
+    {
+        var id = int.TryParse(
+            e.Value?.ToString(),
+            out var value)
+
+            ? value
+
+            : 0;
+
+        await OpenAsync(id);
+    }
+
+    private async Task OpenAsync(int id)
+    {
+        if (Busy)
+            return;
+
+        LastQueryId = id > 0 ? id : null;
+
+        Navigation.NavigateTo(
+
+            id > 0
+
+                ? $"/pharmacist/dispensations?prescriptionId={id}"
+
+                : "/pharmacist/dispensations",
+
+            replace: true);
+
+        await LoadAsync(id);
+    }
+
+    private Task ReloadAsync()
+    {
+        return LoadAsync(
+            Selected?.Id ??
+            PrescriptionIdFromQuery ??
+            0);
+    }
+
+    private void ClearSelection()
+    {
+        Selected = null;
+
+        Lines = [];
+
+        PreparationVersion = null;
+
+        SavedReady = false;
+
+        Dirty = false;
+
+        FinalVerified = false;
+
+        MustReload = false;
+
+        Completed = false;
+
+        CompletedAt = null;
+
+        CompletedNotes = "";
+
+        DispenseNotes = "";
+    }
+
+    // =====================================================
+    // LOAD PENDING
+    // =====================================================
+
+    private async Task LoadPendingAsync(string token)
+    {
+        QueueLoaded = false;
+
+        Pending =
+            await Api.GetAsync<List<PharmacistPrescriptionModel>>(
+
+                "api/Prescriptions/pharmacy/pending",
+
+                token)
+
+            ?? throw new InvalidOperationException(
+                "Không tải được danh sách chờ cấp phát.");
+
+        Pending = Pending
+            .OrderBy(p => p.CreatedAt)
+            .ThenBy(p => p.Id)
+            .ToList();
+
+        QueueLoaded = true;
+    }
+
+    // =====================================================
+    // LOAD SELECTED PRESCRIPTION
+    // =====================================================
+
+    private async Task LoadAsync(int prescriptionId)
+    {
+        if (Busy)
+            return;
+
+        Busy = true;
+
+        LoadError = null;
+        RealtimeError = null;
+
+        PreparationError = null;
+        DispenseError = null;
+        PreparationSuccess = null;
+        DispenseSuccess = null;
+
+        ClearSelection();
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await LoadPendingAsync(token);
+
+            if (prescriptionId <= 0)
+                return;
+
+            var prescription =
+                await Api.GetAsync<PharmacistPrescriptionModel>(
+                    $"api/Prescriptions/{prescriptionId}",
+                    token);
+
+            if (prescription is null ||
+
+                prescription.Id != prescriptionId ||
+
+                prescription.Details.Count == 0 ||
+
+                prescription.Details.Any(d =>
+                    d.Id <= 0 ||
+                    d.MedicationId <= 0 ||
+                    d.Quantity <= 0) ||
+
+                prescription.Details
+                    .Select(d => d.Id)
+                    .Distinct().Count() !=
+                        prescription.Details.Count ||
+
+                prescription.Details
+                    .Select(d => d.MedicationId)
+                    .Distinct().Count() !=
+                        prescription.Details.Count)
+            {
+                throw new InvalidOperationException(
+                    "Thông tin đơn thuốc không hợp lệ.");
+            }
+
+            // Xác minh trạng thái từ Backend,
+            // không dựa vào danh sách pending để kết luận đã cấp.
+
+            var dispensed = await Api.GetAsync<bool>(
+                $"api/pharmacist-read/dispensed/{prescriptionId}",
+                token);
+
+            var preparation =
+                await Api.GetAsync<PharmacistPreparationModel>(
+                    PreparationPath(prescriptionId),
+                    token);
+
+            if (preparation is null ||
+                preparation.PrescriptionId != prescriptionId)
+            {
+                throw new InvalidOperationException(
+                    "Không tải được phiếu soạn hợp lệ.");
+            }
+
+            Selected = prescription;
+
+            ApplyPreparation(preparation);
+
+            Completed = dispensed == true;
+
+            if (Completed)
+            {
+                var history = History.FirstOrDefault(
+                    h => h.PrescriptionId == prescriptionId);
+
+                CompletedAt = history?.DispensedAt;
+
+                CompletedNotes = history?.Notes ?? "";
+
+                FinalVerified = false;
+
+                return;
+            }
+
+            if (!Pending.Any(p => p.Id == prescriptionId))
+            {
+                MustReload = true;
+
+                SavedReady = false;
+
+                LoadError =
+                    "Đơn không còn trong danh sách chờ cấp phát. " +
+                    "Chưa xác minh được trạng thái hoàn tất.";
+            }
+        }
+        catch (Exception ex)
+        {
+            ClearSelection();
+
+            MustReload = true;
+
+            LoadError = "Không tải được đơn thuốc: " + ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+
+            await FlushRefreshAsync();
+        }
+    }
+
+    // =====================================================
+    // APPLY SERVER PREPARATION
+    // =====================================================
+
+    private void ApplyPreparation(
+    PharmacistPreparationModel preparation)
+    {
+        if (Selected is null ||
+            preparation.PrescriptionId != Selected.Id)
+        {
+            throw new InvalidOperationException(
+                "Phiếu soạn không thuộc đơn đang chọn.");
+        }
+
+        var map = preparation.Lines.ToDictionary(
+            l => l.PrescriptionDetailId);
+
+        if (map.Count != Selected.Details.Count)
+        {
+            throw new InvalidOperationException(
+                "Số dòng phiếu soạn không khớp đơn thuốc.");
+        }
+
+        var result = new List<PrepareLine>();
+
+        foreach (var detail in Selected.Details)
+        {
+            if (!map.TryGetValue(detail.Id, out var source) ||
+
+                source.MedicationId != detail.MedicationId ||
+
+                source.RequiredQuantity != detail.Quantity)
+            {
+                throw new InvalidOperationException(
+                    "Dòng phiếu soạn không khớp chi tiết đơn.");
+            }
+
+            var batches = source.AvailableBatches
+                .ToDictionary(b => b.BatchId);
+
+            foreach (var batch in batches.Values)
+            {
+                batch.SelectedQuantity = 0;
+            }
+
+            foreach (var saved in source.Batches)
+            {
+                if (batches.TryGetValue(
+                    saved.BatchId,
+                    out var existing))
+                {
+                    existing.SelectedQuantity =
+                        saved.Quantity;
+                }
+                else
+                {
+                    // Lô đã lưu có thể đã hết tồn.
+                    // Vẫn giữ để xem lịch sử hoặc bỏ lựa chọn.
+
+                    batches[saved.BatchId] =
+                        new PharmacistBatchOptionModel
+                        {
+                            BatchId = saved.BatchId,
+
+                            BatchNumber = saved.BatchNumber,
+
+                            ExpiryDate = saved.ExpiryDate,
+
+                            Stock = 0,
+
+                            ExpiryStatus = "Unavailable",
+
+                            IsUsable = false,
+
+                            SelectedQuantity = saved.Quantity
+                        };
+                }
+            }
+
+            var allBatches = batches.Values.ToList();
+
+            var firstValidBatch = allBatches
+                .Where(b => !string.IsNullOrWhiteSpace(b.BatchNumber)
+                            && b.Stock > 0
+                            && b.ExpiryDate.HasValue
+                            && b.ExpiryDate.Value >= Today
+                            && b.ExpiryStatus is "Valid" or "ExpiringSoon")
+                .OrderBy(b => b.ExpiryDate)
+                .ThenBy(b => b.ReceivedAt)
+                .ThenBy(b => b.BatchId)
+                .FirstOrDefault();
+
+            var defaultBatchId = source.Batches.FirstOrDefault()?.BatchId
+                                 ?? firstValidBatch?.BatchId
+                                 ?? 0;
+
+            result.Add(new PrepareLine
+            {
+                DetailId = detail.Id,
+
+                MedicationId = detail.MedicationId,
+
+                MedicationName = detail.MedicationName,
+
+                Unit = detail.Unit,
+
+                Dosage = detail.Dosage,
+
+                Required = detail.Quantity,
+
+                Verified = source.IsVerified,
+
+                UsableThrough =
+                    source.UsableThrough?.ToDateTime(
+                        TimeOnly.MinValue),
+
+                Batches = allBatches,
+
+                SelectedBatchId = defaultBatchId,
+
+                ManualPicked = detail.Quantity
+            });
+        }
+
+        Lines = result;
+
+        PreparationVersion =
+            preparation.PreparationVersion;
+
+        SavedReady = preparation.IsReady;
+
+        Dirty = false;
+
+        FinalVerified = false;
+    }
+
+    private static List<PharmacistBatchOptionModel> GetValidBatches(PrepareLine line) =>
+    line.Batches
+        .Where(b => !string.IsNullOrWhiteSpace(b.BatchNumber)
+                    && b.Stock > 0
+                    && b.ExpiryDate.HasValue
+                    && b.ExpiryDate.Value >= Today
+                    && b.ExpiryStatus is "Valid" or "ExpiringSoon")
+        .OrderBy(b => b.ExpiryDate)
+        .ThenBy(b => b.ReceivedAt)
+        .ThenBy(b => b.BatchId)
+        .ToList();
+
+    private static int GetValidStock(PrepareLine line) =>
+        GetValidBatches(line).Sum(b => b.Stock);
+
+    private void OnBatchChanged(PrepareLine line, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var batchId))
+        {
+            line.SelectedBatchId = batchId;
+            line.Verified = false;
+            FinalVerified = false;
+        }
+    }
+
+    private void OnManualQtyChanged(PrepareLine line, ChangeEventArgs e)
+    {
+        line.ManualPicked = int.TryParse(e.Value?.ToString(), out var val) ? val : 0;
+        line.Verified = false;
+        FinalVerified = false;
+    }
+
+    private void OnLineVerifyChanged()
+    {
+        if (!Lines.All(l => l.Verified))
+        {
+            FinalVerified = false;
+        }
+    }
+
+    private bool AllQuantitiesMatched =>
+        Lines.Count > 0 &&
+        Lines.All(l =>
+        {
+            var batch = GetValidBatches(l).FirstOrDefault(b => b.BatchId == l.SelectedBatchId);
+            return batch is not null
+                   && l.ManualPicked == l.Required
+                   && batch.Stock >= l.ManualPicked
+                   && l.Verified;
+        });
+
+    private bool CanUnifiedDispense =>
+        Selected is not null &&
+        QueueLoaded &&
+        Pending.Any(p => p.Id == Selected.Id) &&
+        !Completed &&
+        AllQuantitiesMatched &&
+        FinalVerified &&
+        DispenseNotes.Length <= 500;
+
+    private string UnifiedValidationMessage
+    {
+        get
+        {
+            if (Lines.Any(l => GetValidStock(l) < l.Required))
+                return "Kho không đủ tồn khả dụng hợp lệ (còn hạn) cho một hoặc nhiều thuốc trong đơn.";
+
+            if (Lines.Any(l => l.ManualPicked != l.Required))
+                return "Số lượng thực soạn của tất cả các thuốc phải khớp với số lượng bác sĩ kê.";
+
+            if (Lines.Any(l => !l.Verified))
+                return "Vui lòng tích 'Đã đối chiếu thuốc' ở từng dòng thuốc bên trên.";
+
+            if (!FinalVerified)
+                return "Vui lòng tích chọn xác nhận đối chiếu tổng hợp ở trên.";
+
+            return "Đơn thuốc chưa đủ điều kiện cấp phát.";
+        }
+    }
+
+    private async Task UnifiedDispenseAsync()
+    {
+        if (Busy || !CanUnifiedDispense || Selected is null)
+            return;
+
+        Busy = true;
+        Dispensing = true;
+        DispenseError = null;
+        DispenseSuccess = null;
+
+        var id = Selected.Id;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var prepLinesPayload = new List<object>();
+            foreach (var line in Lines)
+            {
+                var selectedBatch = GetValidBatches(line)
+                    .FirstOrDefault(b => b.BatchId == line.SelectedBatchId);
+
+                if (selectedBatch is null || selectedBatch.Stock < line.ManualPicked)
+                    throw new InvalidOperationException($"Lô thuốc đã chọn cho {line.MedicationName} không đủ tồn kho.");
+
+                prepLinesPayload.Add(new
+                {
+                    prescriptionDetailId = line.DetailId,
+                    medicalRecordId = Selected.MedicalRecordId,
+                    pickedQuantity = line.ManualPicked,
+                    isVerified = line.Verified,
+                    usableThrough = (DateOnly?)Today,
+                    batches = new[]
+                    {
+                        new { batchId = selectedBatch.BatchId, quantity = line.ManualPicked }
+                    }
+                });
+            }
+
+            var savedPrep = await Api.PutAsync<PharmacistPreparationModel>(
+                PreparationPath(id),
+                new { lines = prepLinesPayload },
+                token);
+
+            if (savedPrep is null || !savedPrep.PreparationVersion.HasValue)
+                throw new InvalidOperationException("Không đồng bộ được phiếu soạn với hệ thống.");
+
+            var dispensePayload = new
+            {
+                notes = string.IsNullOrWhiteSpace(DispenseNotes) ? null : DispenseNotes.Trim(),
+                preparationVersion = savedPrep.PreparationVersion.Value,
+                confirmVerifiedBatches = true
+            };
+
+            var result = await Api.PostAsync<List<PharmacistDispensationModel>>(
+                DispensePath(id),
+                dispensePayload,
+                token);
+
+            if (result is null || result.Count != Lines.Count)
+                throw new InvalidOperationException("Chưa xác minh đầy đủ kết quả cấp phát.");
+
+            Completed = true;
+            CompletedAt = result.Max(d => d.DispensedAt);
+            CompletedNotes = DispenseNotes.Trim();
+            MustReload = false;
+            FinalVerified = false;
+            Dirty = false;
+            SavedReady = false;
+
+            History.RemoveAll(h => h.PrescriptionId == id);
+            History.Insert(0, new HistoryItem
+            {
+                PrescriptionId = id,
+                Quantity = result.Sum(d => (long)d.QuantityDispensed),
+                DispensedAt = CompletedAt.Value,
+                Notes = CompletedNotes
+            });
+
+            Pending.RemoveAll(p => p.Id == id);
+            DispenseSuccess = $"Cấp phát đơn thuốc #{id} thành công.";
+
+            await LoadPendingAsync(token);
+        }
+        catch (Exception ex)
+        {
+            FinalVerified = false;
+            DispenseError = "Lỗi cấp phát: " + ex.Message;
+        }
+        finally
+        {
+            Dispensing = false;
+            Busy = false;
+            await FlushRefreshAsync();
+        }
+    }
+
+
+    // =====================================================
+    // CHECK BATCH ELIGIBILITY
+    // =====================================================
+
+    private static bool IsEligible(
+        PrepareLine line,
+        PharmacistBatchOptionModel batch)
+    {
+        if (!line.UsableThrough.HasValue ||
+
+            string.IsNullOrWhiteSpace(batch.BatchNumber) ||
+
+            batch.Stock <= 0 ||
+
+            !batch.ExpiryDate.HasValue)
+        {
+            return false;
+        }
+
+        var through = DateOnly.FromDateTime(
+            line.UsableThrough.Value);
+
+        return through >= Today &&
+
+               batch.ExpiryDate.Value >= through &&
+
+               batch.ExpiryStatus is "Valid" or "ExpiringSoon";
+    }
+
+    private static bool LineValid(PrepareLine line)
+    {
+        if (line.Required <= 0 ||
+
+            line.Picked < 0 ||
+
+            line.Picked > line.Required)
+        {
+            return false;
+        }
+
+        if (line.UsableThrough.HasValue &&
+
+            DateOnly.FromDateTime(
+                line.UsableThrough.Value) < Today)
+        {
+            return false;
+        }
+
+        if (line.Batches.Any(b =>
+            b.SelectedQuantity < 0))
+        {
+            return false;
+        }
+
+        if (line.Picked > 0 &&
+            !line.UsableThrough.HasValue)
+        {
+            return false;
+        }
+
+        foreach (var batch in line.Batches
+            .Where(b => b.SelectedQuantity > 0))
+        {
+            if (!IsEligible(line, batch) ||
+
+                batch.SelectedQuantity > batch.Stock)
+            {
+                return false;
+            }
+        }
+
+        return !line.Verified ||
+               line.Picked == line.Required;
+    }
+
+    private static bool LineComplete(PrepareLine line)
+    {
+        return LineValid(line) &&
+
+               line.Required > 0 &&
+
+               line.Picked == line.Required;
+    }
+
+    // =====================================================
+    // EDIT PREPARATION
+    // =====================================================
+
+    private void MarkDirty()
+    {
+        if (Completed)
+            return;
+
+        Dirty = true;
+
+        SavedReady = false;
+
+        FinalVerified = false;
+    }
+
+    private void LineChanged(PrepareLine line)
+    {
+        line.Verified = false;
+        AutoAllocateFefo(line);
+
+        MarkDirty();
+    }
+
+    private static void AutoAllocateFefo(PrepareLine line)
+    {
+        foreach (var batch in line.Batches)
+        {
+            batch.SelectedQuantity = 0;
+        }
+
+        if (!line.UsableThrough.HasValue)
+            return;
+
+        var remaining = line.Required;
+
+        foreach (var batch in line.Batches
+            .OrderBy(item => item.ExpiryDate is null)
+            .ThenBy(item => item.ExpiryDate)
+            .ThenBy(item => item.ReceivedAt)
+            .ThenBy(item => item.BatchId))
+        {
+            if (remaining <= 0 ||
+                !IsEligible(line, batch))
+            {
+                continue;
+            }
+
+            var quantity = Math.Min(
+                remaining,
+                batch.Stock);
+
+            batch.SelectedQuantity = quantity;
+            remaining -= quantity;
+        }
+
+    }
+
+    private void ResetLine(PrepareLine line)
+    {
+        foreach (var batch in line.Batches)
+        {
+            batch.SelectedQuantity = 0;
+        }
+
+        line.UsableThrough = null;
+
+        LineChanged(line);
+    }
+
+    private static string ProgressStyle(PrepareLine line)
+    {
+        var percent = line.Required <= 0
+
+            ? 0m
+
+            : Math.Clamp(
+                line.Picked * 100m / line.Required,
+                0m,
+                100m);
+
+        return FormattableString.Invariant(
+            $"width:{percent:0.##}%");
+    }
+
+    // =====================================================
+    // SAVE PREPARATION
+    // =====================================================
+
+    private async Task SavePreparationAsync()
+    {
+        if (Busy || !CanSave || Selected is null)
+            return;
+
+        Busy = true;
+
+        Saving = true;
+
+        FinalVerified = false;
+
+        SavedReady = false;
+
+        PreparationError = null;
+
+        PreparationSuccess = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var id = Selected.Id;
+
+            // Kiểm tra sơ bộ phiên bản hiện tại
+            // trước khi gửi phiếu soạn mới.
+
+            var current =
+                await Api.GetAsync<PharmacistPreparationModel>(
+                    PreparationPath(id),
+                    token);
+
+            if (current is null ||
+
+                current.PrescriptionId != id ||
+
+                current.PreparationVersion != PreparationVersion)
+            {
+                throw new InvalidOperationException(
+                    "Phiếu soạn đã được thay đổi ở phiên khác.");
+            }
+
+            var payload = new
+            {
+                lines = Lines.Select(line => new
+                {
+                    prescriptionDetailId = line.DetailId,
+
+                    pickedQuantity = checked((int)line.Picked),
+
+                    isVerified = line.Verified,
+
+                    usableThrough =
+                        line.UsableThrough.HasValue
+
+                            ? (DateOnly?)DateOnly.FromDateTime(
+                                line.UsableThrough.Value)
+
+                            : null,
+
+                    batches = line.Batches
+
+                        .Where(b => b.SelectedQuantity > 0)
+
+                        .Select(b => new
+                        {
+                            batchId = b.BatchId,
+
+                            quantity = b.SelectedQuantity
+                        })
+
+                        .ToList()
+                }).ToList()
+            };
+
+            var saved =
+                await Api.PutAsync<PharmacistPreparationModel>(
+                    PreparationPath(id),
+                    payload,
+                    token);
+
+            if (saved is null ||
+
+                saved.PrescriptionId != id ||
+
+                !saved.PreparationVersion.HasValue ||
+
+                saved.PreparationVersion.Value == Guid.Empty)
+            {
+                throw new InvalidOperationException(
+                    "Chưa xác minh được phiên bản phiếu vừa lưu.");
+            }
+
+            ApplyPreparation(saved);
+
+            PreparationSuccess = SavedReady
+
+                ? "Đã lưu phiếu soạn. Có thể đối chiếu để cấp phát."
+
+                : "Đã lưu phiếu soạn chưa hoàn thành.";
+        }
+        catch (Exception ex)
+        {
+            MustReload = true;
+
+            SavedReady = false;
+
+            PreparationError =
+                "Chưa xác minh được kết quả lưu phiếu: " +
+                ex.Message +
+                ". Vui lòng tải lại dữ liệu.";
+        }
+        finally
+        {
+            Saving = false;
+
+            Busy = false;
+
+            await FlushRefreshAsync();
+        }
+    }
+
+    // =====================================================
+    // DISPENSE
+    // =====================================================
+
+    private async Task DispenseAsync()
+    {
+        if (Busy ||
+            !CanSubmit ||
+            Selected is null)
+        {
+            return;
+        }
+
+        Busy = true;
+
+        Dispensing = true;
+
+        DispenseError = null;
+
+        DispenseSuccess = null;
+
+        var id = Selected.Id;
+
+        var postSent = false;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await LoadPendingAsync(token);
+
+            if (!CanSubmit)
+            {
+                throw new InvalidOperationException(
+                    "Đơn thuốc không còn đủ điều kiện.");
+            }
+
+            // Kiểm tra lại phiên bản đã lưu.
+
+            var current =
+                await Api.GetAsync<PharmacistPreparationModel>(
+                    PreparationPath(id),
+                    token);
+
+            if (current is null ||
+
+                current.PrescriptionId != id ||
+
+                !current.IsReady ||
+
+                current.PreparationVersion != PreparationVersion)
+            {
+                throw new InvalidOperationException(
+                    "Phiếu soạn đã thay đổi hoặc không còn đủ điều kiện.");
+            }
+
+            var payload = new
+            {
+                notes = string.IsNullOrWhiteSpace(DispenseNotes)
+
+                    ? null
+
+                    : DispenseNotes.Trim(),
+
+                preparationVersion = PreparationVersion,
+
+                confirmVerifiedBatches = true
+            };
+
+            MustReload = true;
+
+            postSent = true;
+
+            var result =
+                await Api.PostAsync<List<PharmacistDispensationModel>>(
+                    DispensePath(id),
+                    payload,
+                    token);
+
+            // Đối chiếu phản hồi API với toàn bộ dòng của đơn.
+
+            if (result is null ||
+
+                result.Count != Lines.Count ||
+
+                Lines.Any(line =>
+
+                    result.Count(d =>
+
+                        d.PrescriptionDetailId == line.DetailId &&
+
+                        d.MedicationId == line.MedicationId &&
+
+                        d.QuantityDispensed == line.Required &&
+
+                        d.Id > 0) != 1))
+            {
+                throw new InvalidOperationException(
+                    "Chưa xác minh đầy đủ kết quả cấp phát.");
+            }
+
+            Completed = true;
+
+            CompletedAt = result.Max(d => d.DispensedAt);
+
+            CompletedNotes = DispenseNotes.Trim();
+
+            MustReload = false;
+
+            FinalVerified = false;
+
+            Dirty = false;
+
+            SavedReady = false;
+
+            History.RemoveAll(h => h.PrescriptionId == id);
+
+            History.Insert(0, new HistoryItem
+            {
+                PrescriptionId = id,
+
+                Quantity = result.Sum(
+                    d => (long)d.QuantityDispensed),
+
+                DispensedAt = CompletedAt.Value,
+
+                Notes = CompletedNotes
+            });
+
+            Pending.RemoveAll(p => p.Id == id);
+
+            DispenseSuccess =
+                $"Cấp phát đơn thuốc #{id} thành công.";
+
+            try
+            {
+                await LoadPendingAsync(token);
+            }
+            catch
+            {
+                DispenseError =
+                    "Đã cấp phát thành công nhưng chưa " +
+                    "làm mới được danh sách.";
+            }
+        }
+        catch (Exception ex)
+        {
+            FinalVerified = false;
+
+            SavedReady = false;
+
+            if (!Completed)
+            {
+                MustReload = true;
+
+                DispenseError = postSent
+
+                    ? "Chưa xác minh được kết quả cấp phát: " +
+                      ex.Message +
+                      ". Hãy tải lại đơn trước khi thử lại."
+
+                    : "Chưa thực hiện cấp phát: " +
+                      ex.Message;
+            }
+        }
+        finally
+        {
+            Dispensing = false;
+
+            Busy = false;
+
+            await FlushRefreshAsync();
+        }
+    }
+
+    // =====================================================
+    // SIGNALR
+    // =====================================================
+
+    private async Task OnRealtimeChangedAsync()
+    {
+        if (!Initialized)
+            return;
+
+        if (Busy)
+        {
+            RefreshPending = true;
+            return;
+        }
+
+        Busy = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            await LoadPendingAsync(token);
+
+            if (Selected is not null && !Completed)
+            {
+                // Giữ nội dung đang nhập nhưng khóa xác nhận.
+                // Dược sĩ cần tải lại và đối chiếu.
+
+                MustReload = true;
+
+                FinalVerified = false;
+
+                SavedReady = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            QueueLoaded = false;
+
+            if (!Completed)
+            {
+                MustReload = true;
+
+                FinalVerified = false;
+
+                SavedReady = false;
+            }
+
+            RealtimeError =
+                "Không đồng bộ được dữ liệu: " +
+                ex.Message;
+        }
+        finally
+        {
+            Busy = false;
+        }
+
+        await InvokeAsync(StateHasChanged);
+
+        await FlushRefreshAsync();
+    }
+
+    private async Task FlushRefreshAsync()
+    {
+        if (Busy || !Initialized)
+            return;
+
+        if (LastQueryId != PrescriptionIdFromQuery)
+        {
+            LastQueryId = PrescriptionIdFromQuery;
+
+            await LoadAsync(
+                PrescriptionIdFromQuery ?? 0);
+
+            return;
+        }
+
+        if (!RefreshPending)
+            return;
+
+        RefreshPending = false;
+
+        await OnRealtimeChangedAsync();
+    }
+
+    private bool CanQuickDispense =>
+    Selected is not null &&
+    QueueLoaded &&
+    Pending.Any(p => p.Id == Selected.Id) &&
+    !Completed &&
+    !MustReload &&
+    Lines.Count > 0 &&
+    FinalVerified &&
+    DispenseNotes.Length <= 500 &&
+    Lines.All(l => l.Batches
+        .Where(b => !string.IsNullOrWhiteSpace(b.BatchNumber)
+                    && b.ExpiryDate.HasValue
+                    && b.ExpiryDate.Value >= Today
+                    && b.ExpiryStatus is "Valid" or "ExpiringSoon")
+        .Sum(b => b.Stock) >= l.Required);
+
+    private string QuickCompletionMessage
+    {
+        get
+        {
+            if (MustReload)
+                return "Dữ liệu đã thay đổi. Vui lòng tải lại phiếu.";
+
+            var hasInsufficientStock = Lines.Any(l => l.Batches
+                .Where(b => !string.IsNullOrWhiteSpace(b.BatchNumber)
+                            && b.ExpiryDate.HasValue
+                            && b.ExpiryDate.Value >= Today
+                            && b.ExpiryStatus is "Valid" or "ExpiringSoon")
+                .Sum(b => b.Stock) < l.Required);
+
+            if (hasInsufficientStock)
+                return "Kho không đủ số lượng tồn khả dụng hợp lệ (đã xác minh và còn hạn) để cấp phát đơn này.";
+
+            if (!FinalVerified)
+                return "Vui lòng tích vào ô xác nhận đã đối chiếu số lượng thuốc bên trên.";
+
+            if (DispenseNotes.Length > 500)
+                return "Ghi chú tối đa 500 ký tự.";
+
+            return "Đơn thuốc chưa đủ điều kiện cấp phát.";
+        }
+    }
+
+    private async Task QuickDispenseAsync()
+    {
+        if (Busy || !CanQuickDispense || Selected is null)
+            return;
+
+        Busy = true;
+        Dispensing = true;
+        DispenseError = null;
+        DispenseSuccess = null;
+
+        var id = Selected.Id;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            // 1. Tự động phân bổ FEFO ngầm từ các lô còn hạn & đã xác minh (lấy từ hôm nay)
+            var prepLinesPayload = new List<object>();
+
+            foreach (var line in Lines)
+            {
+                var remaining = line.Required;
+                var allocatedBatches = new List<object>();
+
+                foreach (var batch in line.Batches
+                    .Where(b => !string.IsNullOrWhiteSpace(b.BatchNumber)
+                                && b.Stock > 0
+                                && b.ExpiryDate.HasValue
+                                && b.ExpiryDate.Value >= Today
+                                && b.ExpiryStatus is "Valid" or "ExpiringSoon")
+                    .OrderBy(b => b.ExpiryDate)
+                    .ThenBy(b => b.ReceivedAt)
+                    .ThenBy(b => b.BatchId))
+                {
+                    if (remaining <= 0) break;
+
+                    var take = Math.Min(remaining, batch.Stock);
+                    allocatedBatches.Add(new
+                    {
+                        batchId = batch.BatchId,
+                        quantity = take
+                    });
+                    remaining -= take;
+                }
+
+                if (remaining > 0)
+                    throw new InvalidOperationException($"Thuốc {line.MedicationName} không đủ tồn khả dụng hợp lệ.");
+
+                prepLinesPayload.Add(new
+                {
+                    prescriptionDetailId = line.DetailId,
+                    pickedQuantity = line.Required,
+                    isVerified = true,
+                    usableThrough = (DateOnly?)Today,
+                    batches = allocatedBatches
+                });
+            }
+
+            // 2. Gửi lưu phiếu soạn tự động lên Backend để lấy PreparationVersion mới nhất
+            var savedPrep = await Api.PutAsync<PharmacistPreparationModel>(
+                PreparationPath(id),
+                new { lines = prepLinesPayload },
+                token);
+
+            if (savedPrep is null || !savedPrep.PreparationVersion.HasValue)
+                throw new InvalidOperationException("Không thể đồng bộ phiếu soạn tự động với hệ thống.");
+
+            // 3. Gọi API xác nhận cấp phát và trừ tồn kho theo lô
+            var dispensePayload = new
+            {
+                notes = string.IsNullOrWhiteSpace(DispenseNotes) ? null : DispenseNotes.Trim(),
+                preparationVersion = savedPrep.PreparationVersion.Value,
+                confirmVerifiedBatches = true
+            };
+
+            var result = await Api.PostAsync<List<PharmacistDispensationModel>>(
+                DispensePath(id),
+                dispensePayload,
+                token);
+
+            if (result is null || result.Count != Lines.Count)
+                throw new InvalidOperationException("Chưa xác minh đầy đủ kết quả cấp phát.");
+
+            Completed = true;
+            CompletedAt = result.Max(d => d.DispensedAt);
+            CompletedNotes = DispenseNotes.Trim();
+            MustReload = false;
+            FinalVerified = false;
+            Dirty = false;
+            SavedReady = false;
+
+            History.RemoveAll(h => h.PrescriptionId == id);
+            History.Insert(0, new HistoryItem
+            {
+                PrescriptionId = id,
+                Quantity = result.Sum(d => (long)d.QuantityDispensed),
+                DispensedAt = CompletedAt.Value,
+                Notes = CompletedNotes
+            });
+
+            Pending.RemoveAll(p => p.Id == id);
+            DispenseSuccess = $"Cấp phát đơn thuốc #{id} thành công.";
+
+            await LoadPendingAsync(token);
+        }
+        catch (Exception ex)
+        {
+            FinalVerified = false;
+            DispenseError = "Lỗi cấp phát thuốc: " + ex.Message;
+        }
+        finally
+        {
+            Dispensing = false;
+            Busy = false;
+            await FlushRefreshAsync();
+        }
+    }
+
+    
+
+
+    // =====================================================
+    // LOCAL UI MODELS
+    // =====================================================
+
+    private sealed class PrepareLine
+    {
+        public int DetailId { get; set; }
+        public int MedicationId { get; set; }
+        public string MedicationName { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public string Dosage { get; set; } = "";
+        public int Required { get; set; }
+        public bool Verified { get; set; }
+        public DateTime? UsableThrough { get; set; }
+        public int ManualPicked { get; set; }
+        public int SelectedBatchId { get; set; }
+        public List<PharmacistBatchOptionModel> Batches { get; set; } = [];
+        public long Picked => Batches.Sum(b => (long)b.SelectedQuantity);
+    }
+
+
+    private sealed class HistoryItem
+    {
+        public int PrescriptionId { get; set; }
+
+        public int MedicalRecordId { get; set; }
+
+        public long Quantity { get; set; }
+
+        public DateTime DispensedAt { get; set; }
+
+        public string Notes { get; set; } = "";
+    }
+}

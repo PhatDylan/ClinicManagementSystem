@@ -1,0 +1,856 @@
+@using Hospital.BlazorServer.Components.Shared
+@page "/admin/patients"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin")]
+
+@using System.Text.Json
+@using System.Globalization
+@using System.Text
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Quản lý bệnh nhân – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="PatientsChanged,UsersChanged"
+                 OnChanged="LoadAsync" />
+
+<SectionHeader Title="Quản lý bệnh nhân"
+               Subtitle="Danh sách và thông tin hành chính của bệnh nhân" />
+
+<div class="admin-toolbar">
+    <input class="admin-input"
+           placeholder="Tìm tên, số điện thoại hoặc mã bệnh nhân..."
+           @bind="Search"
+           @bind:event="oninput"
+           @bind:after="ResetPage" />
+
+    <button class="button-outline"
+            disabled="@Loading"
+            @onclick="LoadAsync">
+        Làm mới
+    </button>
+</div>
+
+<div class="metric-grid">
+    <button class="@(MetricClass("all") + " clinic-ui-metric clinic-ui-tone-blue")"
+            @onclick='() => ChangeAccountFilter("all")'>
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Tổng bệnh nhân
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 5v2"/></svg>
+        </span>
+    </span>
+
+<b>@Patient.Count</b>
+
+<small>Toàn bộ hồ sơ bệnh nhân</small>
+</button>
+
+    <button class="@(MetricClass("linked") + " clinic-ui-metric clinic-ui-tone-green")"
+            @onclick='() => ChangeAccountFilter("linked")'>
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Đã liên kết tài khoản
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0"/></svg>
+        </span>
+    </span>
+
+<b style="color:#25805f">
+            @Patient.Count(p => p.UserId.HasValue)
+        </b>
+
+<small>Hồ sơ có tài khoản</small>
+</button>
+
+    <button class="@(MetricClass("unlinked") + " clinic-ui-metric clinic-ui-tone-orange")"
+            @onclick='() => ChangeAccountFilter("unlinked")'>
+    <span class="clinic-stat-heading">
+        <span class="clinic-stat-label">
+Chưa liên kết tài khoản
+        </span>
+        <span class="clinic-stat-icon" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 10 17H2zM12 9v5M12 17h.01"/></svg>
+        </span>
+    </span>
+
+<b style="color:#b47b20">
+            @Patient.Count(p => !p.UserId.HasValue)
+        </b>
+
+<small>Hồ sơ chưa có tài khoản</small>
+</button>
+</div>
+
+@if (SelectedPatientId.HasValue)
+{
+<ClinicDetailModal
+    Title="Thông tin"
+    OnClose="CloseDetail"
+    ErrorMessage="@Error"
+    ShowCloseButton="true">
+@if (LoadingDetail)
+{
+    <section class="panel" style="margin:20px 0">
+        <div class="skeleton-line">Đang tải chi tiết bệnh nhân...</div>
+
+    </section>
+}
+else if (SelectedPatient is not null)
+{
+    <section class="panel patient-detail-panel">
+        <div class="panel-head">
+            <div>
+                <h2>Chi tiết bệnh nhân</h2>
+                <p>Mã bệnh nhân #@SelectedPatient.Id</p>
+            </div>
+
+        </div>
+
+        <div class="patient-readonly-notice">
+            <span class="patient-lock-icon">
+                <svg width="20" height="20"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8">
+                    <rect x="4" y="10" width="16" height="11" rx="2" />
+                    <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                </svg>
+            </span>
+
+            <div>
+                <strong>Chế độ chỉ xem</strong>
+                <small>
+                    Quản trị viên không chỉnh sửa hồ sơ bệnh nhân tại đây.
+                </small>
+            </div>
+        </div>
+
+        <div class="patient-detail-grid">
+            <div>
+                <span>Họ và tên</span>
+                <strong>@SelectedPatient.FullName</strong>
+            </div>
+
+            <div>
+                <span>Ngày sinh</span>
+                <strong>@FormatDate(SelectedPatient.DateOfBirth)</strong>
+            </div>
+
+            <div>
+                <span>Giới tính</span>
+                <strong>@GenderLabel(SelectedPatient.Gender)</strong>
+            </div>
+
+            <div>
+                <span>Số điện thoại</span>
+                <strong>@Display(SelectedPatient.Phone)</strong>
+            </div>
+
+            <div class="patient-detail-wide">
+                <span>Địa chỉ</span>
+                <strong>@Display(SelectedPatient.Address)</strong>
+            </div>
+
+            <div>
+                <span>Tài khoản liên kết</span>
+                <strong>
+                    @(SelectedPatient.UserId.HasValue
+                        ? $"User #{SelectedPatient.UserId}"
+                        : "Chưa liên kết")
+                </strong>
+            </div>
+        </div>
+    </section>
+}
+</ClinicDetailModal>
+}
+
+<section class="panel" style="margin-top:20px">
+
+    @if (ListError is not null)
+    {
+        <div class="error-banner">@ListError</div>
+    }
+    <div class="panel-head">
+        <div>
+            <h2>Danh sách bệnh nhân</h2>
+            <p>@FilteredPatients.Count / @Patient.Count hồ sơ phù hợp</p>
+        </div>
+    </div>
+
+    <div class="patient-filter-box clinic-ui-filter">
+        <div class="patient-filter-header">
+            <div>
+                <strong>Bộ lọc bệnh nhân</strong>
+                <small>Lọc theo giới tính và tài khoản liên kết</small>
+            </div>
+
+            <button class="button-outline"
+                    @onclick="ClearFilters">
+                Đặt lại bộ lọc
+            </button>
+        </div>
+
+        <div class="patient-filter-label">Giới tính</div>
+
+        <div class="patient-gender-tabs">
+            @foreach (var filter in GenderFilters)
+            {
+                <button class="@(GenderFilter == filter.Key
+                                ? "patient-gender-tab active"
+                                : "patient-gender-tab")"
+                        @onclick="() => ChangeGender(filter.Key)">
+
+                    @filter.Label
+
+                    <span>@CountGender(filter.Key)</span>
+                </button>
+            }
+        </div>
+
+        <div class="patient-filter-grid">
+            <label>
+                Tài khoản
+                <select class="admin-input"
+                        @bind="AccountFilter"
+                        @bind:after="ResetPage">
+                    <option value="all">Tất cả tài khoản</option>
+                    <option value="linked">Đã liên kết</option>
+                    <option value="unlinked">Chưa liên kết</option>
+                </select>
+            </label>
+
+            <label>
+                Sắp xếp
+                <select class="admin-input"
+                        @bind="SortBy"
+                        @bind:after="ResetPage">
+                    <option value="newest">ID giảm dần</option>
+                    <option value="name">Họ tên A-Z</option>
+                    <option value="id">ID tăng dần</option>
+                </select>
+            </label>
+
+            <label>
+                Số dòng / trang
+                <select class="admin-input"
+                        @bind="PageSize"
+                        @bind:after="ResetPage">
+                    <option value="10">10 dòng</option>
+                    <option value="20">20 dòng</option>
+                    <option value="50">50 dòng</option>
+                </select>
+            </label>
+        </div>
+    </div>
+
+    @if (Loading && Patient.Count == 0)
+    {
+        <div class="skeleton-line">
+            Đang tải danh sách bệnh nhân...
+        </div>
+    }
+    else if (ListError is not null && Patient.Count == 0)
+    {
+        <div class="empty-table">
+            Không tải được danh sách bệnh nhân.
+        </div>
+    }
+    else if (FilteredPatients.Count == 0)
+    {
+        <div class="empty-table">
+            <p>Không tìm thấy bệnh nhân phù hợp.</p>
+
+            <button class="button-outline" @onclick="ClearFilters">
+                Xóa bộ lọc
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mã BN</th>
+                        <th>Họ tên</th>
+                        <th>Ngày sinh</th>
+                        <th>Giới tính</th>
+                        <th>Điện thoại</th>
+                        <th>Tài khoản</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var patient in PagedPatients)
+                    {
+                        <tr @key="patient.Id"
+                            class="@(SelectedPatient?.Id == patient.Id
+                                    ? "patient-selected-row" : "")">
+
+                            <td>#@patient.Id</td>
+
+                            <td>
+                                <strong>@patient.FullName</strong>
+                            </td>
+
+                            <td>@FormatDate(patient.DateOfBirth)</td>
+
+                            <td>
+                                <span class="@GenderCss(patient.Gender)">
+                                    @GenderLabel(patient.Gender)
+                                </span>
+                            </td>
+
+                            <td>@Display(patient.Phone)</td>
+
+                            <td>
+                                <span class="admin-tag @(patient.UserId.HasValue
+                                    ? "success" : "muted")">
+                                    @(patient.UserId.HasValue
+                                        ? "Đã liên kết"
+                                        : "Chưa liên kết")
+                                </span>
+                            </td>
+
+                            <td>
+                                <button class="button-outline"
+                                        @onclick="() => ViewDetailAsync(patient.Id)">
+                                    Chi tiết
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="admin-pagination">
+            <span class="small-muted">
+                Trang @CurrentPage / @TotalPages
+            </span>
+
+            <div class="doctor-actions">
+                <button class="button-outline"
+                        disabled="@(CurrentPage <= 1)"
+                        @onclick="PreviousPage">
+                    Trước
+                </button>
+
+                <button class="button-outline"
+                        disabled="@(CurrentPage >= TotalPages)"
+                        @onclick="NextPage">
+                    Sau
+                </button>
+            </div>
+        </div>
+    }
+</section>
+
+<style>
+    .patient-metric-button {
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .patient-metric-button.active {
+        background: #edf6ff;
+        outline: 1px solid #1769aa;
+    }
+
+    .patient-filter-box {
+        margin: 18px 0 24px;
+        padding: 20px;
+        background: #f5f9fd;
+        border: 1px solid #dce8f5;
+        border-radius: 12px;
+    }
+
+    .patient-filter-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .patient-filter-header strong {
+        color: #173e65;
+    }
+
+    .patient-filter-header small {
+        display: block;
+        margin-top: 6px;
+        color: #8496a8;
+    }
+
+    .patient-filter-label {
+        margin-bottom: 10px;
+        color: #526f8a;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .patient-gender-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 22px;
+    }
+
+    .patient-gender-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 16px;
+        border: 1px solid #dce8f5;
+        border-radius: 9px;
+        background: white;
+        color: #526f8a;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .patient-gender-tab.active {
+        background: #1769aa;
+        color: white;
+        border-color: #1769aa;
+    }
+
+    .patient-gender-tab span {
+        padding: 3px 7px;
+        border-radius: 6px;
+        background: #e4edf7;
+        font-size: 11px;
+    }
+
+    .patient-gender-tab.active span {
+        background: rgba(255,255,255,.2);
+    }
+
+    .patient-filter-grid {
+        display: grid;
+        grid-template-columns: repeat(3,minmax(0,1fr));
+        gap: 18px;
+    }
+
+    .patient-filter-grid label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        color: #526f8a;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    .patient-filter-grid select {
+        width: 100%;
+        background: white;
+    }
+
+    .patient-gender {
+        display: inline-flex;
+        padding: 6px 11px;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 600;
+        background: #edf1f5;
+        color: #71869e;
+    }
+
+    .patient-gender-male,
+    .patient-gender-female {
+        background: #e5f0fc;
+        color: #315a7e;
+    }
+
+    .patient-selected-row {
+        background: #edf6ff !important;
+    }
+
+    .patient-readonly-notice {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        padding: 16px;
+        margin: 18px 0;
+        background: #edf5fc;
+        color: #315a7e;
+        border: 1px solid #d9e7f5;
+        border-radius: 10px;
+    }
+
+    .patient-readonly-notice small {
+        display: block;
+        margin-top: 5px;
+        line-height: 1.7;
+    }
+
+    .patient-lock-icon {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 40px;
+        flex-shrink: 0;
+        background: #dceaf9;
+        border-radius: 10px;
+    }
+
+    @@media(max-width:700px) {
+        .patient-filter-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+@code {
+    private List<PatientRow> Patient = [];
+
+    private PatientRow? SelectedPatient;
+
+    private string Search = "";
+    private string GenderFilter = "all";
+    private string AccountFilter = "all";
+    private string SortBy = "newest";
+
+    private int CurrentPage = 1;
+    private int PageSize = 10;
+
+    private int? SelectedPatientId;
+    private int _detailVersion;
+
+    private string? Error;
+    private string? ListError;
+
+    private bool Loading;
+    private bool LoadingDetail;
+
+    private readonly SemaphoreSlim _loadGate = new(1, 1);
+
+    private readonly (string Key, string Label)[] GenderFilters =
+    [
+        ("all", "Tất cả"),
+        ("male", "Nam"),
+        ("female", "Nữ"),
+        ("other", "Khác / Chưa rõ")
+    ];
+
+    // ==================== FILTER ====================
+
+    private List<PatientRow> FilteredPatients
+    {
+        get
+        {
+            var keyword = Normalize(Search.Trim().TrimStart('#'));
+
+            var query = Patient
+                .Where(p =>
+                    keyword.Length == 0 ||
+                    p.Id.ToString().Contains(keyword) ||
+                    Normalize(p.FullName).Contains(keyword) ||
+                    Normalize(p.Phone).Contains(keyword))
+                .Where(p =>
+                    GenderFilter == "all" ||
+                    NormalizeGender(p.Gender) == GenderFilter)
+                .Where(p =>
+                    AccountFilter == "all" ||
+                    (AccountFilter == "linked" && p.UserId.HasValue) ||
+                    (AccountFilter == "unlinked" && !p.UserId.HasValue));
+
+            return SortBy switch
+            {
+                "name" => query.OrderBy(p => p.FullName)
+                               .ThenBy(p => p.Id).ToList(),
+
+                "id" => query.OrderBy(p => p.Id).ToList(),
+
+                _ => query.OrderByDescending(p => p.Id).ToList()
+            };
+        }
+    }
+
+    private int TotalPages =>
+        Math.Max(1, (int)Math.Ceiling(
+            FilteredPatients.Count / (double)PageSize));
+
+    private IEnumerable<PatientRow> PagedPatients =>
+        FilteredPatients
+            .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+            .Take(PageSize);
+
+    private int CountGender(string gender) =>
+        gender == "all"
+            ? Patient.Count
+            : Patient.Count(p =>
+                NormalizeGender(p.Gender) == gender);
+
+    private void ChangeGender(string gender)
+    {
+        GenderFilter = gender;
+        ResetPage();
+    }
+
+    private void ChangeAccountFilter(string account)
+    {
+        AccountFilter = account;
+        ResetPage();
+    }
+
+    private string MetricClass(string filter) =>
+        AccountFilter == filter
+            ? "metric-card patient-metric-button active"
+            : "metric-card patient-metric-button";
+
+    private void ResetPage() => CurrentPage = 1;
+
+    private void PreviousPage() =>
+        CurrentPage = Math.Max(1, CurrentPage - 1);
+
+    private void NextPage() =>
+        CurrentPage = Math.Min(TotalPages, CurrentPage + 1);
+
+    private void ClearFilters()
+    {
+        Search = "";
+        GenderFilter = "all";
+        AccountFilter = "all";
+        SortBy = "newest";
+        PageSize = 10;
+        ResetPage();
+    }
+
+    // ==================== LOAD ====================
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> GetTokenAsync()
+    {
+        var state = await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new ApiException(
+                "Phiên đăng nhập đã hết hạn.", 401);
+    }
+
+    private async Task LoadAsync()
+    {
+        await _loadGate.WaitAsync();
+
+        Loading = true;
+        ListError = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            var result = await Api.GetAsync<JsonElement>(
+                "api/patients", token);
+
+            var array = FindPatientsArray(result);
+
+            if (array.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách bệnh nhân hợp lệ.");
+            }
+
+            Patient = array.Deserialize<List<PatientRow>>(
+                new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true
+                }) ?? [];
+
+            CurrentPage = Math.Clamp(CurrentPage, 1, TotalPages);
+
+            // Nếu đang xem chi tiết thì tải lại hồ sơ đó.
+
+            if (SelectedPatientId is int selectedId)
+            {
+                if (Patient.Any(p => p.Id == selectedId))
+                {
+                    await LoadDetailAsync(selectedId, showLoading: false);
+                }
+                else
+                {
+                    CloseDetail();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ListError = "Không tải được danh sách: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+            _loadGate.Release();
+        }
+    }
+
+    private static JsonElement FindPatientsArray(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+            return element;
+
+        if (element.ValueKind != JsonValueKind.Object)
+            return default;
+
+        string[] keys =
+        [
+            "data", "items", "records", "results", "patients"
+        ];
+
+        foreach (var key in keys)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (!property.Name.Equals(
+                    key,
+                    StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var result = FindPatientsArray(property.Value);
+
+                if (result.ValueKind == JsonValueKind.Array)
+                    return result;
+            }
+        }
+
+        return default;
+    }
+
+    // ==================== DETAIL ====================
+
+    private Task ViewDetailAsync(int id) =>
+        LoadDetailAsync(id, showLoading: true);
+
+    private async Task LoadDetailAsync(int id, bool showLoading)
+    {
+        var version = ++_detailVersion;
+
+        SelectedPatientId = id;
+
+        if (showLoading)
+        {
+            LoadingDetail = true;
+            SelectedPatient = null;
+            Error = null;
+        }
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            var result = await Api.GetAsync<PatientRow>(
+                $"api/patients/{id}",
+                token);
+
+            if (version != _detailVersion ||
+                SelectedPatientId != id)
+                return;
+
+            if (result is null || result.Id != id)
+            {
+                throw new InvalidOperationException(
+                    "Không tìm thấy chi tiết bệnh nhân.");
+            }
+
+            SelectedPatient = result;
+        }
+        catch (Exception ex)
+        {
+            if (version == _detailVersion)
+            {
+                Error = "Không tải được chi tiết: " + ex.Message;
+            }
+        }
+        finally
+        {
+            if (version == _detailVersion)
+                LoadingDetail = false;
+        }
+    }
+
+    private void CloseDetail()
+    {
+        _detailVersion++;
+        SelectedPatientId = null;
+        SelectedPatient = null;
+        LoadingDetail = false;
+    }
+
+    // ==================== DISPLAY ====================
+
+    private static string NormalizeGender(string? gender) =>
+        Normalize(gender).Trim() switch
+        {
+            "male" or "nam" => "male",
+            "female" or "nu" => "female",
+            _ => "other"
+        };
+
+    private static string GenderLabel(string? gender) =>
+        NormalizeGender(gender) switch
+        {
+            "male" => "Nam",
+            "female" => "Nữ",
+            _ => string.IsNullOrWhiteSpace(gender)
+                ? "Chưa rõ"
+                : gender
+        };
+
+    private static string GenderCss(string? gender) =>
+        NormalizeGender(gender) switch
+        {
+            "male" => "patient-gender patient-gender-male",
+            "female" => "patient-gender patient-gender-female",
+            _ => "patient-gender"
+        };
+
+    private static string FormatDate(DateTime? date) =>
+        date?.ToString("dd/MM/yyyy") ?? "—";
+
+    private static string Display(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "—" : value;
+
+    private static string Normalize(string? value)
+    {
+        var text = (value ?? "").ToLowerInvariant()
+            .Replace('đ', 'd')
+            .Normalize(NormalizationForm.FormD);
+
+        return string.Concat(text.Where(c =>
+            CharUnicodeInfo.GetUnicodeCategory(c) !=
+                UnicodeCategory.NonSpacingMark))
+            .Normalize(NormalizationForm.FormC);
+    }
+
+    // ==================== MODEL ====================
+
+    public sealed class PatientRow
+    {
+        public int Id { get; set; }
+        public int? UserId { get; set; }
+        public string FullName { get; set; } = "";
+        public DateTime? DateOfBirth { get; set; }
+        public string Gender { get; set; } = "";
+        public string? Phone { get; set; }
+        public string? Address { get; set; }
+    }
+}

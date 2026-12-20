@@ -1,0 +1,1552 @@
+@page "/patient/appointments"
+
+@attribute [Authorize(Roles = "Patient")]
+
+@using System.Globalization
+@using System.Text.Json
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Lịch khám của tôi – An Nhiên</PageTitle>
+
+<RealTimeRefresh Events="AppointmentsChanged" OnChanged="LoadAsync" />
+
+<SectionHeader Title="Lịch khám của tôi"
+               Subtitle="Đặt lịch khám Online, theo dõi lịch hẹn và phòng khám được phân công" />
+
+@* ==================== TOOLBAR ==================== *@
+
+<div class="admin-toolbar">
+
+    <div class="doctor-actions">
+
+        <button type="button" class="button-outline" disabled="@Loading" @onclick="LoadAsync">
+
+            Làm mới
+
+        </button>
+
+        <button type="button" class="button-primary" disabled="@(Saving || ShowBooking || OpeningBooking)"
+                @onclick="OpenBooking">
+
+            + Đặt lịch khám Online
+
+        </button>
+
+    </div>
+
+</div>
+
+@if (!ShowBooking && CancelTarget is null &&
+     !string.IsNullOrWhiteSpace(Error))
+{
+    <div class="error-banner" role="alert">@Error</div>
+}
+
+@* ==================== METRICS ==================== *@
+
+<div class="metric-grid">
+
+    @foreach (var metric in Metrics)
+    {
+        <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-final-metric @metric.Tone">
+
+            <span class="clinic-stat-heading">
+
+                <span class="clinic-stat-label">
+                    @metric.Label
+                </span>
+
+                <span class="clinic-stat-icon" aria-hidden="true">
+
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                         stroke-linecap="round" stroke-linejoin="round">
+
+                        @if (metric.Key == "completed")
+                        {
+                            <circle cx="12" cy="12" r="9" />
+
+                            <path d="m8 12 3 3 5-6" />
+                        }
+                        else if (metric.Key == "waiting")
+                        {
+                            <circle cx="12" cy="12" r="9" />
+
+                            <path d="M12 7v5l4 2" />
+                        }
+                        else
+                        {
+                            <rect x="3" y="5" width="18" height="16" rx="2" />
+
+                            <path d="M16 3v4M8 3v4M3 10h18M8 14h2M14 14h2" />
+                        }
+
+                    </svg>
+
+                </span>
+
+            </span>
+
+            <b>@metric.Count</b>
+
+            <small class="clinic-stat-description">
+
+                @metric.Description
+
+            </small>
+
+        </div>
+    }
+
+</div>
+
+@* ==================== ONLINE BOOKING ==================== *@
+
+@if (ShowBooking)
+{
+    <AppointmentBookingDialog IsReceptionist="false" PatientName="@PatientName"
+                              RescheduleAppointmentId="@RescheduleTarget?.Id" InitialDoctorId="@RescheduleTarget?.DoctorId"
+                              InitialAppointmentDate="@RescheduleTarget?.AppointmentDate" Doctors="@(Doctors
+                              .Where(x =>
+                              x.IsActive &&
+                              (
+                              RescheduleTarget is null ||
+                              (
+                              RescheduleTarget.IsFollowUp
+                              ? x.Id == RescheduleTarget.DoctorId
+                              : string.Equals(
+                                x.Specialty,
+                                RescheduleTarget.DoctorSpecialty,
+                                StringComparison.OrdinalIgnoreCase)
+                              )
+                              ))
+                              .Select(x => new AppointmentBookingDialog.LookupOption(
+                              x.Id,
+                              x.Name,
+                              x.Specialty))
+                              .ToList())" OnClose="CloseBooking" OnSaved="OnAppointmentSavedAsync" />
+}
+
+@* ==================== ROOM HISTORY ==================== *@
+
+
+
+@if (HistoryId > 0)
+{
+    <AppointmentRoomHistory @key="HistoryId" AppointmentId="@HistoryId" AutoOpen="true" OnClose="CloseHistory" />
+}
+
+@* ==================== CANCEL CONFIRMATION ==================== *@
+
+@if (CancelTarget is { } cancel)
+{
+    <ClinicDetailModal Title="Xác nhận hủy lịch khám" ShowCloseButton="true" OnClose="CloseCancelConfirm"
+                       CanClose="@(!Saving)" ErrorMessage="@Error" SuccessMessage="@Success">
+
+        <section class="panel">
+
+            <div class="panel-head">
+
+                <div>
+
+                    <h2>Xác nhận hủy lịch khám</h2>
+
+                    <p>
+                        Bạn có chắc chắn muốn hủy lịch
+                        #@cancel.Id?
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="patient-detail-grid">
+
+                <div>
+                    <span>Bệnh nhân</span>
+                    <strong>@PatientName</strong>
+                </div>
+
+                <div>
+                    <span>Bác sĩ</span>
+                    <strong>@DisplayDoctor(cancel)</strong>
+                </div>
+
+                <div>
+
+                    <span>Ngày giờ khám</span>
+
+                    <strong>
+
+                        @ClinicRoomUi.FormatDate(
+                            cancel.AppointmentDate)
+
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Phòng khám đã đặt</span>
+
+                    <strong>
+
+                        @ClinicRoomUi.DisplaySnapshot(
+                            cancel.ClinicRoomSnapshot)
+
+                    </strong>
+
+                </div>
+
+                <div>
+
+                    <span>Trạng thái</span>
+
+                    <StatusPill Text="@StatusLabel(cancel.Status)" />
+
+                </div>
+
+            </div>
+
+            <div class="pa-history-note">
+
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                     stroke-linecap="round" stroke-linejoin="round">
+
+                    <circle cx="12" cy="12" r="9" />
+
+                    <path d="M12 11v5M12 8h.01" />
+
+                </svg>
+
+                <span>
+                    Khi hủy lịch, thời gian và phòng khám
+                    đã ghi nhận vẫn được lưu trong lịch sử.
+                </span>
+
+            </div>
+
+            <div class="doctor-actions" style="margin-top:16px">
+
+                <button type="button" class="button-outline" disabled="@Saving" @onclick="CloseCancelConfirm">
+
+                    Quay lại
+
+                </button>
+
+                <button type="button" class="button-primary" disabled="@(Saving || Success is not null)"
+                        @onclick="ConfirmCancelAsync">
+
+                    @(Saving
+                        ? "Đang hủy..."
+                        : "Xác nhận hủy lịch")
+
+                </button>
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+@* ==================== APPOINTMENT LIST ==================== *@
+
+<section class="panel">
+
+    @if (!string.IsNullOrWhiteSpace(ListError))
+    {
+        <div class="error-banner">@ListError</div>
+    }
+
+    <div class="panel-head">
+
+        <div>
+
+            <h2>Danh sách lịch khám</h2>
+
+            <p>
+                @FilteredAppointments.Count lịch hẹn phù hợp
+            </p>
+
+        </div>
+
+    </div>
+
+    @* ==================== FILTER ==================== *@
+
+    <section class="clinic-ui-filter clinic-ui-workflow clinic-final-filter">
+
+        <div class="clinic-ui-filter-header">
+
+            <div>
+
+                <strong>Bộ lọc lịch khám</strong>
+
+                <small>
+                    Theo dõi lịch hẹn theo trạng thái thăm khám
+                </small>
+
+            </div>
+
+            <button type="button" class="button-outline" @onclick="ClearFilters">
+
+                Đặt lại bộ lọc
+
+            </button>
+
+        </div>
+
+        <div class="clinic-ui-filter-label">
+
+            Trạng thái lịch khám
+
+        </div>
+
+        <div class="clinic-ui-filter-options">
+
+            @foreach (var filter in Filters)
+            {
+                <button type="button" class="clinic-ui-filter-option @(StatusFilter == filter.Key ? "active" : "")"
+                        @onclick="() => SetStatusFilter(filter.Key)">
+
+                    @filter.Label
+
+                    <span>@CountStatus(filter.Key)</span>
+
+                </button>
+            }
+
+        </div>
+
+    </section>
+
+    @* ==================== ROOM INFORMATION ==================== *@
+
+    <div class="pa-history-note">
+
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+             stroke-linecap="round" stroke-linejoin="round">
+
+            <circle cx="12" cy="12" r="9" />
+
+            <path d="M12 11v5M12 8h.01" />
+
+        </svg>
+
+        <span>
+            Phòng khám hiển thị là phòng được ghi nhận
+            tại thời điểm đặt hoặc đổi lịch gần nhất.
+            Bạn có thể bấm Lịch sử phòng để xem các
+            lần phân phòng trước đó.
+        </span>
+
+    </div>
+
+    @* ==================== TABLE ==================== *@
+
+    @if (Loading && Appointment.Count == 0)
+    {
+        <div class="skeleton-line">
+
+            Đang tải danh sách lịch khám...
+
+        </div>
+    }
+    else if (FilteredAppointments.Count == 0)
+    {
+        <div class="empty-table">
+
+            Không có lịch khám phù hợp.
+
+        </div>
+    }
+    else
+    {
+        <div class="table-scroll">
+
+            <table class="data-table">
+
+                <thead>
+
+                    <tr>
+
+                        <th>Mã lịch</th>
+
+                        <th>Bác sĩ</th>
+
+                        <th>Chuyên khoa</th>
+
+                        <th>Ngày giờ khám</th>
+
+                        <th>Phòng khám / Khu vực</th>
+
+                        <th>Trạng thái</th>
+
+                        <th>Thao tác</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    @foreach (var item in PagedAppointments)
+                    {
+                        <tr @key="item.Id">
+
+                            <td>
+
+                                <strong>#@item.Id</strong>
+
+                                @if (item.IsFollowUp)
+                                {
+                                    <div style="margin-top:6px">
+
+                                        <span class="followup-badge followup-blue">
+
+                                            Tái khám
+
+                                        </span>
+
+                                    </div>
+                                }
+
+                            </td>
+
+                            <td>
+
+                                <strong>
+
+                                    @DisplayDoctor(item)
+
+                                </strong>
+
+                            </td>
+
+                            <td>
+
+                                @DisplayDoctorSpecialty(item)
+
+                            </td>
+
+                            <td>
+
+                                @ClinicRoomUi.FormatDate(
+                                    item.AppointmentDate)
+
+                            </td>
+
+                            @* ==================== ROOM SNAPSHOT ==================== *@
+
+                            <td>
+
+                                @if (string.IsNullOrWhiteSpace(
+                                    item.ClinicRoomSnapshot))
+                                {
+                                    <span class="pa-room-unknown">
+
+                                        Chưa lưu thông tin phòng
+
+                                    </span>
+                                }
+                                else
+                                {
+                                    <div class="pa-room-cell">
+
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+
+                                            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+
+                                            <circle cx="12" cy="10" r="2.5" />
+
+                                        </svg>
+
+                                        <div>
+
+                                            <strong>
+
+                                                @item.ClinicRoomSnapshot
+
+                                            </strong>
+
+                                            <small>
+
+                                                Phòng đã ghi nhận
+
+                                            </small>
+
+                                        </div>
+
+                                    </div>
+                                }
+
+                            </td>
+
+                           @* ==================== STATUS ==================== *@
+
+                            <td>
+
+                                <StatusPill Text="@StatusLabel(item.Status)" />
+                                
+                            </td>
+
+
+              
+
+                            @* ==================== ACTIONS ==================== *@
+
+                            <td>
+
+                                <div class="doctor-actions pa-actions">
+
+                                    <button type="button" class="button-outline pa-history-button" disabled="@Saving"
+                                            @onclick="() => OpenHistory(item.Id)">
+
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+
+                                            <path d="M3 12a9 9 0 1 1 3 6.7M3 4v8h8M12 7v5l4 2" />
+
+                                        </svg>
+
+                                        Lịch sử phòng
+
+                                    </button>
+
+                                    @if (CanPatientChangeAppointment(item))
+                                    {
+                                        <button type="button" class="button-outline" disabled="@Saving"
+                                                @onclick="() => OpenReschedule(item)">
+
+                                            Đổi lịch
+
+                                        </button>
+
+                                        <button type="button" class="button-outline" disabled="@Saving"
+                                                @onclick="() => OpenCancelConfirm(item)">
+
+                                            Hủy lịch
+
+                                        </button>
+                                    }
+
+                                    @if (ActionFeedbackAppointmentId == item.Id &&
+                                         !string.IsNullOrWhiteSpace(ActionFeedbackError))
+                                    {
+                                        <div class="error-banner" role="alert" style="flex-basis:100%">
+                                            @ActionFeedbackError
+                                        </div>
+                                    }
+
+                                </div>
+
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        @* ==================== PAGINATION ==================== *@
+
+        <div class="admin-pagination">
+
+            <span>
+
+                Trang @CurrentPage / @TotalPages
+
+            </span>
+
+            <div class="doctor-actions">
+
+                <button type="button" class="button-outline" disabled="@(CurrentPage <= 1)" @onclick="PreviousPage">
+
+                    Trước
+
+                </button>
+
+                <button type="button" class="button-outline" disabled="@(CurrentPage >= TotalPages)" @onclick="NextPage">
+
+                    Sau
+
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+</section>
+
+@* ==================== FOLLOW-UP ==================== *@
+
+<FollowUpAppointments Actor="Patient" OnOpenHistory="OpenHistory" OnChanged="LoadAsync" />
+
+
+<style>
+    .pa-room-cell {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        min-width: 145px;
+        color: #365d7d;
+    }
+
+    .pa-room-cell svg {
+        flex-shrink: 0;
+        margin-top: 2px;
+        color: #1769aa;
+    }
+
+    .pa-room-cell strong {
+        display: block;
+        color: #1769aa;
+        font-size: 12px;
+        font-weight: 650;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+    }
+
+    .pa-room-cell small {
+        display: block;
+        margin-top: 4px;
+        color: #8496a8;
+        font-size: 11px;
+    }
+
+    .pa-room-unknown {
+        display: inline-flex;
+        padding: 6px 9px;
+        background: #f0f3f7;
+        border-radius: 7px;
+        color: #8496a8;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    .pa-history-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 12px 14px;
+        margin: 14px 0;
+        background: #f3f8fd;
+        border: 1px solid #dce8f4;
+        border-radius: 9px;
+        color: #60778e;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+
+    .pa-history-note svg {
+        color: #1769aa;
+        flex-shrink: 0;
+        margin-top: 1px;
+    }
+
+    .pa-actions {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .pa-history-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+</style>
+
+@code {
+
+    // ==================== QUERY PARAMETERS ====================
+
+    [SupplyParameterFromQuery(Name = "appointmentId")]
+    public int? FollowUpQueryAppointmentId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? FollowUpQueryTab { get; set; }
+
+    // ==================== API ====================
+
+    private const string PatientProfileUrl =
+        "api/patients/me";
+
+    private const string AppointmentsUrl =
+        "api/appointments/patient/me";
+
+    private const string DoctorsUrl =
+        "api/doctors";
+
+    // ==================== DATA ====================
+
+    private List<AppointmentRow> Appointment = [];
+
+    private List<DoctorRow> Doctors = [];
+
+    private AppointmentRow? CancelTarget;
+
+    private AppointmentRow? RescheduleTarget;
+
+    private int? ActionFeedbackAppointmentId;
+
+    private string? ActionFeedbackError;
+
+    private string PatientName =
+        "Bệnh nhân đang đăng nhập";
+
+    // ==================== STATE ====================
+
+    private string? Error;
+
+    private string? ListError;
+
+    private string? Success;
+
+    private string? DoctorsError;
+
+    private bool Loading = true;
+
+    private bool Saving;
+
+    private bool ShowBooking;
+
+    private bool OpeningBooking;
+
+    private int HistoryId;
+
+    private readonly SemaphoreSlim LoadGate = new(1, 1);
+
+    // ==================== FILTER ====================
+
+    private string StatusFilter = "";
+
+    private int CurrentPage = 1;
+
+    private const int PageSize = 8;
+
+    private readonly (string Key, string Label)[] Filters =
+    [
+        ("", "Tất cả"),
+        ("Booked", "Đã đặt"),
+        ("Waiting", "Chờ khám"),
+        ("InProgress", "Đang khám"),
+        ("Completed", "Hoàn thành"),
+        ("Cancelled", "Đã hủy"),
+        ("Missed", "Bỏ hẹn")
+    ];
+
+    private int CountStatus(string status)
+    {
+        return string.IsNullOrWhiteSpace(status)
+
+            ? Appointment.Count
+
+            : Appointment.Count(x =>
+                IsStatus(x, status));
+    }
+
+    // ==================== METRICS ====================
+
+    private (string Key, string Label, int Count,
+        string Description, string Tone)[] Metrics =>
+    [
+        (
+            "all",
+            "Tổng lịch khám",
+            Appointment.Count,
+            "Toàn bộ lịch khám đã tải",
+            "clinic-ui-tone-blue"
+        ),
+
+        (
+            "booked",
+            "Đã đặt",
+            CountStatus("Booked"),
+            "Lịch khám đã được đặt",
+            "clinic-ui-tone-blue"
+        ),
+
+        (
+            "waiting",
+            "Đang chờ khám",
+            CountStatus("Waiting"),
+            "Bệnh nhân đã check-in",
+            "clinic-ui-tone-orange"
+        ),
+
+        (
+            "completed",
+            "Hoàn thành",
+            CountStatus("Completed"),
+            "Lượt khám đã hoàn thành",
+            "clinic-ui-tone-green"
+        )
+    ];
+
+    private List<AppointmentRow> FilteredAppointments =>
+        Appointment
+
+            .Where(x =>
+
+                string.IsNullOrWhiteSpace(StatusFilter)
+
+                || IsStatus(x, StatusFilter))
+
+            .OrderByDescending(x =>
+                x.AppointmentDate)
+
+            .ThenByDescending(x => x.Id)
+
+            .ToList();
+
+    private int TotalPages =>
+        Math.Max(
+            1,
+            (int)Math.Ceiling(
+                FilteredAppointments.Count /
+                (double)PageSize));
+
+    private IEnumerable<AppointmentRow> PagedAppointments =>
+        FilteredAppointments
+
+            .Skip(
+                (Math.Min(CurrentPage, TotalPages) - 1)
+                * PageSize)
+
+            .Take(PageSize);
+
+    // ==================== INITIALIZATION ====================
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadPatientAsync();
+
+        await LoadDoctorsAsync();
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ==================== AUTHENTICATION ====================
+
+    private async Task<string> GetTokenAsync()
+    {
+        var state = await Authentication
+            .GetAuthenticationStateAsync();
+
+        return state.User
+            .FindFirst("access_token")?.Value
+
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn. " +
+                "Vui lòng đăng nhập lại.");
+    }
+
+    // ==================== LOAD PATIENT ====================
+
+    private async Task LoadPatientAsync()
+    {
+        try
+        {
+            var token = await GetTokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                PatientProfileUrl,
+                token);
+
+            var name = ReadString(
+                json,
+                "fullName");
+
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                PatientName = name;
+            }
+        }
+        catch
+        {
+            PatientName =
+                "Bệnh nhân đang đăng nhập";
+        }
+    }
+
+    // ==================== LOAD DOCTORS ====================
+
+    private async Task LoadDoctorsAsync()
+    {
+        DoctorsError = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                DoctorsUrl,
+                token);
+
+            var array = FindArray(json);
+
+            if (array.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách bác sĩ hợp lệ.");
+            }
+
+            Doctors = array.EnumerateArray()
+
+                .Select(x => new DoctorRow
+                {
+                    Id = ReadInt(
+                        x,
+                        "id",
+                        "doctorId"),
+
+                    Name = ReadString(
+                        x,
+                        "fullName",
+                        "name"),
+
+                    Specialty = ReadString(
+                        x,
+                        "specialty"),
+
+                    IsActive = !string.Equals(
+
+                        ReadString(x, "isActive"),
+
+                        "false",
+
+                        StringComparison.OrdinalIgnoreCase)
+                })
+
+                .Where(x => x.Id > 0)
+
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            DoctorsError =
+                "Không tải được danh sách bác sĩ: "
+                + ex.Message;
+        }
+    }
+
+    // ==================== DISPLAY DOCTOR ====================
+
+    private string DisplayDoctor(AppointmentRow item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.DoctorName))
+            return item.DoctorName;
+
+        return Doctors.FirstOrDefault(
+                x => x.Id == item.DoctorId)?.Name
+
+            ?? $"Bác sĩ #{item.DoctorId}";
+    }
+
+    private string DisplayDoctorSpecialty(
+        AppointmentRow item)
+    {
+        if (!string.IsNullOrWhiteSpace(
+            item.DoctorSpecialty))
+        {
+            return item.DoctorSpecialty;
+        }
+
+        var specialty = Doctors.FirstOrDefault(
+            x => x.Id == item.DoctorId)?.Specialty;
+
+        return string.IsNullOrWhiteSpace(specialty)
+
+            ? "Chưa cập nhật chuyên khoa"
+
+            : specialty;
+    }
+
+    // ==================== LOAD APPOINTMENTS ====================
+
+    private async Task LoadAsync()
+    {
+        await LoadGate.WaitAsync();
+
+        Loading = true;
+
+        ListError = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            var json = await Api.GetAsync<JsonElement>(
+                AppointmentsUrl,
+                token);
+
+            var array = FindArray(json);
+
+            if (array.ValueKind != JsonValueKind.Array)
+            {
+                throw new InvalidOperationException(
+                    "API không trả danh sách lịch khám hợp lệ.");
+            }
+
+            Appointment = array.EnumerateArray()
+
+                // Lịch đề xuất chưa xác nhận chỉ hiển thị
+                // trong component FollowUpAppointments.
+
+                .Where(x =>
+                    ClinicRecordUi.AppointmentState(x)
+                        != "pendingfollowup")
+
+                .Select(ParseAppointment)
+
+                .ToList();
+
+            CurrentPage = Math.Clamp(
+                CurrentPage,
+                1,
+                TotalPages);
+        }
+        catch (Exception ex)
+        {
+            ListError =
+                "Không tải được lịch khám: "
+                + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+
+            LoadGate.Release();
+        }
+    }
+
+    // ==================== OPEN BOOKING ====================
+
+    private async Task OpenBooking()
+    {
+        if (Saving ||
+            ShowBooking ||
+            OpeningBooking)
+        {
+            return;
+        }
+
+        OpeningBooking = true;
+
+        Error = null;
+
+        Success = null;
+
+        CancelTarget = null;
+        RescheduleTarget = null;
+
+        HistoryId = 0;
+
+        try
+        {
+            await LoadDoctorsAsync();
+
+            if (!string.IsNullOrWhiteSpace(DoctorsError))
+            {
+                Error = DoctorsError;
+
+                return;
+            }
+
+            if (!Doctors.Any(x => x.IsActive))
+            {
+                Error =
+                    "Hiện chưa có bác sĩ đang hoạt động.";
+
+                return;
+            }
+
+            ShowBooking = true;
+        }
+        finally
+        {
+            OpeningBooking = false;
+        }
+    }
+
+    private void CloseBooking()
+    {
+        ShowBooking = false;
+        RescheduleTarget = null;
+    }
+
+    // ==================== BOOKING SUCCESS ====================
+
+    private async Task OnAppointmentSavedAsync()
+    {
+        Error = null;
+
+        StatusFilter = "Booked";
+
+        CurrentPage = 1;
+
+        await LoadAsync();
+
+    }
+
+    // ==================== ROOM HISTORY ====================
+
+    private async Task OpenHistory(int id)
+    {
+        if (Saving || OpeningBooking || id <= 0)
+            return;
+        CloseBooking();
+
+        CancelTarget = null;
+
+        Error = null;
+        HistoryId = 0;
+
+        await Task.Yield();
+
+        HistoryId = id;
+
+        StateHasChanged();
+    }
+
+    private void CloseHistory()
+    {
+        HistoryId = 0;
+    }
+
+    // ==================== CANCEL APPOINTMENT ====================
+
+    private async Task OpenReschedule(
+        AppointmentRow item)
+    {
+        if (Saving ||
+            OpeningBooking ||
+            !CanPatientChangeAppointment(item))
+        {
+            return;
+        }
+
+        OpeningBooking = true;
+        Error = null;
+        ActionFeedbackAppointmentId = item.Id;
+        ActionFeedbackError = null;
+        Success = null;
+        CancelTarget = null;
+        HistoryId = 0;
+
+        try
+        {
+            await LoadDoctorsAsync();
+
+            if (!string.IsNullOrWhiteSpace(DoctorsError))
+            {
+                ActionFeedbackError = DoctorsError;
+                return;
+            }
+
+            if (!Doctors.Any(x => x.IsActive))
+            {
+                ActionFeedbackError = "Hiện chưa có bác sĩ đang hoạt động.";
+                return;
+            }
+
+            RescheduleTarget = item;
+            ShowBooking = true;
+        }
+        finally
+        {
+            OpeningBooking = false;
+        }
+    }
+
+    private void OpenCancelConfirm(
+        AppointmentRow item)
+    {
+        if (Saving ||
+            !CanPatientChangeAppointment(item))
+        {
+            return;
+        }
+
+        Error = null;
+
+        Success = null;
+
+        CloseBooking();
+
+        CloseHistory();
+        RescheduleTarget = null;
+
+        CancelTarget = item;
+    }
+
+    private void CloseCancelConfirm()
+    {
+        if (Saving)
+            return;
+
+        CancelTarget = null;
+
+        Error = null;
+    }
+
+    private async Task ConfirmCancelAsync()
+    {
+        if (Saving || CancelTarget is null)
+            return;
+
+        var target = CancelTarget;
+
+        if (!CanPatientChangeAppointment(target))
+        {
+            Error = "Lịch hẹn không còn ở trạng thái có thể hủy.";
+            return;
+        }
+
+        Saving = true;
+
+        Error = null;
+
+        Success = null;
+
+        try
+        {
+            var token = await GetTokenAsync();
+
+            // Sử dụng endpoint riêng nếu là lịch tái khám.
+
+            var url = target.IsFollowUp
+
+                ? $"api/appointments/follow-ups/{target.Id}/cancel"
+
+                : $"api/appointments/patient/me/{target.Id}/cancel";
+
+            await Api.PatchAsync<JsonElement>(
+                url,
+                null,
+                token);
+
+            await LoadAsync();
+
+            Success =
+                "Hủy lịch khám thành công. " +
+                "Lịch sử phòng khám vẫn được lưu giữ.";
+        }
+        catch (ApiException ex)
+        {
+            Error =
+                $"API {ex.StatusCode}: {ex.Message}";
+
+            if (ex.StatusCode == 409)
+            {
+                await LoadAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không thể hủy lịch: "
+                + ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+    }
+
+    // ==================== FILTER ====================
+
+    private void SetStatusFilter(string status)
+    {
+        StatusFilter = status;
+
+        CurrentPage = 1;
+    }
+
+    private void ClearFilters()
+    {
+        SetStatusFilter("");
+    }
+
+    // ==================== PAGINATION ====================
+
+    private void PreviousPage()
+    {
+        CurrentPage = Math.Max(
+            1,
+            CurrentPage - 1);
+    }
+
+    private void NextPage()
+    {
+        CurrentPage = Math.Min(
+            TotalPages,
+            CurrentPage + 1);
+    }
+
+    // ==================== STATUS ====================
+
+    private static bool IsStatus(
+        AppointmentRow item,
+        string expected)
+    {
+        return string.Equals(
+            item.Status,
+            expected,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool CanPatientChangeAppointment(
+    AppointmentRow item) =>
+    !item.IsFollowUp &&
+    IsStatus(item, "Booked") &&
+    item.AppointmentDate > DateTimeOffset.UtcNow;
+
+
+    private static string StatusLabel(string status)
+    {
+        return status.ToLowerInvariant() switch
+        {
+            "booked" => "Đã đặt",
+
+            "waiting" => "Chờ khám",
+
+            "inprogress" => "Đang khám",
+
+            "completed" => "Hoàn thành",
+
+            "cancelled" => "Đã hủy",
+
+            "pendingfollowup" =>
+                "Chờ xác nhận tái khám",
+
+            "missed" => "Bỏ hẹn",
+
+            "" => "Chưa xác định",
+
+            _ => status
+        };
+    }
+
+    // ==================== PARSE APPOINTMENT ====================
+
+    private static AppointmentRow ParseAppointment(
+        JsonElement json)
+    {
+        if (!DateTimeOffset.TryParse(
+
+                ReadString(json, "appointmentDate"),
+
+                CultureInfo.InvariantCulture,
+
+                DateTimeStyles.AssumeUniversal,
+
+                out var appointmentDate))
+        {
+            throw new InvalidOperationException(
+                "Ngày giờ khám từ API không hợp lệ.");
+        }
+
+        return new AppointmentRow
+        {
+            Id = ReadInt(json, "id"),
+
+            DoctorId = ReadInt(
+                json,
+                "doctorId"),
+
+            DoctorName = ReadString(
+                json,
+                "doctorName"),
+
+            DoctorSpecialty = ReadString(
+                json,
+                "doctorSpecialty"),
+
+            AppointmentDate = appointmentDate,
+
+            Status = ReadString(
+                json,
+                "status"),
+
+            Notes = ReadString(
+                json,
+                "notes"),
+
+            IsFollowUp = ReadInt(
+                json,
+                "previousMedicalRecordId") > 0,
+
+            DoctorScheduleId = ReadNullableInt(
+                json,
+                "doctorScheduleId"),
+
+            ConsultationRoomId = ReadNullableInt(
+                json,
+                "consultationRoomId"),
+
+            // Chỉ lấy Snapshot của lịch hẹn.
+            // Không dùng phòng hiện tại của bác sĩ.
+
+            ClinicRoomSnapshot = ClinicRoomUi.Clean(
+                ReadString(json, "clinicRoomSnapshot"))
+        };
+    }
+
+    // ==================== JSON HELPERS ====================
+
+    private static JsonElement FindArray(JsonElement json)
+    {
+        if (json.ValueKind == JsonValueKind.Array)
+            return json;
+
+        if (json.ValueKind != JsonValueKind.Object)
+            return default;
+
+        foreach (var key in new[]
+        {
+            "data",
+            "items",
+            "records",
+            "results",
+            "appointments",
+            "doctors"
+        })
+        {
+            foreach (var property in json.EnumerateObject())
+            {
+                if (!property.Name.Equals(
+                    key,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var found = FindArray(property.Value);
+
+                if (found.ValueKind == JsonValueKind.Array)
+                    return found;
+            }
+        }
+
+        return default;
+    }
+
+    private static string ReadString(
+        JsonElement json,
+        params string[] keys)
+    {
+        if (json.ValueKind != JsonValueKind.Object)
+            return "";
+
+        foreach (var key in keys)
+        {
+            foreach (var property in json.EnumerateObject())
+            {
+                if (!property.Name.Equals(
+                    key,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                return property.Value.ValueKind switch
+                {
+                    JsonValueKind.String =>
+                        property.Value.GetString() ?? "",
+
+                    JsonValueKind.Null => "",
+
+                    _ => property.Value.ToString()
+                };
+            }
+        }
+
+        return "";
+    }
+
+    private static int ReadInt(
+        JsonElement json,
+        params string[] keys)
+    {
+        return int.TryParse(
+            ReadString(json, keys),
+            out var value)
+
+            ? value
+
+            : 0;
+    }
+
+    private static int? ReadNullableInt(
+        JsonElement json,
+        params string[] keys)
+    {
+        return int.TryParse(
+            ReadString(json, keys),
+            out var value) && value > 0
+
+            ? value
+
+            : null;
+    }
+
+    // ==================== APPOINTMENT MODEL ====================
+
+    private sealed class AppointmentRow
+    {
+        public int Id { get; set; }
+
+        public int DoctorId { get; set; }
+
+        public string DoctorName { get; set; } = "";
+
+        public string DoctorSpecialty { get; set; } = "";
+
+        public bool IsFollowUp { get; set; }
+
+        public DateTimeOffset AppointmentDate { get; set; }
+
+        public string Status { get; set; } = "";
+
+        public string? Notes { get; set; }
+
+        public int? DoctorScheduleId { get; set; }
+
+        public int? ConsultationRoomId { get; set; }
+
+        public string? ClinicRoomSnapshot { get; set; }
+    }
+
+    // ==================== DOCTOR MODEL ====================
+
+    private sealed class DoctorRow
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public string Specialty { get; set; } = "";
+
+        public bool IsActive { get; set; } = true;
+    }
+}

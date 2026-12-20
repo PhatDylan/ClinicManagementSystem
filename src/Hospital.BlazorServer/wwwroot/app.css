@@ -1,0 +1,7303 @@
+    @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
+
+    :root {
+        font-family: 'Be Vietnam Pro', Inter, Segoe UI, sans-serif;
+        color: #18365a;
+        background: #f4f7fb;
+        font-synthesis: none
+    }
+
+    * {
+        box-sizing: border-box
+    }
+
+    body {
+        margin: 0
+    }
+
+    a {
+        text-decoration: none;
+        color: inherit
+    }
+
+    button,
+    input,
+    select,
+    textarea {
+        font: inherit
+    }
+
+    button {
+        cursor: pointer
+    }
+
+    .app-shell {
+        display: grid;
+        grid-template-columns: 292px minmax(0, 1fr);
+        min-height: 100vh
+    }
+
+    .sidebar {
+        position: sticky;
+        top: 0;
+        align-self: start;
+        height: 100vh;
+        overflow-y: auto;
+        background: #112f53;
+        color: #dbeafb;
+        display: flex;
+        flex-direction: column;
+        padding: 27px 20px
+    }
+
+    .brand-block {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 12px 10px 40px
+    }
+
+    .brand-icon {
+        width: 50px;
+        height: 50px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #d7e8ff;
+        border-radius: 16px;
+        color: #154b85;
+        flex-shrink: 0;
+        font-size: 29px
+    }
+
+    .brand-name {
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -.5px;
+        color: white
+    }
+
+    .brand-sub {
+        font-weight: 700;
+        font-size: 9px;
+        letter-spacing: 1.6px;
+        margin-top: 6px;
+        color: #abc8e8
+    }
+
+    .sidebar-heading {
+        font-size: 11px;
+        letter-spacing: 1.6px;
+        font-weight: 800;
+        color: #8eb4d9;
+        padding: 3px 14px 14px
+    }
+
+    .nav-group {
+        display: flex;
+        flex-direction: column;
+        gap: 7px
+    }
+
+    .side-link {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 15px 15px;
+        color: #e3eaf5;
+        font-size: 13px;
+        border-radius: 12px;
+        transition: .15s ease
+    }
+
+    .side-icon {
+        width: 25px;
+        text-align: center;
+        font-size: 20px;
+        color: #aac8e8
+    }
+
+    .side-link:hover {
+        background: #234970;
+        color: white
+    }
+
+    .side-link.active {
+        background: #e1edfd;
+        color: #153e71;
+        font-weight: 700
+    }
+
+    .side-link.active .side-icon {
+        color: #17639f
+    }
+
+    .sidebar-bottom {
+        margin-top: auto;
+        padding-top: 28px
+    }
+
+    .sidebar-safe {
+        border: 1px solid #43648a;
+        background: #1b4269;
+        border-radius: 16px;
+        padding: 17px 16px;
+        display: grid;
+        gap: 8px;
+        color: white
+    }
+
+    .sidebar-safe b {
+        font-size: 12px
+    }
+
+    .sidebar-safe small {
+        font-size: 10px;
+        color: #b8d1ed;
+        line-height: 1.8
+    }
+
+    .safe-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #315b83
+    }
+
+    .sidebar-account {
+        border-top: 1px solid #315678;
+        margin-top: 20px;
+        padding: 16px 2px 10px;
+        display: flex;
+        align-items: center;
+        gap: 10px
+    }
+
+    .user-avatar {
+        background: #d5e8ff;
+        color: #185285;
+        font-weight: 800;
+        width: 41px;
+        height: 41px;
+        border-radius: 50%;
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        font-size: 12px;
+        flex-shrink: 0
+    }
+
+    .side-user {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        font-size: 11px;
+        min-width: 0
+    }
+
+    .side-user strong {
+        color: #fff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis
+    }
+
+    .side-user small {
+        color: #b7cee9
+    }
+
+    .signout {
+        background: transparent;
+        border: 0;
+        color: #e5f0fb;
+        font-size: 12px;
+        width: 100%;
+        text-align: left;
+        padding: 12px 11px;
+        border-radius: 9px
+    }
+
+    .signout:hover {
+        background: #24486f
+    }
+
+    .main-pane {
+        min-width: 0;
+
+        background-color: #d6e3f3;
+    background-image: 
+        radial-gradient(at 88% 10%, rgba(23, 98, 166, 0.22) 0px, transparent 55%),
+        radial-gradient(at 12% 88%, rgba(17, 47, 83, 0.16) 0px, transparent 55%),
+        linear-gradient(135deg, #dfeaf7 0%, #cddcee 100%);
+
+
+
+    }
+
+    .topbar {
+        height: 88px;
+        background: #fff;
+        border-bottom: 1px solid #e5eaf1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 42px;
+        gap: 15px
+    }
+
+    .breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        color: #71859d;
+        font-size: 12px
+    }
+
+    .breadcrumb strong {
+        color: #365b84;
+        font-weight: 600
+    }
+
+    .breadcrumb-divider {
+        color: #9babc0;
+        font-size: 22px
+    }
+
+    .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 16px
+    }
+
+    .status-pill {
+        background: #f4f8fd;
+        border: 1px solid #e4ebf5;
+        border-radius: 20px;
+        color: #536f8c;
+        font-size: 11px;
+        padding: 10px 13px
+    }
+
+    .status-dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        background: #36ae8f;
+        border-radius: 50%;
+        margin-right: 6px
+    }
+
+    .topbar-user {
+        font-size: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px
+    }
+
+    .topbar-user small {
+        color: #8091a4
+    }
+
+    .content {
+        padding: 38px 42px 70px;
+        max-width: 1600px;
+        margin: 0 auto
+    }
+
+    .page-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 22px;
+        margin-bottom: 27px
+    }
+
+    .eyebrow {
+        font-size: 10px;
+        letter-spacing: 2px;
+        color: #6582a2;
+        text-transform: uppercase;
+        font-weight: 800;
+        margin-bottom: 12px
+    }
+
+    .page-heading h1 {
+        font-size: 28px;
+        letter-spacing: -.9px;
+        margin: 0;
+        color: #122e52;
+        font-weight: 800
+    }
+
+    .page-heading p {
+        font-size: 12px;
+        color: #8093a9;
+        margin: 13px 0 0;
+        line-height: 1.8
+    }
+
+    .button-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #1762a6;
+        color: white;
+        padding: 13px 20px;
+        border: 0;
+        border-radius: 11px;
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+        box-shadow: 0 3px 8px #123e6b22
+    }
+
+    .button-primary:hover {
+        background: #104a81;
+        color: #fff
+    }
+
+    .button-outline {
+        background: white;
+        color: #265e90;
+        border: 1px solid #d7e2ef;
+        border-radius: 9px;
+        padding: 10px 13px;
+        font-size: 11px
+    }
+
+    .button-outline:hover {
+        background: #edf5ff
+    }
+
+    .plain-link {
+        color: #1762a6;
+        font-size: 11px;
+        font-weight: 700
+    }
+
+    .small-muted {
+        font-size: 11px;
+        line-height: 1.8;
+        color: #8190a4
+    }
+
+    .filter-strip {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 23px
+    }
+
+    .filter-strip label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #647f9c;
+        font-size: 11px
+    }
+
+    .filter-strip input {
+        border: 1px solid #dfe7f0;
+        border-radius: 9px;
+        padding: 10px;
+        background: #fff;
+        color: #294c71
+    }
+
+    .metric-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 17px;
+        margin-bottom: 22px
+    }
+
+    .metric-card {
+        background: white;
+        border: 1px solid #e3eaf1;
+        border-radius: 15px;
+        min-height: 162px;
+        padding: 23px 20px;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: space-between
+    }
+
+    .metric-card>span:first-child {
+        font-size: 11px;
+        color: #647d97
+    }
+
+    .metric-card b {
+        font-size: 29px;
+        letter-spacing: -1px;
+        color: #102e51
+    }
+
+    .metric-card small {
+        font-size: 10px;
+        color: #91a0b1
+    }
+
+    .metric-mark {
+        position: absolute;
+        right: 20px;
+        top: 19px;
+        background: #e7f3ff;
+        width: 39px;
+        height: 39px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #2879b7;
+        font-size: 20px
+    }
+
+    .metric-mark.amber {
+        background: #fff4e5;
+        color: #bd8b31
+    }
+
+    .metric-mark.blue {
+        background: #e9f3fd;
+        color: #4b7eae
+    }
+
+    .metric-mark.purple {
+        background: #f1edff;
+        color: #8272ac
+    }
+
+    .dashboard-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(285px, 1fr);
+        gap: 18px;
+        align-items: start
+    }
+
+    .panel {
+        background: #fff;
+        border: 1px solid #e3eaf1;
+        border-radius: 15px;
+        padding: 23px;
+        margin-bottom: 18px
+    }
+
+    .panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 15px;
+        margin-bottom: 22px
+    }
+
+    .panel h2 {
+        color: #152e50;
+        font-size: 14px;
+        font-weight: 800;
+        margin: 0
+    }
+
+    .panel-head p {
+        color: #92a1b3;
+        font-size: 11px;
+        margin: 8px 0 0
+    }
+
+    .panel-footer {
+        margin-top: 20px;
+        border-top: 1px solid #eaf0f6;
+        padding-top: 18px;
+        display: flex;
+        justify-content: space-between;
+        color: #607e99;
+        font-size: 11px
+    }
+
+    .panel-footer strong {
+        font-size: 17px;
+        color: #163354
+    }
+
+    .summary-row {
+        border-bottom: 1px solid #eef2f7;
+        padding: 14px 0;
+        display: flex;
+        gap: 12px;
+        justify-content: space-between;
+        font-size: 11px;
+        color: #637d98
+    }
+
+    .summary-row:last-child {
+        border: 0
+    }
+
+    .summary-row strong {
+        color: #1a365c
+    }
+
+    .text-orange {
+        color: #b98531 !important
+    }
+
+    .text-red {
+        color: #c3545d !important
+    }
+
+    .bar-chart {
+        height: 245px;
+        display: flex;
+        gap: 10px;
+        padding: 12px 0 0;
+        align-items: end;
+        border-bottom: 1px solid #e5ecf3
+    }
+
+    .bar-day {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        height: 100%;
+        gap: 10px
+    }
+
+    .bar-track {
+        height: calc(100% - 33px);
+        width: 100%;
+        display: flex;
+        align-items: end;
+        max-width: 32px
+    }
+
+    .bar-fill {
+        background: #a9cbef;
+        border-radius: 8px 8px 0 0;
+        width: 100%;
+        min-height: 4px
+    }
+
+    .bar-day:last-child .bar-fill {
+        background: #2772b5
+    }
+
+    .bar-day small {
+        font-size: 9px;
+        color: #9bafc5;
+        white-space: nowrap
+    }
+
+    .portal-hero {
+        border-radius: 17px;
+        padding: 32px 35px;
+        margin-bottom: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: linear-gradient(105deg, #183e72, #2a77ba);
+        color: white;
+        overflow: hidden
+    }
+
+    .portal-hero .eyebrow {
+        color: #accdea
+    }
+
+    .portal-hero h2 {
+        font-size: 20px;
+        margin: 0 0 12px
+    }
+
+    .portal-hero p {
+        font-size: 12px;
+        max-width: 600px;
+        line-height: 1.85;
+        color: #d7e7f9;
+        margin: 0
+    }
+
+    .portal-hero-shape {
+        font-size: 105px;
+        opacity: .13;
+        line-height: 1
+    }
+
+    .portal-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px
+    }
+
+    .portal-card {
+        background: #fff;
+        border: 1px solid #e4eaf2;
+        border-radius: 15px;
+        min-height: 165px;
+        padding: 22px;
+        display: flex;
+        flex-direction: column;
+        position: relative;
+        gap: 10px;
+        transition: .15s ease
+    }
+
+    .portal-card:hover {
+        border-color: #a7c8eb;
+        transform: translateY(-2px);
+        box-shadow: 0 5px 20px #143e6610
+    }
+
+    .portal-icon {
+        width: 42px;
+        height: 42px;
+        background: #e8f2ff;
+        color: #216cac;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 22px
+    }
+
+    .portal-card strong {
+        font-size: 13px;
+        color: #1b395e
+    }
+
+    .portal-card small {
+        font-size: 10px;
+        color: #90a4b8
+    }
+
+    .portal-arrow {
+        position: absolute;
+        right: 23px;
+        top: 23px;
+        color: #7da7d1;
+        font-size: 18px
+    }
+
+    .data-panel {
+        margin-bottom: 18px
+    }
+
+    .table-scroll {
+        overflow-x: auto
+    }
+
+    .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 620px
+    }
+
+    .data-table th {
+        text-align: left;
+        color: #6583a2;
+        font-size: 10px;
+        font-weight: 700;
+        background: #f3f7fb;
+        padding: 13px
+    }
+
+    .data-table td {
+        font-size: 11px;
+        color: #345477;
+        border-bottom: 1px solid #edf1f5;
+        padding: 13px;
+        max-width: 215px;
+        overflow-wrap: anywhere
+    }
+
+    .empty-table {
+        padding: 40px 12px;
+        text-align: center;
+        color: #95a5b8;
+        font-size: 12px
+    }
+
+    .skeleton-line {
+        padding: 30px;
+        text-align: center;
+        color: #597a9d;
+        background: #f5f9ff;
+        border-radius: 10px;
+        font-size: 12px
+    }
+
+    .error-banner {
+        padding: 13px 15px;
+        background: #fff0f1;
+        color: #a6414c;
+        border: 1px solid #f6d4d7;
+        border-radius: 10px;
+        font-size: 12px;
+        line-height: 1.7;
+        margin: 12px 0
+    }
+
+    .success-banner {
+        padding: 13px 15px;
+        background: #edf9f5;
+        color: #247d63;
+        border: 1px solid #cbeadd;
+        border-radius: 10px;
+        font-size: 12px;
+        margin-top: 12px
+    }
+
+    .empty-state {
+        padding: 90px 30px;
+        background: #fff;
+        border: 1px solid #e6edf5;
+        border-radius: 15px;
+        text-align: center
+    }
+
+    .empty-state h1,
+    .empty-state h2 {
+        color: #17385b
+    }
+
+    .empty-state p {
+        color: #8398ab;
+        font-size: 13px
+    }
+
+    .action-panel label {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #476989;
+        margin-bottom: 14px
+    }
+
+    .action-panel input,
+    .action-panel select,
+    .action-panel textarea {
+        border: 1px solid #dce7f1;
+        border-radius: 9px;
+        padding: 12px;
+        color: #315576;
+        background: #fcfdff;
+        outline-color: #6eb3ec
+    }
+
+    .action-panel textarea {
+        font-family: Consolas, monospace;
+        font-size: 11px;
+        line-height: 1.65;
+        resize: vertical
+    }
+
+    .form-grid {
+        display: grid;
+        grid-template-columns: 2fr 1fr;
+        gap: 14px
+    }
+
+    .json-preview {
+        overflow-x: auto;
+        font-size: 11px;
+        color: #254a73;
+        background: #eff6fe;
+        padding: 15px;
+        border-radius: 10px
+    }
+
+    .auth-shell {
+        min-height: 100vh;
+        background: radial-gradient(circle at 80% 10%, #bedfff, transparent 45%), linear-gradient(120deg, #f2f7ff, #e2efff);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 34px
+    }
+
+    .auth-heading {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 25px;
+        font-weight: 800;
+        color: #153d6b;
+        margin-bottom: 30px
+    }
+
+    .auth-heading small {
+        display: block;
+        color: #7493b4;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        margin-top: 3px
+    }
+
+    .login-card {
+        width: min(100%, 440px);
+        background: white;
+        border: 1px solid #dce9f6;
+        box-shadow: 0 22px 75px #12396116;
+        border-radius: 20px;
+        padding: 34px
+    }
+
+    .login-symbol {
+        width: 46px;
+        height: 46px;
+        border-radius: 13px;
+        background: #e5f1ff;
+        color: #1b64a7;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        margin-bottom: 18px
+    }
+
+    .login-card h1 {
+        color: #17385e;
+        font-size: 22px;
+        margin: 0 0 10px;
+        text-align: center;
+    }
+
+    .login-card p {
+        font-size: 12px;
+        color: #8498af;
+        line-height: 1.85;
+        margin-bottom: 24px
+    }
+
+    .login-card form {
+        display: flex;
+        flex-direction: column
+    }
+
+    .login-card label {
+        font-size: 11px;
+        font-weight: 700;
+        color: #315579;
+        margin-bottom: 8px
+    }
+
+    .login-card input {
+        padding: 13px;
+        border: 1px solid #d6e4f1;
+        background: #fcfdff;
+        border-radius: 10px;
+        font-size: 12px;
+        margin-bottom: 19px;
+        outline-color: #5c9ed6
+    }
+
+    .submit-button {
+        width: 100%;
+        margin-top: 8px;
+        font-size: 12px;
+        padding: 15px
+    }
+
+    .login-foot {
+        margin-top: 21px;
+        text-align: center;
+        font-size: 10px;
+        color: #9aacc0;
+        line-height: 1.7
+    }
+
+    .auth-note {
+        margin-top: 30px;
+        font-size: 10px;
+        color: #6788aa
+    }
+
+    @media(max-width:1200px) {
+        .metric-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr))
+        }
+
+        .content {
+            padding: 30px 24px
+        }
+
+        .portal-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr))
+        }
+    }
+
+    @media(max-width:850px) {
+        .app-shell {
+            grid-template-columns: 1fr
+        }
+
+        .sidebar {
+            position: relative;
+            height: auto;
+            min-height: unset;
+            padding: 16px
+        }
+
+        .brand-block {
+            padding: 7px 5px 15px
+        }
+
+        .nav-group {
+            flex-direction: row;
+            overflow: auto
+        }
+
+        .side-link {
+            white-space: nowrap;
+            padding: 10px
+        }
+
+        .sidebar-heading,
+        .sidebar-bottom {
+            display: none
+        }
+
+        .topbar {
+            height: 68px;
+            padding: 0 17px
+        }
+
+        .status-pill {
+            display: none
+        }
+
+        .content {
+            padding: 25px 17px
+        }
+
+        .dashboard-grid {
+            grid-template-columns: 1fr
+        }
+
+        .page-heading h1 {
+            font-size: 23px
+        }
+    }
+
+    @media(max-width:540px) {
+
+        .metric-grid,
+        .portal-grid {
+            grid-template-columns: 1fr
+        }
+
+        .page-heading {
+            align-items: flex-start;
+            flex-direction: column
+        }
+
+        .topbar-user {
+            display: none
+        }
+
+        .form-grid {
+            grid-template-columns: 1fr
+        }
+
+        .portal-hero-shape {
+            display: none
+        }
+
+        .brand-name {
+            font-size: 17px
+        }
+    }
+
+    /* ==========================
+    ADMIN MANAGEMENT 
+    ========================== */
+
+    .admin-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+
+    .admin-input {
+        width: 100%;
+        max-width: 420px;
+        padding: 12px 15px;
+        border: 1px solid #d6e5f4;
+        border-radius: 10px;
+        background: #ffffff;
+        color: #16375c;
+        font-size: 13px;
+        outline: none;
+    }
+
+    .admin-input:focus {
+        border-color: #2777bc;
+        box-shadow: 0 0 0 3px #2777bc18;
+    }
+
+    .admin-pagination {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-top: 20px;
+    }
+
+    .admin-pagination > div {
+        display: flex;
+        gap: 8px;
+    }
+
+    .admin-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        margin-bottom: 22px;
+    }
+
+    .admin-form-grid label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #315c85;
+    }
+
+    .admin-form-grid .admin-input {
+        max-width: none;
+    }
+
+    .admin-form-full {
+        grid-column: 1 / -1;
+    }
+
+    .admin-tag {
+        display: inline-block;
+        padding: 7px 11px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .admin-tag.success {
+        background: #e6f5ec;
+        color: #22784a;
+    }
+
+    .admin-tag.warning {
+        background: #fff2dd;
+        color: #b27820;
+    }
+
+    .admin-tag.danger {
+        background: #ffebed;
+        color: #c24757;
+    }
+
+    .admin-tag.muted {
+        background: #edf1f6;
+        color: #64758a;
+    }
+
+    .admin-section-title {
+        font-size: 17px;
+        color: #12385f;
+        margin: 30px 0 18px;
+        font-weight: 800;
+    }
+
+    .admin-chart {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        overflow-x: auto;
+        min-height: 260px;
+        padding: 18px 4px 6px;
+    }
+
+    .admin-chart-col {
+        flex: 1 0 38px;
+        min-width: 38px;
+        max-width: 90px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        color: #6d87a1;
+    }
+
+    .admin-chart-col > span {
+        font-size: 10px;
+        white-space: nowrap;
+    }
+
+    .admin-chart-track {
+        width: 100%;
+        height: 180px;
+        display: flex;
+        align-items: flex-end;
+        border-bottom: 1px solid #e2eaf4;
+    }
+
+    .admin-chart-bar {
+        width: 100%;
+        min-height: 3px;
+        border-radius: 8px 8px 0 0;
+        background: #77ade0;
+        transition: height .2s ease;
+    }
+
+    .admin-chart-bar.revenue {
+        background: #1762a6;
+    }
+
+    .admin-chart-col small {
+        font-size: 10px;
+        white-space: nowrap;
+    }
+
+    @media (max-width: 700px) {
+        .admin-form-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .admin-toolbar {
+            align-items: stretch;
+        }
+
+        .admin-input {
+            max-width: none;
+        }
+
+        .admin-pagination {
+            flex-wrap: wrap;
+        }
+    }
+
+    /* =================================
+    ADMIN. DOCTOR MANAGEMENT
+    ================================= */
+
+    .doctor-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 9px;
+    }
+
+    .doctor-form-panel {
+        margin-bottom: 22px;
+        border: 1px solid #c8ddf6;
+    }
+
+    .doctor-form-panel .panel-head {
+        margin-bottom: 22px;
+    }
+
+    .doctor-confirm {
+        border: 1px solid #f5cad0;
+        background: #fffafb;
+        margin-bottom: 22px;
+    }
+
+    .doctor-confirm h2 {
+        color: #a72e40;
+        margin-bottom: 12px;
+    }
+
+    .doctor-confirm p {
+        margin-bottom: 15px;
+    }
+
+    .doctor-danger-button,
+    .doctor-danger-outline {
+        padding: 10px 14px;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all .2s;
+    }
+
+    .doctor-danger-button {
+        border: 1px solid #c43d50;
+        background: #c43d50;
+        color: white;
+    }
+
+    .doctor-danger-outline {
+        border: 1px solid #f0c9ce;
+        color: #b53b4c;
+        background: #fff;
+    }
+
+    .doctor-danger-outline:hover {
+        background: #fff0f1;
+    }
+
+    .doctor-danger-button:disabled {
+        opacity: .6;
+        cursor: not-allowed;
+    }
+
+    @media (max-width: 700px) {
+        .doctor-actions {
+            width: 100%;
+        }
+
+        .doctor-actions button {
+            flex: 1;
+        }
+    }
+
+    /* =================================
+    ADMIN. USER MANAGEMENT
+    ================================= */
+
+    .admin-user-form {
+        margin-bottom: 22px;
+        border: 1px solid #c8ddf6;
+    }
+
+    .admin-user-form .panel-head {
+        margin-bottom: 22px;
+    }
+
+    .admin-user-role-editor {
+        display: flex;
+        align-items: end;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+
+    .admin-user-role-editor label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #315c85;
+        min-width: 220px;
+    }
+
+    .admin-role-tag {
+        display: inline-block;
+        padding: 6px 10px;
+        margin: 2px;
+        border-radius: 20px;
+        background: #e4effc;
+        color: #1762a6;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .admin-user-confirm {
+        margin-bottom: 22px;
+        border: 1px solid #c8ddf6;
+        background: #f7faff;
+    }
+
+    .admin-user-confirm h2 {
+        color: #12385f;
+        margin-bottom: 12px;
+    }
+
+    .admin-user-confirm p {
+        margin-bottom: 16px;
+        color: #446582;
+    }
+
+    @media (max-width: 700px) {
+        .admin-user-role-editor {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .admin-user-role-editor label {
+            width: 100%;
+        }
+    }
+
+
+    /* =====================================
+    ADMIN PATIENTS MANAGEMENT 
+    ===================================== */
+
+    .patient-form-panel,
+    .patient-detail-panel {
+        margin-bottom: 22px;
+        border: 1px solid #c8ddf6;
+    }
+
+    .patient-form-panel .panel-head,
+    .patient-detail-panel .panel-head {
+        margin-bottom: 22px;
+    }
+
+    .patient-detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+    }
+
+    .patient-detail-grid > div {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        padding: 14px;
+        border: 1px solid #e4edf7;
+        background: #f8fbff;
+        border-radius: 10px;
+    }
+
+    .patient-detail-grid span {
+        color: #6b849f;
+        font-size: 12px;
+    }
+
+    .patient-detail-grid strong {
+        color: #173c63;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+    }
+
+    .patient-detail-wide {
+        grid-column: 1 / -1;
+    }
+
+    .patient-detail-actions {
+        margin-top: 22px;
+    }
+
+    @media (max-width: 700px) {
+        .patient-detail-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .patient-detail-wide {
+            grid-column: auto;
+        }
+    }
+
+
+    /* Receptionist Dashboard + Patients */
+
+    .receptionist-section {
+        margin-bottom: 24px;
+    }
+
+    .patient-form-panel {
+        border: 1px solid #c9dff5;
+        margin-bottom: 24px;
+    }
+
+    .patient-form-panel .panel-head {
+        margin-bottom: 20px;
+    }
+
+    .patient-detail-panel {
+        margin-top: 22px;
+        border: 1px solid #c9dff5;
+    }
+
+    .receptionist-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 12px;
+        border-radius: 20px;
+        background: #e5f5ed;
+        color: #20764b;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .receptionist-status::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #36a36d;
+    }
+
+    @media (max-width: 700px) {
+        .receptionist-section {
+            margin-bottom: 16px;
+        }
+    }
+
+
+    /* ==================== CLINIC DASHBOARD ==================== */
+
+    .clinic-intro,
+    .clinic-section {
+        margin-top: 32px;
+    }
+
+    .clinic-eyebrow {
+        display: block;
+        margin-bottom: 10px;
+        color: #2b77b8;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 1.5px;
+    }
+
+    .clinic-intro-heading {
+        max-width: 850px;
+        margin-bottom: 24px;
+    }
+
+    .clinic-intro-heading h2,
+    .clinic-section-heading h2 {
+        color: #133154;
+        font-size: 26px;
+        font-weight: 800;
+        margin: 0 0 12px;
+    }
+
+    .clinic-intro-heading p,
+    .clinic-section-heading p {
+        color: #687f99;
+        font-size: 15px;
+        line-height: 1.8;
+    }
+
+    .clinic-photo-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+    }
+
+    .clinic-photo-card {
+        background: #fff;
+        border: 1px solid #e0e9f4;
+        border-radius: 18px;
+        overflow: hidden;
+    }
+
+    .clinic-photo-card img {
+        display: block;
+        width: 100%;
+        height: 205px;
+        object-fit: cover;
+    }
+
+    .clinic-photo-content {
+        padding: 20px;
+    }
+
+    .clinic-photo-content h3 {
+        margin: 0 0 10px;
+        color: #143659;
+        font-size: 17px;
+    }
+
+    .clinic-photo-content p {
+        margin: 0;
+        color: #7388a0;
+        line-height: 1.7;
+        font-size: 14px;
+    }
+
+    /* ==================== FEATURES ==================== */
+
+    .clinic-section-heading {
+        margin-bottom: 22px;
+    }
+
+    .clinic-feature-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 18px;
+    }
+
+    .clinic-feature-card {
+        background: #fff;
+        border: 1px solid #e0e9f4;
+        border-radius: 18px;
+        padding: 24px 20px;
+    }
+
+    .clinic-feature-icon {
+        width: 52px;
+        height: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #e7f1ff;
+        color: #1762a5;
+        border-radius: 14px;
+        font-size: 27px;
+        margin-bottom: 18px;
+    }
+
+    .clinic-feature-card h3 {
+        color: #153658;
+        font-size: 16px;
+        margin: 0 0 10px;
+    }
+
+    .clinic-feature-card p {
+        color: #71869e;
+        font-size: 14px;
+        line-height: 1.7;
+        margin: 0;
+    }
+
+    /* ==================== BOOKING CTA ==================== */
+
+    .clinic-booking-section {
+        margin-top: 32px;
+        padding: 32px;
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 32px;
+        align-items: center;
+        background: linear-gradient(
+            120deg,
+            #e9f3ff,
+            #f8fbff
+        );
+        border: 1px solid #d4e4f7;
+        border-radius: 20px;
+    }
+
+    .clinic-booking-section h2 {
+        color: #173b62;
+        font-size: 25px;
+        margin: 0 0 12px;
+    }
+
+    .clinic-booking-section p {
+        color: #667f98;
+        line-height: 1.8;
+        font-size: 14px;
+    }
+
+    .clinic-booking-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 14px;
+        background: #2067a7;
+        color: #fff;
+        font-weight: 700;
+        text-decoration: none;
+        padding: 12px 22px;
+        border-radius: 10px;
+        margin-top: 14px;
+    }
+
+    .clinic-booking-button:hover {
+        background: #174f87;
+        color: #fff;
+    }
+
+    .clinic-booking-steps {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .clinic-booking-steps > div {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        padding: 16px;
+        background: #fff;
+        border: 1px solid #e0e9f4;
+        border-radius: 12px;
+    }
+
+    .clinic-booking-steps strong {
+        color: #216cae;
+        font-size: 19px;
+    }
+
+    .clinic-booking-steps span {
+        font-size: 14px;
+        color: #354d67;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @media (max-width: 1100px) {
+        .clinic-feature-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+
+    @media (max-width: 768px) {
+        .clinic-photo-grid,
+        .clinic-feature-grid,
+        .clinic-booking-section {
+            grid-template-columns: 1fr;
+        }
+
+        .clinic-booking-section {
+            padding: 22px;
+        }
+
+        .clinic-intro-heading h2,
+        .clinic-section-heading h2 {
+            font-size: 22px;
+        }
+    }
+
+    /* BOOKING SERVICE OPTION for Patient */
+
+    .booking-service-option {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 12px;
+        border: 1px solid #dce8f6;
+        border-radius: 10px;
+        margin: 8px 0;
+        cursor: pointer;
+    }
+
+    .booking-service-option input {
+        margin-top: 4px;
+    }
+
+    .booking-service-option > span {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+
+    /* =====================================================
+    SIDEBAR - FIXED HEADER / FOOTER
+    Chỉ cuộn danh sách chức năng ở giữa.
+    ===================================================== */
+
+    @media (min-width: 851px) {
+
+        /* ==================== SIDEBAR ==================== */
+
+        .app-shell > .sidebar {
+            position: sticky;
+            top: 0;
+
+            height: 100vh;
+            height: 100dvh;
+
+            max-height: 100dvh;
+            min-height: 0;
+
+            box-sizing: border-box;
+
+            display: flex;
+            flex-direction: column;
+
+            /* Không cho toàn bộ Sidebar cuộn. */
+
+            overflow: hidden;
+
+            overscroll-behavior: none;
+
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+
+        /* ==================== LOGO CỐ ĐỊNH ==================== */
+
+        .sidebar .brand-block {
+            flex-shrink: 0;
+        }
+
+        /* ==================== TÊN ACTOR CỐ ĐỊNH ==================== */
+
+        .sidebar .sidebar-heading {
+            flex-shrink: 0;
+        }
+
+        /* Hỗ trợ trường hợp NavMenu có thẻ div bọc bên ngoài. */
+
+        .sidebar > :has(> .nav-group) {
+            display: flex;
+            flex-direction: column;
+
+            flex: 1 1 auto;
+            min-height: 0;
+            min-width: 0;
+        }
+
+        /* ==================== MENU CUỘN ĐỘC LẬP ==================== */
+
+        .sidebar .nav-group {
+            display: flex;
+            flex-direction: column;
+
+            flex: 1 1 auto;
+
+            min-height: 0;
+            min-width: 0;
+
+            gap: 7px;
+
+            /* Chỉ vùng menu được cuộn. */
+
+            overflow-y: auto;
+            overflow-x: hidden;
+
+            /* Không cuộn vượt giới hạn. */
+
+            overscroll-behavior: none;
+
+            /* Ẩn thanh cuộn màu xám. */
+
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+
+        /* Không làm các nút chức năng bị thu nhỏ
+        khi danh sách có nhiều nút. */
+
+        .sidebar .nav-group > * {
+            flex-shrink: 0;
+        }
+
+        .sidebar .nav-group .side-link {
+            flex-shrink: 0;
+        }
+
+        /* ==================== FOOTER CỐ ĐỊNH ==================== */
+
+        .sidebar .sidebar-bottom {
+            flex-shrink: 0;
+
+            margin-top: auto;
+        }
+
+        .sidebar .sidebar-account {
+            flex-shrink: 0;
+        }
+
+        .sidebar .signout {
+            flex-shrink: 0;
+        }
+
+        /* ==================== HIDE SCROLLBAR ==================== */
+
+        .sidebar::-webkit-scrollbar,
+        .sidebar .nav-group::-webkit-scrollbar {
+            display: none;
+
+            width: 0;
+            height: 0;
+        }
+    }
+
+    /* =====================================================
+    CLINIC UI DESIGN SYSTEM - V1
+    METRIC CARDS / FILTERS
+    ===================================================== */
+
+    :root {
+        --clinic-ui-blue: #1769aa;
+        --clinic-ui-green: #25805f;
+        --clinic-ui-orange: #aa791e;
+        --clinic-ui-red: #c34d55;
+        --clinic-ui-purple: #7863b1;
+        --clinic-ui-gray: #64748b;
+
+        --clinic-ui-border: #dfe6ed;
+        --clinic-ui-filter-bg: #f2f6f9;
+    }
+
+    /* =====================================================
+    METRIC COLORS
+    ===================================================== */
+
+    .clinic-ui-tone-blue {
+        --clinic-ui-tone: var(--clinic-ui-blue);
+    }
+
+    .clinic-ui-tone-green {
+        --clinic-ui-tone: var(--clinic-ui-green);
+    }
+
+    .clinic-ui-tone-orange {
+        --clinic-ui-tone: var(--clinic-ui-orange);
+    }
+
+    .clinic-ui-tone-red {
+        --clinic-ui-tone: var(--clinic-ui-red);
+    }
+
+    .clinic-ui-tone-purple {
+        --clinic-ui-tone: var(--clinic-ui-purple);
+    }
+
+    .clinic-ui-tone-gray {
+        --clinic-ui-tone: var(--clinic-ui-gray);
+    }
+
+    /* =====================================================
+    METRIC CARD
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-metric {
+
+        --metric-accent:
+            var(--clinic-ui-tone, var(--clinic-ui-blue));
+
+        position: relative;
+
+        box-sizing: border-box;
+
+        display: flex;
+        flex-direction: column;
+
+        justify-content: center;
+        align-items: flex-start;
+
+        gap: 13px;
+
+        width: 100%;
+        min-width: 0;
+        min-height: 146px;
+
+        padding: 22px;
+
+        background: #ffffff;
+
+        border: 1px solid var(--clinic-ui-border);
+
+        border-bottom:
+            4px solid var(--metric-accent) !important;
+
+        border-radius: 14px;
+
+        color: var(--metric-accent);
+
+        text-align: left;
+
+        transition:
+            background 0.18s ease,
+            box-shadow 0.18s ease,
+            border-color 0.18s ease;
+    }
+
+    /* Title */
+
+    .app-shell .content .clinic-ui-metric > span:first-child,
+
+    .app-shell .content .clinic-ui-metric .clinic-ui-metric-title {
+
+        color: var(--metric-accent) !important;
+
+        font-size: 13px;
+        font-weight: 700;
+
+        line-height: 1.5;
+    }
+
+    /* Number */
+
+    .app-shell .content .clinic-ui-metric > :is(
+        b,
+        strong,
+        .clinic-ui-metric-value
+    ) {
+
+        display: block;
+
+        width: 100%;
+
+        margin: 0;
+
+        color: var(--metric-accent) !important;
+
+        font-size: clamp(24px, 2.1vw, 32px);
+
+        font-weight: 800;
+
+        font-variant-numeric: tabular-nums;
+
+        letter-spacing: -0.7px;
+
+        line-height: 1.25;
+
+        overflow-wrap: anywhere;
+    }
+
+    /* Description */
+
+    .app-shell .content .clinic-ui-metric > small {
+
+        display: block;
+
+        margin: 0;
+
+        color: var(--metric-accent) !important;
+
+        font-size: 12px;
+        font-weight: 400;
+
+        line-height: 1.6;
+    }
+
+    /* Icon */
+
+    .app-shell .content .clinic-ui-metric .metric-mark {
+
+        width: 34px;
+        height: 34px;
+
+        right: 17px;
+        top: 16px;
+
+        border-radius: 10px;
+
+        background: #edf3f8;
+
+        background: color-mix(
+            in srgb,
+            var(--metric-accent) 10%,
+            white
+        );
+
+        color: var(--metric-accent) !important;
+    }
+
+    .app-shell .content
+    .clinic-ui-metric:has(.metric-mark)
+    > span:first-child {
+
+        padding-right: 38px;
+    }
+
+    /* Metric grid */
+
+    .app-shell .content
+    .metric-grid:has(> .clinic-ui-metric) {
+
+        display: grid;
+
+        grid-template-columns:
+            repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+
+        gap: 16px;
+
+        align-items: stretch;
+
+        margin-bottom: 22px;
+    }
+
+    /* Clickable metrics */
+
+    .app-shell .content button.clinic-ui-metric {
+
+        cursor: pointer;
+
+        font-family: inherit;
+    }
+
+    .app-shell .content .clinic-ui-metric:hover {
+
+        box-shadow:
+            0 5px 18px rgba(17, 47, 83, 0.08);
+    }
+
+    .app-shell .content button.clinic-ui-metric.active {
+
+        background: color-mix(
+            in srgb,
+            var(--metric-accent) 6%,
+            white
+        );
+
+        outline: 1px solid var(--metric-accent);
+    }
+
+    .app-shell .content button.clinic-ui-metric:focus-visible {
+
+        outline: 2px solid var(--metric-accent);
+
+        outline-offset: 3px;
+    }
+
+    /* =====================================================
+    FILTER CONTAINER
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-filter {
+
+        box-sizing: border-box;
+
+        width: 100%;
+
+        min-width: 0;
+
+        margin: 18px 0 24px;
+
+        padding: 22px;
+
+        background: var(--clinic-ui-filter-bg);
+
+        border: 1px solid var(--clinic-ui-border);
+
+        border-radius: 13px;
+    }
+
+    /* =====================================================
+    FILTER HEADER
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-header,
+        .user-filter-header,
+        .doctor-filter-header,
+        .patient-filter-header,
+        .service-filter-header,
+        .medication-filter-header
+    ) {
+
+        display: flex;
+
+        align-items: flex-start;
+        justify-content: space-between;
+
+        flex-wrap: wrap;
+
+        gap: 14px;
+
+        margin-bottom: 20px;
+    }
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-header,
+        .user-filter-header,
+        .doctor-filter-header,
+        .patient-filter-header,
+        .service-filter-header,
+        .medication-filter-header
+    ) strong {
+
+        display: block;
+
+        color: #173e65;
+
+        font-size: 16px;
+        font-weight: 800;
+
+        line-height: 1.5;
+    }
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-header,
+        .user-filter-header,
+        .doctor-filter-header,
+        .patient-filter-header,
+        .service-filter-header,
+        .medication-filter-header
+    ) small {
+
+        display: block;
+
+        margin-top: 6px;
+
+        color: #71879d;
+
+        font-size: 12px;
+
+        line-height: 1.6;
+    }
+
+    /* Giu header dong nhat voi mau Patients */
+
+    .app-shell .content
+    .clinic-ui-filter .service-filter-icon {
+
+        display: none;
+    }
+
+    /* Reset button */
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-header,
+        .user-filter-header,
+        .doctor-filter-header,
+        .patient-filter-header,
+        .service-filter-header,
+        .medication-filter-header
+    ) .button-outline {
+
+        min-height: 36px;
+
+        padding: 9px 13px;
+
+        border: 1px solid #dce6ef;
+
+        border-radius: 9px;
+
+        background: #ffffff;
+
+        color: #365d7d;
+
+        font-size: 11px;
+
+        white-space: nowrap;
+    }
+
+    /* =====================================================
+    FILTER LABEL
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-label,
+        .patient-filter-label
+    ) {
+
+        display: block;
+
+        margin-bottom: 10px;
+
+        color: #526f8a;
+
+        font-size: 13px;
+
+        font-weight: 600;
+    }
+
+    /* =====================================================
+    FILTER TABS
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-options,
+        .user-role-tabs,
+        .patient-gender-tabs,
+        .medication-tabs
+    ) {
+
+        display: flex;
+
+        align-items: center;
+
+        flex-wrap: wrap;
+
+        gap: 10px;
+
+        margin: 0 0 22px;
+
+        padding: 0;
+
+        border: 0;
+    }
+
+    /* Buttons */
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-option,
+        .user-role-tab,
+        .patient-gender-tab,
+        .medication-tab
+    ) {
+
+        display: inline-flex;
+
+        align-items: center;
+        justify-content: center;
+
+        gap: 10px;
+
+        min-height: 43px;
+
+        padding: 10px 16px;
+
+        border: 1px solid #dce6ef;
+
+        border-radius: 9px;
+
+        background: #ffffff;
+
+        color: #526f8a;
+
+        font-size: 13px;
+        font-weight: 700;
+
+        cursor: pointer;
+
+        transition:
+            background 0.18s ease,
+            color 0.18s ease;
+    }
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-option,
+        .user-role-tab,
+        .patient-gender-tab,
+        .medication-tab
+    ):hover {
+
+        background: #e7f1fb;
+
+        color: #1769aa;
+    }
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-option,
+        .user-role-tab,
+        .patient-gender-tab,
+        .medication-tab
+    ).active {
+
+        background: #1769aa;
+
+        border-color: #1769aa;
+
+        color: #ffffff;
+    }
+
+    /* Count badge */
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-option,
+        .user-role-tab,
+        .patient-gender-tab,
+        .medication-tab
+    ) > span {
+
+        display: inline-flex;
+
+        align-items: center;
+        justify-content: center;
+
+        box-sizing: border-box;
+
+        min-width: 22px;
+        min-height: 22px;
+
+        padding: 3px 6px;
+
+        border-radius: 6px;
+
+        background: #e3ecf6;
+
+        color: #526f8a;
+
+        font-size: 11px;
+
+        font-weight: 700;
+    }
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-option,
+        .user-role-tab,
+        .patient-gender-tab,
+        .medication-tab
+    ).active > span {
+
+        background: rgba(255, 255, 255, 0.2);
+
+        color: #ffffff;
+    }
+
+    /* =====================================================
+    FILTER GRID
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-grid,
+        .user-filter-grid,
+        .doctor-filter-grid,
+        .patient-filter-grid,
+        .service-filter-grid,
+        .medication-filter-grid
+    ) {
+
+        display: grid;
+
+        grid-template-columns:
+            repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+
+        align-items: end;
+
+        gap: 17px;
+    }
+
+    .app-shell .content .clinic-ui-filter :is(
+        .clinic-ui-filter-grid,
+        .user-filter-grid,
+        .doctor-filter-grid,
+        .patient-filter-grid,
+        .service-filter-grid,
+        .medication-filter-grid
+    ) > label {
+
+        display: flex;
+
+        flex-direction: column;
+
+        gap: 8px;
+
+        min-width: 0;
+
+        margin: 0;
+
+        color: #526f8a;
+
+        font-size: 13px;
+
+        font-weight: 600;
+    }
+
+    /* =====================================================
+    FILTER INPUT / SELECT
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-filter :is(
+        .admin-input,
+        input:not([type="checkbox"]):not([type="radio"]),
+        select
+    ) {
+
+        box-sizing: border-box;
+
+        width: 100%;
+
+        max-width: none;
+
+        min-width: 0;
+
+        min-height: 44px;
+
+        margin: 0;
+
+        padding: 11px 15px;
+
+        border: 1px solid #d5e2ee;
+
+        border-radius: 9px;
+
+        background: #ffffff;
+
+        color: #173e65;
+
+        font-family: inherit;
+
+        font-size: 13px;
+
+        font-weight: 500;
+    }
+
+    .app-shell .content .clinic-ui-filter :is(
+        input,
+        select
+    ):focus {
+
+        border-color: #2878b9;
+
+        outline: none;
+
+        box-shadow:
+            0 0 0 3px rgba(40, 120, 185, 0.10);
+    }
+
+    .app-shell .content .clinic-ui-filter select {
+
+        cursor: pointer;
+    }
+
+    /* Filter action */
+
+    .app-shell .content
+    .clinic-ui-filter .clinic-ui-filter-action {
+
+        display: flex;
+
+        align-items: flex-end;
+    }
+
+    .app-shell .content
+    .clinic-ui-filter .clinic-ui-filter-action button {
+
+        min-height: 44px;
+
+        width: 100%;
+    }
+
+    /* Focus */
+
+    .app-shell .content
+    .clinic-ui-filter button:focus-visible {
+
+        outline: 2px solid #2878b9;
+
+        outline-offset: 2px;
+    }
+
+    /* =====================================================
+    RESPONSIVE
+    ===================================================== */
+
+    @media (max-width: 1200px) {
+
+        .app-shell .content .clinic-ui-metric {
+
+            min-height: 135px;
+
+            padding: 18px;
+        }
+    }
+
+    @media (max-width: 850px) {
+
+        .app-shell .content .clinic-ui-filter {
+
+            padding: 17px;
+        }
+
+        .app-shell .content
+        .metric-grid:has(> .clinic-ui-metric) {
+
+            grid-template-columns:
+                repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+        }
+    }
+
+    @media (max-width: 540px) {
+
+        .app-shell .content
+        .metric-grid:has(> .clinic-ui-metric) {
+
+            grid-template-columns: 1fr;
+        }
+
+        .app-shell .content .clinic-ui-filter :is(
+            .clinic-ui-filter-grid,
+            .user-filter-grid,
+            .doctor-filter-grid,
+            .patient-filter-grid,
+            .service-filter-grid,
+            .medication-filter-grid
+        ) {
+
+            grid-template-columns: 1fr;
+        }
+    }
+
+    /* END CLINIC UI DESIGN SYSTEM - V1 */
+
+
+    /* =====================================================
+    CLINIC UI - WORKFLOW DESIGN SYSTEM
+    RECEPTIONIST / DOCTOR / TECHNICIAN
+    ===================================================== */
+
+    .clinic-ui-tone-blue {
+        --clinic-ui-tone: #1769aa;
+    }
+
+    .clinic-ui-tone-green {
+        --clinic-ui-tone: #25805f;
+    }
+
+    .clinic-ui-tone-orange {
+        --clinic-ui-tone: #aa791e;
+    }
+
+    .clinic-ui-tone-red {
+        --clinic-ui-tone: #c34d55;
+    }
+
+    .clinic-ui-tone-purple {
+        --clinic-ui-tone: #7863b1;
+    }
+
+    .clinic-ui-tone-gray {
+        --clinic-ui-tone: #64748b;
+    }
+
+    /* =====================================================
+    METRIC GRID
+    ===================================================== */
+
+    .app-shell .content :is(
+        .metric-grid,
+        .recd-metrics,
+        .doctor-db-metrics,
+        .tech-metrics
+    ):has(> .clinic-ui-workflow-metric) {
+
+        display: grid;
+
+        grid-template-columns:
+            repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+
+        gap: 16px;
+
+        align-items: stretch;
+
+        margin-bottom: 22px;
+    }
+
+    /* =====================================================
+    METRIC CARD
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-workflow-metric {
+
+        --metric-accent:
+            var(--clinic-ui-tone, #1769aa);
+
+        box-sizing: border-box;
+
+        position: relative;
+
+        display: flex;
+
+        flex-direction: column;
+
+        justify-content: center;
+
+        align-items: flex-start;
+
+        gap: 13px;
+
+        width: 100%;
+
+        min-width: 0;
+
+        min-height: 146px;
+
+        padding: 22px;
+
+        background: #ffffff !important;
+
+        color: var(--metric-accent) !important;
+
+        border: 1px solid #dfe6ed;
+
+        border-bottom:
+            4px solid var(--metric-accent) !important;
+
+        border-radius: 14px;
+
+        text-align: left;
+
+        box-shadow: none;
+
+        transition: box-shadow .18s ease;
+    }
+
+    .app-shell .content .clinic-ui-workflow-metric:hover {
+
+        box-shadow:
+            0 6px 18px rgba(17, 47, 83, .07);
+    }
+
+    /* ==================== TITLE ==================== */
+
+    .app-shell .content
+    .clinic-ui-workflow-metric > span:first-child,
+
+    .app-shell .content
+    .clinic-ui-workflow-metric .recd-metric-head,
+
+    .app-shell .content
+    .clinic-ui-workflow-metric .recd-metric-head > span {
+
+        color: var(--metric-accent) !important;
+
+        font-size: 13px;
+
+        font-weight: 700;
+
+        line-height: 1.5;
+    }
+
+    /* ==================== NUMBER ==================== */
+
+    .app-shell .content
+    .clinic-ui-workflow-metric > :is(
+        b,
+        strong,
+        .recd-metric-value
+    ) {
+
+        display: block;
+
+        width: 100%;
+
+        margin: 0;
+
+        color: var(--metric-accent) !important;
+
+        font-size: clamp(24px, 2.2vw, 32px);
+
+        font-weight: 800;
+
+        line-height: 1.25;
+
+        letter-spacing: -.7px;
+
+        font-variant-numeric: tabular-nums;
+
+        overflow-wrap: anywhere;
+    }
+
+    /* Money */
+
+    .app-shell .content
+    .clinic-ui-workflow-metric > :is(
+        .payment-metric-money,
+        .invoice-money
+    ) {
+
+        font-size: clamp(19px, 1.8vw, 27px) !important;
+
+        letter-spacing: -.3px;
+    }
+
+    /* ==================== DESCRIPTION ==================== */
+
+    .app-shell .content
+    .clinic-ui-workflow-metric > :is(
+        small,
+        .recd-metric-description
+    ) {
+
+        color: var(--metric-accent) !important;
+
+        font-size: 12px;
+
+        font-weight: 400;
+
+        line-height: 1.65;
+
+        margin: 0;
+    }
+
+    /* ==================== ICON ==================== */
+
+    .app-shell .content
+    .clinic-ui-workflow-metric .recd-metric-head {
+
+        width: 100%;
+
+        display: flex;
+
+        justify-content: space-between;
+
+        align-items: center;
+
+        gap: 12px;
+    }
+
+    .app-shell .content
+    .clinic-ui-workflow-metric .recd-metric-icon {
+
+        color: var(--metric-accent) !important;
+    }
+
+    /* =====================================================
+    FILTER CONTAINER
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-workflow {
+
+        box-sizing: border-box;
+
+        width: 100%;
+
+        min-width: 0;
+
+        padding: 22px;
+
+        margin: 18px 0 24px;
+
+        background: #f2f6f9;
+
+        border: 1px solid #dfe6ed;
+
+        border-radius: 13px;
+    }
+
+    /* ==================== HEADER ==================== */
+
+    .clinic-ui-workflow .clinic-ui-filter-header {
+
+        display: flex;
+
+        justify-content: space-between;
+
+        align-items: flex-start;
+
+        flex-wrap: wrap;
+
+        gap: 12px;
+
+        margin-bottom: 20px;
+    }
+
+    .clinic-ui-workflow .clinic-ui-filter-header strong {
+
+        display: block;
+
+        color: #173e65;
+
+        font-size: 16px;
+
+        font-weight: 800;
+    }
+
+    .clinic-ui-workflow .clinic-ui-filter-header small {
+
+        display: block;
+
+        color: #71879d;
+
+        font-size: 12px;
+
+        margin-top: 6px;
+
+        line-height: 1.6;
+    }
+
+    .clinic-ui-workflow .clinic-ui-filter-header button {
+
+        background: white;
+
+        border: 1px solid #dce6ef;
+
+        border-radius: 9px;
+
+        min-height: 36px;
+
+        padding: 9px 13px;
+
+        font-size: 12px;
+
+        white-space: nowrap;
+    }
+
+    /* ==================== LABEL ==================== */
+
+    .clinic-ui-workflow .clinic-ui-filter-label {
+
+        display: block;
+
+        margin-bottom: 10px;
+
+        color: #526f8a;
+
+        font-size: 13px;
+
+        font-weight: 600;
+    }
+
+    /* ==================== OPTIONS ==================== */
+
+    .clinic-ui-workflow .clinic-ui-filter-options {
+
+        display: flex;
+
+        flex-wrap: wrap;
+
+        align-items: center;
+
+        gap: 10px;
+
+        margin-bottom: 20px;
+    }
+
+    .clinic-ui-workflow .clinic-ui-filter-option {
+
+        display: inline-flex;
+
+        align-items: center;
+
+        justify-content: center;
+
+        gap: 10px;
+
+        padding: 10px 16px;
+
+        min-height: 43px;
+
+        background: #ffffff;
+
+        color: #526f8a;
+
+        border: 1px solid #dce6ef;
+
+        border-radius: 9px;
+
+        font-size: 13px;
+
+        font-weight: 700;
+
+        cursor: pointer;
+
+        transition:
+            background .18s ease,
+            border-color .18s ease;
+    }
+
+    .clinic-ui-workflow .clinic-ui-filter-option:hover {
+
+        background: #e7f1fb;
+
+        border-color: #bcd5eb;
+
+        color: #1769aa;
+    }
+
+    .clinic-ui-workflow .clinic-ui-filter-option.active {
+
+        background: #1769aa;
+
+        border-color: #1769aa;
+
+        color: #ffffff;
+    }
+
+    /* ==================== COUNT BADGE ==================== */
+
+    .clinic-ui-workflow .clinic-ui-filter-option > span {
+
+        display: inline-flex;
+
+        align-items: center;
+
+        justify-content: center;
+
+        box-sizing: border-box;
+
+        min-width: 23px;
+
+        min-height: 22px;
+
+        padding: 3px 6px;
+
+        background: #e4ecf5;
+
+        color: #526f8a;
+
+        border-radius: 6px;
+
+        font-size: 11px;
+
+        font-weight: 700;
+    }
+
+    .clinic-ui-workflow .clinic-ui-filter-option.active > span {
+
+        background: rgba(255, 255, 255, .2);
+
+        color: white;
+    }
+
+    /* ==================== FILTER GRID ==================== */
+
+    .clinic-ui-workflow .clinic-ui-filter-grid {
+
+        display: grid;
+
+        grid-template-columns:
+            repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+
+        align-items: end;
+
+        gap: 16px;
+    }
+
+    .clinic-ui-workflow .clinic-ui-filter-grid > label {
+
+        display: flex;
+
+        flex-direction: column;
+
+        gap: 8px;
+
+        min-width: 0;
+
+        margin: 0;
+
+        color: #526f8a;
+
+        font-size: 13px;
+
+        font-weight: 600;
+    }
+
+    /* ==================== INPUT ==================== */
+
+    .app-shell .content .clinic-ui-workflow :is(
+        input,
+        select,
+        .admin-input
+    ) {
+
+        box-sizing: border-box;
+
+        width: 100%;
+
+        max-width: none;
+
+        min-width: 0;
+
+        min-height: 44px;
+
+        padding: 11px 15px;
+
+        margin: 0;
+
+        color: #173e65;
+
+        background: #ffffff;
+
+        border: 1px solid #d5e2ee;
+
+        border-radius: 9px;
+
+        font-family: inherit;
+
+        font-size: 13px;
+
+        font-weight: 500;
+    }
+
+    .clinic-ui-workflow :is(input, select):focus {
+
+        border-color: #2878b9;
+
+        outline: none;
+
+        box-shadow:
+            0 0 0 3px rgba(40, 120, 185, .10);
+    }
+
+    .clinic-ui-workflow button:focus-visible {
+
+        outline: 2px solid #2878b9;
+
+        outline-offset: 3px;
+    }
+
+    .clinic-ui-workflow select {
+
+        cursor: pointer;
+    }
+
+    /* ==================== ACTION BUTTON ==================== */
+
+    .clinic-ui-workflow .clinic-ui-filter-action {
+
+        display: flex;
+
+        align-items: flex-end;
+    }
+
+    .clinic-ui-workflow .clinic-ui-filter-action :is(button, a) {
+
+        box-sizing: border-box;
+
+        display: inline-flex;
+
+        justify-content: center;
+
+        align-items: center;
+
+        min-height: 44px;
+
+        width: 100%;
+    }
+
+    /* ==================== RESULT COUNT ==================== */
+
+    .clinic-ui-result-count {
+
+        margin: 14px 0 0;
+
+        color: #71879d;
+
+        font-size: 12px;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @media (max-width: 1200px) {
+
+        .app-shell .content .clinic-ui-workflow-metric {
+
+            padding: 18px;
+
+            min-height: 135px;
+        }
+    }
+
+    @media (max-width: 850px) {
+
+        .app-shell .content .clinic-ui-workflow {
+
+            padding: 16px;
+        }
+
+        .app-shell .content :is(
+            .metric-grid,
+            .recd-metrics,
+            .doctor-db-metrics,
+            .tech-metrics
+        ):has(> .clinic-ui-workflow-metric) {
+
+            grid-template-columns:
+                repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+        }
+    }
+
+    @media (max-width: 540px) {
+
+        .app-shell .content :is(
+            .metric-grid,
+            .recd-metrics,
+            .doctor-db-metrics,
+            .tech-metrics
+        ):has(> .clinic-ui-workflow-metric) {
+
+            grid-template-columns: 1fr;
+        }
+
+        .clinic-ui-workflow .clinic-ui-filter-grid {
+
+            grid-template-columns: 1fr;
+        }
+    }
+
+    /* END CLINIC UI WORKFLOW DESIGN SYSTEM */
+
+
+    /* =====================================================
+    CLINIC UI - PHARMACIST / PATIENT
+    ===================================================== */
+
+    .clinic-ui-tone-blue {
+        --clinic-ui-tone: #1769aa;
+    }
+
+    .clinic-ui-tone-green {
+        --clinic-ui-tone: #25805f;
+    }
+
+    .clinic-ui-tone-orange {
+        --clinic-ui-tone: #aa791e;
+    }
+
+    .clinic-ui-tone-red {
+        --clinic-ui-tone: #c34d55;
+    }
+
+    .clinic-ui-tone-purple {
+        --clinic-ui-tone: #7863b1;
+    }
+
+    .clinic-ui-tone-gray {
+        --clinic-ui-tone: #64748b;
+    }
+
+    /* ==================== METRIC GRID ==================== */
+
+    .app-shell .content :is(
+        .metric-grid,
+        .phd-metrics
+    ):has(> .clinic-final-metric) {
+        display: grid;
+
+        grid-template-columns:
+            repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+
+        gap: 16px;
+        align-items: stretch;
+        margin-bottom: 22px;
+    }
+
+    /* ==================== METRIC CARD ==================== */
+
+    .app-shell .content .clinic-final-metric {
+
+        --metric-accent:
+            var(--clinic-ui-tone, #1769aa);
+
+        position: relative;
+        box-sizing: border-box;
+
+        display: flex;
+        flex-direction: column;
+
+        justify-content: center;
+        align-items: flex-start;
+
+        gap: 13px;
+
+        width: 100%;
+        min-width: 0;
+        min-height: 146px;
+
+        padding: 22px;
+
+        background: #ffffff !important;
+        color: var(--metric-accent) !important;
+
+        border: 1px solid #dfe6ed;
+
+        border-bottom:
+            4px solid var(--metric-accent) !important;
+
+        border-radius: 14px;
+
+        text-align: left;
+        box-shadow: none;
+
+        transition: box-shadow .18s ease;
+    }
+
+    .app-shell .content .clinic-final-metric:hover {
+        box-shadow:
+            0 6px 18px rgba(17, 47, 83, .07);
+    }
+
+    /* ==================== TITLE ==================== */
+
+    .app-shell .content
+    .clinic-final-metric > span:first-child,
+
+    .app-shell .content
+    .clinic-final-metric .phd-metric-heading,
+
+    .app-shell .content
+    .clinic-final-metric .phd-metric-heading > span {
+
+        color: var(--metric-accent) !important;
+
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1.5;
+    }
+
+    /* ==================== NUMBER ==================== */
+
+    .app-shell .content
+    .clinic-final-metric > :is(b, strong) {
+
+        display: block;
+
+        width: 100%;
+
+        margin: 0;
+
+        color: var(--metric-accent) !important;
+
+        font-size: clamp(24px, 2.1vw, 32px) !important;
+
+        font-weight: 800;
+
+        font-variant-numeric: tabular-nums;
+
+        letter-spacing: -.7px;
+        line-height: 1.25;
+
+        overflow-wrap: anywhere;
+    }
+
+    /* Ten benh nhan, trang thai, han su dung */
+
+    .app-shell .content
+    .clinic-final-metric.clinic-final-compact > :is(b, strong) {
+
+        font-size: clamp(17px, 1.6vw, 23px) !important;
+
+        letter-spacing: -.2px;
+    }
+
+    /* So tien hoa don */
+
+    .app-shell .content
+    .clinic-final-metric > b[style] {
+
+        font-size: clamp(19px, 1.8vw, 25px) !important;
+    }
+
+    .app-shell .content
+    .clinic-final-metric.clinic-final-compact > b[style] {
+
+        font-size: clamp(17px, 1.6vw, 23px) !important;
+    }
+
+    /* ==================== DESCRIPTION ==================== */
+
+    .app-shell .content
+    .clinic-final-metric > small {
+
+        color: var(--metric-accent) !important;
+
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 1.65;
+
+        margin: 0;
+    }
+
+    /* ==================== ICON ==================== */
+
+    .app-shell .content
+    .clinic-final-metric .phd-metric-heading {
+
+        display: flex;
+
+        align-items: center;
+        justify-content: space-between;
+
+        width: 100%;
+        gap: 10px;
+    }
+
+    .app-shell .content
+    .clinic-final-metric .phd-metric-icon {
+
+        color: var(--metric-accent) !important;
+    }
+
+    /* =====================================================
+    FILTER CONTAINER
+    ===================================================== */
+
+    .app-shell .content .clinic-final-filter {
+
+        box-sizing: border-box;
+
+        width: 100%;
+        min-width: 0;
+
+        margin: 18px 0 24px;
+        padding: 22px;
+
+        background: #f2f6f9;
+
+        border: 1px solid #dfe6ed;
+        border-radius: 13px;
+    }
+
+    /* ==================== HEADER ==================== */
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-header {
+
+        display: flex;
+
+        align-items: flex-start;
+        justify-content: space-between;
+
+        flex-wrap: wrap;
+
+        gap: 14px;
+        margin-bottom: 20px;
+    }
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-header strong {
+
+        display: block;
+
+        font-size: 16px;
+        font-weight: 800;
+
+        color: #173e65;
+    }
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-header small {
+
+        display: block;
+
+        margin-top: 6px;
+
+        font-size: 12px;
+        line-height: 1.6;
+
+        color: #71879d;
+    }
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-header button {
+
+        min-height: 36px;
+        padding: 9px 13px;
+
+        border: 1px solid #dce6ef;
+        border-radius: 9px;
+
+        background: #ffffff;
+        color: #365d7d;
+
+        font-size: 12px;
+
+        white-space: nowrap;
+    }
+
+    /* ==================== FILTER LABEL ==================== */
+
+    .clinic-final-filter .clinic-ui-filter-label {
+
+        display: block;
+
+        color: #526f8a;
+
+        font-size: 13px;
+        font-weight: 600;
+
+        margin-bottom: 10px;
+    }
+
+    /* ==================== FILTER TABS ==================== */
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-options {
+
+        display: flex;
+
+        align-items: center;
+        flex-wrap: wrap;
+
+        gap: 10px;
+
+        margin: 0 0 20px;
+        padding: 0;
+
+        border: 0;
+    }
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-options:last-child {
+        margin-bottom: 0;
+    }
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-option {
+
+        display: inline-flex;
+
+        align-items: center;
+        justify-content: center;
+
+        gap: 10px;
+
+        min-height: 43px;
+        padding: 10px 16px;
+
+        background: #ffffff;
+
+        border: 1px solid #dce6ef;
+        border-radius: 9px;
+
+        color: #526f8a;
+
+        font-size: 13px;
+        font-weight: 700;
+
+        font-family: inherit;
+
+        cursor: pointer;
+
+        transition:
+            background .18s ease,
+            border-color .18s ease;
+    }
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-option:hover {
+
+        background: #e7f1fb;
+
+        border-color: #bcd5eb;
+        color: #1769aa;
+    }
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-option.active {
+
+        background: #1769aa;
+
+        border-color: #1769aa;
+
+        color: #ffffff;
+    }
+
+    /* ==================== COUNT BADGE ==================== */
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-option > span {
+
+        display: inline-flex;
+
+        align-items: center;
+        justify-content: center;
+
+        box-sizing: border-box;
+
+        min-width: 23px;
+        min-height: 22px;
+
+        padding: 3px 6px;
+
+        background: #e4ecf5;
+        color: #526f8a;
+
+        border-radius: 6px;
+
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-option.active > span {
+
+        background: rgba(255, 255, 255, .2);
+
+        color: white;
+    }
+
+    /* ==================== FILTER GRID ==================== */
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-grid {
+
+        display: grid;
+
+        grid-template-columns:
+            repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+
+        align-items: end;
+
+        gap: 16px;
+    }
+
+    .app-shell .content
+    .clinic-final-filter .clinic-ui-filter-grid > label {
+
+        display: flex;
+
+        flex-direction: column;
+
+        gap: 8px;
+
+        min-width: 0;
+        margin: 0;
+
+        color: #526f8a;
+
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    /* ==================== INPUTS ==================== */
+
+    .app-shell .content
+    .clinic-final-filter :is(input, select, .admin-input) {
+
+        box-sizing: border-box;
+
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+
+        min-height: 44px;
+
+        padding: 11px 15px;
+        margin: 0;
+
+        background: #ffffff;
+
+        border: 1px solid #d5e2ee;
+        border-radius: 9px;
+
+        color: #173e65;
+
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .app-shell .content
+    .clinic-final-filter :is(input, select):focus {
+
+        border-color: #2878b9;
+        outline: none;
+
+        box-shadow:
+            0 0 0 3px rgba(40, 120, 185, .10);
+    }
+
+    .clinic-final-filter button:focus-visible {
+
+        outline: 2px solid #2878b9;
+
+        outline-offset: 3px;
+    }
+
+    /* ==================== FILTER ACTION ==================== */
+
+    .clinic-final-filter .clinic-ui-filter-action {
+
+        display: flex;
+
+        align-items: flex-end;
+    }
+
+    .clinic-final-filter .clinic-ui-filter-action button {
+
+        box-sizing: border-box;
+
+        width: 100%;
+        min-height: 44px;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @media (max-width: 1200px) {
+
+        .app-shell .content .clinic-final-metric {
+
+            min-height: 135px;
+            padding: 18px;
+        }
+    }
+
+    @media (max-width: 850px) {
+
+        .app-shell .content .clinic-final-filter {
+
+            padding: 16px;
+        }
+
+        .app-shell .content :is(
+            .metric-grid,
+            .phd-metrics
+        ):has(> .clinic-final-metric) {
+
+            grid-template-columns:
+                repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+        }
+    }
+
+    @media (max-width: 540px) {
+
+        .app-shell .content :is(
+            .metric-grid,
+            .phd-metrics
+        ):has(> .clinic-final-metric) {
+
+            grid-template-columns: 1fr;
+        }
+
+        .app-shell .content
+        .clinic-final-filter .clinic-ui-filter-grid {
+
+            grid-template-columns: 1fr;
+        }
+    }
+
+    /* END CLINIC UI PHARMACIST PATIENT */
+
+
+    /* =====================================================
+    CLINIC UI - METRIC ICONS & DESCRIPTIONS
+    Shared for all six actors.
+    ===================================================== */
+
+    .app-shell .content :is(
+        .clinic-ui-metric,
+        .metric-card,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric
+    ) {
+
+        --clinic-stat-color:
+            var(--metric-accent,
+                var(--clinic-ui-tone,
+                    var(--metric-color, currentColor)));
+
+    }
+
+    /* =====================================================
+    METRIC HEADING
+    ===================================================== */
+
+    .app-shell .content
+    .metric-card > .clinic-stat-heading,
+
+    .app-shell .content
+    .clinic-ui-metric > .clinic-stat-heading {
+
+        display: flex !important;
+
+        align-items: center;
+        justify-content: space-between;
+
+        gap: 12px;
+
+        width: 100%;
+        min-width: 0;
+
+        box-sizing: border-box;
+
+        margin: 0;
+
+        padding: 0 !important;
+
+        color: var(--clinic-stat-color) !important;
+
+        font-size: 13px;
+
+        font-weight: 700;
+
+        line-height: 1.5;
+    }
+
+    /* =====================================================
+    TITLE
+    ===================================================== */
+
+    .app-shell .content .clinic-stat-label {
+
+        display: block;
+
+        flex: 1 1 auto;
+
+        min-width: 0;
+
+        padding: 0 !important;
+        margin: 0 !important;
+
+        color: var(--clinic-stat-color) !important;
+
+        font-size: inherit;
+
+        font-weight: inherit;
+
+        line-height: inherit;
+
+        overflow-wrap: anywhere;
+    }
+
+    /* =====================================================
+    ICON
+    ===================================================== */
+
+    .app-shell .content .clinic-stat-icon {
+
+        display: inline-flex !important;
+
+        flex: 0 0 20px;
+
+        align-items: center;
+        justify-content: center;
+
+        width: 20px;
+        height: 20px;
+
+        padding: 0 !important;
+        margin: 0 !important;
+
+        background: transparent;
+
+        border: none;
+
+        color: var(--clinic-stat-color) !important;
+
+        line-height: 1;
+    }
+
+    .app-shell .content .clinic-stat-icon svg {
+
+        display: block;
+
+        width: 18px;
+        height: 18px;
+
+        flex-shrink: 0;
+
+        color: inherit;
+    }
+
+    /* =====================================================
+    DESCRIPTION
+    ===================================================== */
+
+    .app-shell .content :is(
+        .clinic-ui-metric,
+        .metric-card,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric
+    ) > small,
+
+    .app-shell .content
+    .recd-metric > .recd-metric-description {
+
+        display: block;
+
+        width: 100%;
+
+        box-sizing: border-box;
+
+        margin: 0;
+
+        color: var(--clinic-stat-color) !important;
+
+        font-size: 12px !important;
+
+        font-weight: 400;
+
+        line-height: 1.65;
+
+        white-space: normal;
+
+        overflow-wrap: anywhere;
+    }
+
+    /* =====================================================
+    EXISTING DASHBOARD HEADINGS
+    ===================================================== */
+
+    .app-shell .content :is(
+        .recd-metric-head,
+        .doctor-db-metric-top,
+        .tech-metric-top,
+        .phd-metric-heading
+    ) {
+
+        display: flex;
+
+        align-items: center;
+        justify-content: space-between;
+
+        gap: 12px;
+
+        width: 100%;
+
+        color: var(--clinic-stat-color) !important;
+    }
+
+    /* =====================================================
+    EXISTING DASHBOARD TITLES
+    ===================================================== */
+
+    .app-shell .content :is(
+        .recd-metric-head,
+        .doctor-db-metric-top,
+        .tech-metric-top,
+        .phd-metric-heading
+    ) > span:first-child {
+
+        color: var(--clinic-stat-color) !important;
+
+        font-size: 13px !important;
+
+        font-weight: 700;
+    }
+
+    /* =====================================================
+    EXISTING DASHBOARD ICONS
+    ===================================================== */
+
+    .app-shell .content :is(
+        .recd-metric-icon,
+        .doctor-db-metric-icon,
+        .tech-metric-icon,
+        .phd-metric-icon
+    ) {
+
+        display: inline-flex;
+
+        align-items: center;
+        justify-content: center;
+
+        flex: 0 0 20px;
+
+        width: 20px;
+        height: 20px;
+
+        padding: 0;
+
+        background: transparent;
+
+        border: none;
+
+        color: var(--clinic-stat-color) !important;
+
+        font-size: 17px !important;
+
+        line-height: 1;
+    }
+
+    .app-shell .content .tech-metric-icon svg {
+
+        display: block;
+
+        width: 18px;
+        height: 18px;
+
+        color: inherit;
+    }
+
+    /* =====================================================
+    RESPONSIVE
+    ===================================================== */
+
+    @media (max-width: 850px) {
+
+        .app-shell .content .clinic-stat-heading {
+
+            gap: 8px;
+        }
+
+        .app-shell .content .clinic-stat-icon svg {
+
+            width: 16px;
+            height: 16px;
+        }
+    }
+
+    /* END CLINIC METRIC ICONS DESCRIPTIONS */
+
+
+    /* =====================================================
+    FOLLOW-UP APPOINTMENT UI
+    ===================================================== */
+
+    .followup-card {
+        margin: 18px 0 22px;
+        padding: 22px;
+        background: #ffffff;
+        border: 1px solid #dce7f2;
+        border-bottom: 3px solid #4386c4;
+        border-radius: 14px;
+        color: #18365a;
+        min-width: 0;
+    }
+
+    .followup-heading {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+    }
+
+    .followup-heading > div:nth-child(2) {
+        flex: 1;
+        min-width: 160px;
+    }
+
+    .followup-heading h3 {
+        color: #153f69;
+        font-size: 17px;
+        margin: 4px 0 6px;
+        font-weight: 750;
+    }
+
+    .followup-heading p {
+        color: #7890a8;
+        font-size: 12px;
+        line-height: 1.7;
+        margin: 0;
+    }
+
+    .followup-icon {
+        width: 46px;
+        height: 46px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        background: #e7f1fc;
+        color: #216cb0;
+        border: 1px solid #d2e5fa;
+        border-radius: 12px;
+        font-size: 24px;
+        font-weight: 700;
+    }
+
+    .followup-eyebrow {
+        color: #5488b6;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 1.3px;
+    }
+
+    .followup-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 7px 11px;
+        font-size: 11px;
+        line-height: 1.5;
+        font-weight: 650;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        white-space: normal;
+    }
+
+    .followup-blue {
+        color: #2269a8;
+        background: #eaf3fd;
+        border-color: #d5e6f8;
+    }
+
+    .followup-orange {
+        color: #a46e25;
+        background: #fff5e6;
+        border-color: #f3dfbf;
+    }
+
+    .followup-green {
+        color: #25805f;
+        background: #eaf7ef;
+        border-color: #cfe8d9;
+    }
+
+    .followup-red {
+        color: #b64d4d;
+        background: #fff0f0;
+        border-color: #f2d4d4;
+    }
+
+    .followup-gray {
+        color: #73869b;
+        background: #f0f4f8;
+        border-color: #e0e7ef;
+    }
+
+    .followup-tabs {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+        padding: 14px;
+        margin-bottom: 20px;
+        background: #f5f8fc;
+        border: 1px solid #e2ebf4;
+        border-radius: 11px;
+    }
+
+    .followup-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        background: #ffffff;
+        color: #67829c;
+        padding: 10px 14px;
+        border: 1px solid #dce6f1;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 650;
+        transition: background .15s ease;
+    }
+
+    .followup-tab span {
+        background: #e8eff8;
+        border-radius: 5px;
+        padding: 3px 6px;
+        min-width: 19px;
+        text-align: center;
+        font-size: 10px;
+    }
+
+    .followup-tab.active {
+        color: #ffffff;
+        background: #1766ac;
+        border-color: #1766ac;
+    }
+
+    .followup-tab.active span {
+        background: rgba(255,255,255,.2);
+        color: #ffffff;
+    }
+
+    .followup-list {
+        display: grid;
+        grid-template-columns: repeat(
+            auto-fit,
+            minmax(min(100%, 350px), 1fr)
+        );
+        gap: 16px;
+    }
+
+    .followup-item {
+        padding: 18px;
+        background: #ffffff;
+        border: 1px solid #dfe8f2;
+        border-bottom: 3px solid #7aa7d4;
+        border-radius: 12px;
+        min-width: 0;
+    }
+
+    .followup-item.selected {
+        background: #f7fbff;
+        border-color: #74a9dc;
+        box-shadow: 0 0 0 2px #e1effe;
+    }
+
+    .followup-item-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+
+    .followup-item-top h4 {
+        font-size: 15px;
+        color: #193f66;
+        margin: 6px 0;
+    }
+
+    .followup-item-top p {
+        margin: 0;
+    }
+
+    .followup-info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin: 16px 0;
+    }
+
+    .followup-info-grid > div {
+        padding: 13px 14px;
+        background: #f4f8fc;
+        border: 1px solid #e5edf5;
+        border-radius: 9px;
+        min-width: 0;
+    }
+
+    .followup-info-grid > div > span {
+        display: block;
+        color: #7890a8;
+        font-size: 11px;
+        margin-bottom: 7px;
+    }
+
+    .followup-info-grid > div > strong {
+        color: #204d77;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+        line-height: 1.6;
+    }
+
+    .followup-card label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        color: #365a7d;
+        font-size: 12px;
+        font-weight: 650;
+    }
+
+    .followup-card .admin-input {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .followup-card textarea {
+        resize: vertical;
+    }
+
+    .followup-record-text {
+        padding: 14px 16px;
+        margin: 12px 0;
+        background: #f7f9fc;
+        border: 1px solid #e5edf5;
+        border-radius: 9px;
+    }
+
+    .followup-record-text h4 {
+        color: #244c73;
+        font-size: 12px;
+        margin: 0 0 8px;
+    }
+
+    .followup-record-text p {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.8;
+        color: #526c87;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .followup-section-title {
+        color: #224d77;
+        margin: 22px 0 12px;
+        font-size: 14px;
+    }
+
+    .followup-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 16px;
+    }
+
+    .followup-editor {
+        margin-top: 20px;
+        padding: 20px;
+        border: 1px solid #c7def3;
+        border-radius: 12px;
+        background: #f7fbff;
+    }
+
+    .followup-editor h3 {
+        color: #204d77;
+        font-size: 16px;
+    }
+
+    .followup-card .followup-confirm-check {
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+        padding: 13px 15px;
+        margin: 14px 0;
+        background: #edf5ff;
+        border: 1px solid #d5e6f9;
+        border-radius: 9px;
+        cursor: pointer;
+        line-height: 1.8;
+    }
+
+    .followup-confirm-check input[type="checkbox"] {
+        width: 17px;
+        height: 17px;
+        flex-shrink: 0;
+        accent-color: #1766ac;
+    }
+
+    .followup-warning {
+        padding: 12px 14px;
+        margin: 14px 0;
+        background: #fff8ed;
+        border: 1px solid #f1dfc0;
+        border-left: 3px solid #d4a255;
+        border-radius: 8px;
+        color: #966c34;
+        font-size: 12px;
+        line-height: 1.8;
+    }
+
+    .followup-empty {
+        padding: 25px 16px;
+        text-align: center;
+        color: #69839d;
+        background: #f6f9fd;
+        border: 1px dashed #d9e5f2;
+        border-radius: 11px;
+    }
+
+    .followup-empty strong {
+        color: #3b6187;
+        font-size: 13px;
+    }
+
+    .followup-empty p {
+        font-size: 12px;
+        margin: 8px 0 0;
+        line-height: 1.7;
+    }
+
+    .appointment-pendingfollowup {
+        color: #a46e25;
+        background: #fff5e6;
+    }
+
+    .appointment-missed {
+        color: #b64d4d;
+        background: #fff0f0;
+    }
+
+    @media (max-width: 700px) {
+        .followup-card {
+            padding: 16px;
+        }
+
+        .followup-info-grid {
+            grid-template-columns: 1fr;
+        }
+
+        .followup-tabs {
+            gap: 7px;
+        }
+
+        .followup-actions > button,
+        .followup-actions > a {
+            flex: 1;
+            text-align: center;
+        }
+    }
+
+
+    /* =====================================================
+    AN NHIEN - GLOBAL UI ENHANCEMENT
+    ADMIN / RECEPTIONIST / DOCTOR
+    TECHNICIAN / PHARMACIST / PATIENT
+    ===================================================== */
+
+    :root {
+        --clinic-ui-primary: #1769aa;
+        --clinic-ui-primary-hover: #10558e;
+        --clinic-ui-primary-active: #0e4778;
+
+        --clinic-ui-border: #b8c9da;
+        --clinic-ui-border-hover: #6e9fc9;
+
+        --clinic-ui-heading: #143859;
+        --clinic-ui-text: #425e78;
+        --clinic-ui-muted: #657e95;
+
+        --clinic-ui-shadow:
+            0 3px 10px rgba(19, 57, 91, 0.06);
+
+        --clinic-ui-shadow-hover:
+            0 5px 16px rgba(23, 105, 170, 0.13);
+    }
+
+
+    /* =====================================================
+    1. MAIN PANELS - KHUNG NOI DUNG
+    ===================================================== */
+
+    .app-shell .content :is(
+        .panel,
+        .doctor-db-panel,
+        .recd-panel,
+        .tech-panel,
+        .phd-panel,
+        .portal-card,
+        .doctor-form-panel,
+        .patient-form-panel,
+        .patient-detail-panel,
+        .followup-card,
+        .followup-item,
+        .clinic-photo-card,
+        .clinic-feature-card
+    ) {
+        border-top: 1.5px solid var(--clinic-ui-border) !important;
+        border-left: 1.5px solid var(--clinic-ui-border) !important;
+        border-right: 1.5px solid var(--clinic-ui-border) !important;
+
+        background-color: #ffffff;
+
+        box-shadow: var(--clinic-ui-shadow) !important;
+
+        box-sizing: border-box;
+
+        transition:
+            border-color .18s ease,
+            box-shadow .18s ease;
+    }
+
+
+    /* Các panel riêng của từng trang */
+
+    .app-shell .content :is(
+        section,
+        article,
+        aside,
+        div
+    ):is(
+        [class$="-panel"],
+        [class*="-panel "],
+        [class$="-card"],
+        [class*="-card "]
+    ):not(
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-final-metric,
+        .error-banner,
+        .success-banner,
+        .warning-banner
+    ) {
+        border-top-color: var(--clinic-ui-border);
+        border-left-color: var(--clinic-ui-border);
+        border-right-color: var(--clinic-ui-border);
+
+        box-shadow: var(--clinic-ui-shadow);
+    }
+
+
+    /* =====================================================
+    2. PANEL HEADINGS - TIEU DE KHUNG
+    ===================================================== */
+
+    .app-shell .content :is(
+        .panel-head,
+        .doctor-db-panel-header,
+        .recd-panel-header,
+        .tech-panel-header,
+        .phd-panel-header,
+        .followup-heading
+    ) :is(h2, h3, h4) {
+
+        color: var(--clinic-ui-heading) !important;
+
+        font-weight: 750;
+    }
+
+    .app-shell .content :is(
+        .panel-head,
+        .doctor-db-panel-header,
+        .recd-panel-header,
+        .tech-panel-header,
+        .phd-panel-header
+    ) p {
+
+        color: var(--clinic-ui-muted) !important;
+
+        line-height: 1.65;
+    }
+
+
+    /* =====================================================
+    3. METRIC CARDS - BANG TONG
+    Giu nguyen mau so lieu va vien duoi hien tai
+    ===================================================== */
+
+    .app-shell .content :is(
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-final-metric,
+        .clinic-ui-workflow-metric,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric
+    ) {
+        border-top-color: var(--clinic-ui-border) !important;
+        border-left-color: var(--clinic-ui-border) !important;
+        border-right-color: var(--clinic-ui-border) !important;
+
+        border-top-width: 1.5px;
+        border-left-width: 1.5px;
+        border-right-width: 1.5px;
+
+        box-shadow: var(--clinic-ui-shadow) !important;
+
+        transition: box-shadow .18s ease;
+    }
+
+    /* Không thay đổi border-bottom và màu thống kê. */
+
+
+    /* =====================================================
+    4. FILTER PANELS - BO LOC
+    ===================================================== */
+
+    .app-shell .content :is(
+        .clinic-ui-filter,
+        .clinic-final-filter,
+        .clinic-ui-workflow-filter,
+        .filter-strip,
+        .followup-tabs,
+        .user-filter-panel,
+        .doctor-filter-panel,
+        .patient-filter-panel,
+        .service-filter-panel,
+        .medication-filter-panel
+    ) {
+        background-color: #f0f5fa !important;
+
+        border: 1.5px solid #bdcfdf !important;
+
+        box-shadow:
+            0 2px 6px rgba(19, 57, 91, 0.035);
+    }
+
+    .app-shell .content :is(
+        .clinic-ui-filter-header,
+        .followup-heading
+    ) strong {
+
+        color: var(--clinic-ui-heading);
+
+        font-weight: 750;
+    }
+
+
+    /* =====================================================
+    5. TABLE - BANG DANH SACH
+    ===================================================== */
+
+    .app-shell .content .data-table thead th {
+
+        background-color: #e8eff6 !important;
+
+        color: #365b7d !important;
+
+        font-weight: 700;
+
+        border-bottom: 1.5px solid #bdcfdf;
+    }
+
+    .app-shell .content .data-table tbody td {
+
+        border-bottom-color: #d6e0ea;
+
+        transition: background-color .15s ease;
+    }
+
+    .app-shell .content .data-table tbody tr:hover > td {
+
+        background-color: #f0f6fc;
+    }
+
+
+    /* =====================================================
+    6. BUTTONS - GLOBAL ACTION BUTTONS
+    EXCLUDE ALL METRIC CARDS
+    ===================================================== */
+
+    .app-shell .content :is(
+
+        .button-primary,
+        .button-outline,
+        .button-secondary,
+        .admin-button,
+        .admin-btn,
+        .doctor-db-small-button,
+        .doctor-db-start-button,
+        .doctor-db-hero-button,
+        .tech-hero-link,
+        .clinic-booking-button
+
+    ):not(
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-ui-workflow-metric,
+        .clinic-final-metric,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric,
+        .metric-grid > *
+    ),
+
+    .app-shell .content :is(button, a):is(
+
+        [class$="-button"],
+        [class*="-button "],
+        [class$="-btn"],
+        [class*="-btn "]
+
+    ):not(
+
+        [class*="danger"],
+        [class*="delete"],
+        [class*="close"],
+        [class*="icon"],
+        [class*="tab"],
+        [class*="filter"],
+        [class*="toggle"],
+
+        .clinic-action-edit,
+        .clinic-action-danger,
+        .clinic-action-success,
+
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-ui-workflow-metric,
+        .clinic-final-metric,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric,
+        .metric-grid > *
+
+    ) {
+        background: var(--clinic-ui-primary) !important;
+
+        color: #ffffff !important;
+
+        border-color: var(--clinic-ui-primary) !important;
+
+        font-weight: 650 !important;
+
+        text-decoration: none;
+
+        box-shadow:
+            0 2px 5px rgba(23, 105, 170, .14);
+
+        transition:
+            background-color .18s ease,
+            border-color .18s ease,
+            box-shadow .18s ease;
+    }
+
+
+    /* =====================================================
+    7. BUTTON HOVER
+    ===================================================== */
+
+    .app-shell .content :is(
+
+        .button-primary,
+        .button-outline,
+        .button-secondary,
+        .admin-button,
+        .admin-btn,
+        .doctor-db-small-button,
+        .doctor-db-start-button,
+        .doctor-db-hero-button,
+        .tech-hero-link,
+        .clinic-booking-button
+
+    ):not(
+
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-ui-workflow-metric,
+        .clinic-final-metric,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric,
+        .metric-grid > *,
+
+        .clinic-action-edit,
+        .clinic-action-danger,
+        .clinic-action-success
+
+    ):hover:not(:disabled):not([aria-disabled="true"]),
+
+    .app-shell .content :is(button, a):is(
+
+        [class$="-button"],
+        [class*="-button "],
+        [class$="-btn"],
+        [class*="-btn "]
+
+    ):not(
+
+        [class*="danger"],
+        [class*="delete"],
+        [class*="close"],
+        [class*="icon"],
+        [class*="tab"],
+        [class*="filter"],
+        [class*="toggle"],
+
+        .clinic-action-edit,
+        .clinic-action-danger,
+        .clinic-action-success,
+
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-ui-workflow-metric,
+        .clinic-final-metric,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric,
+        .metric-grid > *
+
+    ):hover:not(:disabled):not([aria-disabled="true"]) {
+
+        background: var(--clinic-ui-primary-hover) !important;
+
+        border-color: var(--clinic-ui-primary-hover) !important;
+
+        color: #ffffff !important;
+
+        box-shadow:
+            0 4px 10px rgba(23, 105, 170, .20);
+
+        cursor: pointer;
+    }
+
+
+    /* =====================================================
+    8. BUTTON ACTIVE & FOCUS
+    ===================================================== */
+
+    .app-shell .content :is(
+
+        .button-primary,
+        .button-outline,
+        .button-secondary,
+        .doctor-db-small-button,
+        .doctor-db-start-button
+
+    ):not(
+
+        .metric-card,
+        .clinic-ui-metric,
+        .clinic-ui-workflow-metric,
+        .clinic-final-metric,
+        .recd-metric,
+        .doctor-db-metric,
+        .tech-metric,
+        .phd-metric,
+        .metric-grid > *,
+
+        .clinic-action-edit,
+        .clinic-action-danger,
+        .clinic-action-success
+
+    ):active:not(:disabled):not([aria-disabled="true"]) {
+
+        background: var(--clinic-ui-primary-active) !important;
+
+        border-color: var(--clinic-ui-primary-active) !important;
+
+        box-shadow: none;
+    }
+
+    .app-shell .content :is(button, a):focus-visible {
+
+        outline: 2px solid #428fce;
+
+        outline-offset: 3px;
+    }
+
+
+    /* =====================================================
+    9. DISABLED BUTTONS
+    Nut chua du dieu kien xu ly
+    ===================================================== */
+
+    .app-shell .content button:disabled,
+    .app-shell .content a[aria-disabled="true"] {
+
+        background: #e1e7ee !important;
+
+        border-color: #ccd6e0 !important;
+
+        color: #8a9bad !important;
+
+        opacity: 1 !important;
+
+        box-shadow: none !important;
+
+        cursor: not-allowed !important;
+
+        transform: none !important;
+    }
+
+
+    /* =====================================================
+    10. DANGER BUTTONS
+    Giu mau do cho thao tac nguy hiem
+    ===================================================== */
+
+    .app-shell .content :is(
+        .button-danger,
+        .button-danger-outline,
+        .doctor-danger-button,
+        .doctor-danger-outline,
+        .danger-button,
+        .danger-btn,
+        .delete-button,
+        .delete-btn
+    ):not(:disabled) {
+
+        background: #c44b55 !important;
+
+        color: #ffffff !important;
+
+        border-color: #c44b55 !important;
+
+        font-weight: 650;
+
+        box-shadow:
+            0 2px 5px rgba(196, 75, 85, 0.12);
+    }
+
+    .app-shell .content :is(
+        .button-danger,
+        .button-danger-outline,
+        .doctor-danger-button,
+        .doctor-danger-outline,
+        .danger-button,
+        .danger-btn,
+        .delete-button,
+        .delete-btn
+    ):hover:not(:disabled) {
+
+        background: #a93643 !important;
+
+        border-color: #a93643 !important;
+    }
+
+
+    /* =====================================================
+    11. RESET FILTER BUTTONS
+    ===================================================== */
+
+    .app-shell .content :is(
+        .clinic-ui-filter-header,
+        .user-filter-header,
+        .doctor-filter-header,
+        .patient-filter-header,
+        .service-filter-header,
+        .medication-filter-header
+    ) button:not(:disabled) {
+
+        background: var(--clinic-ui-primary) !important;
+
+        border-color: var(--clinic-ui-primary) !important;
+
+        color: #ffffff !important;
+
+        font-weight: 650;
+    }
+
+    .app-shell .content :is(
+        .clinic-ui-filter-header,
+        .user-filter-header,
+        .doctor-filter-header,
+        .patient-filter-header,
+        .service-filter-header,
+        .medication-filter-header
+    ) button:hover:not(:disabled) {
+
+        background: var(--clinic-ui-primary-hover) !important;
+
+        border-color: var(--clinic-ui-primary-hover) !important;
+    }
+
+
+    /* =====================================================
+    12. QUICK ACTION CARDS - TRUY CAP NHANH
+    ===================================================== */
+
+    .app-shell .content :is(
+        .doctor-db-shortcut-grid,
+        .recd-shortcut-grid,
+        .tech-shortcut-grid,
+        .phd-shortcut-grid,
+        .quick-action-grid,
+        .quick-actions
+    ) > a,
+
+    .app-shell .content :is(
+        .doctor-db-shortcut,
+        .recd-shortcut,
+        .tech-shortcut,
+        .phd-shortcut,
+        .portal-card
+    ) {
+        background-color: #ffffff !important;
+
+        border: 1.5px solid var(--clinic-ui-border) !important;
+
+        box-shadow: var(--clinic-ui-shadow);
+
+        color: var(--clinic-ui-primary);
+
+        text-decoration: none;
+
+        transition:
+            border-color .18s ease,
+            background-color .18s ease,
+            box-shadow .18s ease,
+            transform .18s ease;
+    }
+
+    .app-shell .content :is(
+        .doctor-db-shortcut-grid,
+        .recd-shortcut-grid,
+        .tech-shortcut-grid,
+        .phd-shortcut-grid,
+        .quick-action-grid,
+        .quick-actions
+    ) > a:hover,
+
+    .app-shell .content :is(
+        .doctor-db-shortcut,
+        .recd-shortcut,
+        .tech-shortcut,
+        .phd-shortcut,
+        .portal-card
+    ):hover {
+
+        background-color: #f2f7fd !important;
+
+        border-color: var(--clinic-ui-border-hover) !important;
+
+        box-shadow: var(--clinic-ui-shadow-hover);
+
+        transform: translateY(-2px);
+    }
+
+    .app-shell .content :is(
+        .doctor-db-shortcut-grid,
+        .recd-shortcut-grid,
+        .tech-shortcut-grid,
+        .phd-shortcut-grid,
+        .quick-action-grid
+    ) > a strong {
+
+        color: var(--clinic-ui-primary) !important;
+
+        font-weight: 750;
+    }
+
+    .app-shell .content :is(
+        .doctor-db-shortcut-grid,
+        .recd-shortcut-grid,
+        .tech-shortcut-grid,
+        .phd-shortcut-grid,
+        .quick-action-grid
+    ) > a small {
+
+        color: var(--clinic-ui-text) !important;
+
+        line-height: 1.65;
+    }
+
+
+    /* =====================================================
+    13. INPUT / SELECT / TEXTAREA
+    ===================================================== */
+
+    .app-shell .content :is(
+        input:not([type="checkbox"])
+            :not([type="radio"])
+            :not([type="range"])
+            :not([type="hidden"])
+            :not([type="button"])
+            :not([type="submit"]),
+        select,
+        textarea
+    ) {
+        border-color: #bacbdc;
+
+        transition:
+            border-color .18s ease,
+            box-shadow .18s ease;
+    }
+
+    .app-shell .content :is(
+        input:not([type="checkbox"]):not([type="radio"]),
+        select,
+        textarea
+    ):focus {
+
+        border-color: #2878b9 !important;
+
+        outline: none;
+
+        box-shadow:
+            0 0 0 3px rgba(40, 120, 185, .10);
+    }
+
+    .app-shell .content :is(
+        input,
+        textarea
+    )[readonly],
+
+    .app-shell .content :is(
+        input,
+        select,
+        textarea
+    ):disabled {
+
+        background-color: #f0f4f8;
+
+        color: #61778c;
+
+        border-color: #d0dbe5;
+    }
+
+
+    /* =====================================================
+    14. CHECKBOX / RADIO
+    ===================================================== */
+
+    .app-shell .content input[type="checkbox"],
+    .app-shell .content input[type="radio"] {
+
+        accent-color: var(--clinic-ui-primary);
+    }
+
+
+    /* =====================================================
+    15. FOLLOW-UP UI - QUAN LY TAI KHAM
+    ===================================================== */
+
+    .app-shell .content .followup-card {
+
+        border-top-color: var(--clinic-ui-border) !important;
+        border-left-color: var(--clinic-ui-border) !important;
+        border-right-color: var(--clinic-ui-border) !important;
+    }
+
+    .app-shell .content .followup-item {
+
+        border-top-color: var(--clinic-ui-border) !important;
+        border-left-color: var(--clinic-ui-border) !important;
+        border-right-color: var(--clinic-ui-border) !important;
+    }
+
+    .app-shell .content .followup-item.selected {
+
+        border-color: #5797cf !important;
+
+        box-shadow:
+            0 0 0 2px rgba(23, 105, 170, .12) !important;
+    }
+
+    .app-shell .content .followup-info-grid > div {
+
+        border-color: #c6d6e5;
+
+        background-color: #f1f6fb;
+    }
+
+    .app-shell .content .followup-editor {
+
+        border-color: #a9c5df;
+
+        background-color: #f5f9fe;
+
+        box-shadow: var(--clinic-ui-shadow);
+    }
+
+
+    /* =====================================================
+    16. REDUCED MOTION
+    ===================================================== */
+
+    @media (prefers-reduced-motion: reduce) {
+
+        .app-shell .content :is(
+            .panel,
+            .metric-card,
+            .portal-card,
+            button,
+            a
+        ) {
+            transition: none !important;
+        }
+    }
+
+
+
+    /* =====================================================
+    AN NHIEN - GLOBAL DETAIL MODAL
+    ===================================================== */
+
+    dialog.clinic-detail-modal {
+        position: fixed;
+        inset: 0;
+
+        width: min(920px, calc(100% - 40px));
+        max-width: none;
+
+        max-height: 86vh;
+        max-height: 86dvh;
+
+        margin: auto;
+        padding: 0;
+
+        background: #ffffff;
+        color: #173b5c;
+
+        border: 1.5px solid #b8c9da;
+        border-radius: 20px;
+
+        box-shadow:
+            0 24px 80px rgba(15, 40, 65, .25);
+
+        overflow-x: hidden;
+        overflow-y: auto;
+
+        overscroll-behavior: contain;
+
+        box-sizing: border-box;
+    }
+
+    dialog.clinic-detail-modal[open] {
+        animation: clinic-modal-enter .2s ease-out;
+    }
+
+
+    /* ==================== BACKGROUND ==================== */
+
+    dialog.clinic-detail-modal::backdrop {
+        background: rgba(15, 35, 55, .48);
+        backdrop-filter: blur(3px);
+    }
+
+
+    /* ==================== DISABLE BACKGROUND SCROLL ==================== */
+
+    /* html:has(.clinic-detail-modal[open]),
+    body:has(.clinic-detail-modal[open]) {
+        overflow: hidden;
+        overscroll-behavior: none;
+    }
+
+    .app-shell .content:has(.clinic-detail-modal[open]) {
+        overflow: hidden;
+    } */
+
+
+    /* ==================== EXISTING DETAIL PANEL ==================== */
+
+    .app-shell .content .clinic-detail-modal > .panel,
+    .app-shell .content .clinic-detail-modal > .patient-detail-panel {
+
+        width: 100% !important;
+        max-width: none !important;
+
+        margin: 0 !important;
+
+        border: none !important;
+        border-radius: 0 !important;
+
+        box-shadow: none !important;
+
+        background: #ffffff !important;
+
+        box-sizing: border-box;
+    }
+
+
+    /* ==================== HEADER ==================== */
+
+    .clinic-detail-modal .panel-head {
+
+        padding-bottom: 20px;
+        margin-bottom: 20px;
+
+        border-bottom: 1px solid #dce6ef;
+    }
+
+    .clinic-detail-modal .panel-head h2 {
+
+        color: #143859 !important;
+
+        font-size: 21px;
+        font-weight: 750;
+    }
+
+    .clinic-detail-modal .panel-head p {
+
+        color: #71879c;
+        line-height: 1.7;
+    }
+
+
+    /* ==================== OPTIONAL TOOLBAR ==================== */
+
+    .clinic-modal-toolbar {
+
+        position: sticky;
+        top: 0;
+        z-index: 10;
+
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+
+        gap: 15px;
+        padding: 16px 24px;
+
+        background: #ffffff;
+        border-bottom: 1px solid #dce6ef;
+    }
+
+    .clinic-modal-toolbar strong {
+
+        font-size: 17px;
+        font-weight: 750;
+        color: #143859;
+    }
+
+
+    /* ==================== CLOSE BUTTON ==================== */
+
+    .clinic-modal-close {
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        width: 38px;
+        height: 38px;
+
+        padding: 0;
+
+        border: 1px solid #d5e1ed;
+        border-radius: 11px;
+
+        background: #edf4fb;
+        color: #1769aa;
+
+        font-size: 25px;
+        cursor: pointer;
+
+        transition:
+            background-color .18s ease,
+            color .18s ease;
+    }
+
+    .clinic-modal-close:hover:not(:disabled) {
+
+        background: #1769aa;
+        border-color: #1769aa;
+        color: #ffffff;
+    }
+
+
+    /* ==================== INFORMATION BOXES ==================== */
+
+    .clinic-detail-modal :is(
+        .patient-info-grid,
+        .patient-detail-grid,
+        .patient-account-summary,
+        .recd-detail-grid
+    ) > div {
+
+        border: 1px solid #cbd9e6;
+
+        border-radius: 12px;
+
+        background: #f5f9fd;
+
+        padding: 16px;
+    }
+
+    .clinic-detail-modal :is(
+        .patient-info-grid,
+        .patient-detail-grid,
+        .patient-account-summary
+    ) > div > span {
+
+        display: block;
+
+        color: #71879b;
+
+        font-size: 12px;
+
+        margin-bottom: 8px;
+    }
+
+    .clinic-detail-modal :is(
+        .patient-info-grid,
+        .patient-detail-grid,
+        .patient-account-summary
+    ) > div > strong {
+
+        color: #173b5c;
+
+        font-weight: 700;
+
+        overflow-wrap: anywhere;
+    }
+
+
+    /* ==================== TABLE ==================== */
+
+    .clinic-detail-modal .table-scroll {
+
+        max-width: 100%;
+
+        overflow-x: auto;
+
+        border: 1px solid #d6e2ee;
+        border-radius: 12px;
+    }
+
+
+    /* ==================== SCROLLBAR ==================== */
+
+    dialog.clinic-detail-modal {
+
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+
+    dialog.clinic-detail-modal::-webkit-scrollbar {
+
+        display: none;
+    }
+
+
+    /* ==================== ANIMATION ==================== */
+
+    @keyframes clinic-modal-enter {
+
+        from {
+            opacity: 0;
+            transform: translateY(10px) scale(.98);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @media (max-width: 700px) {
+
+        dialog.clinic-detail-modal {
+
+            width: calc(100% - 20px);
+
+            max-height: 92vh;
+            max-height: 92dvh;
+
+            border-radius: 15px;
+        }
+
+        .clinic-detail-modal :is(
+            .patient-info-grid,
+            .patient-detail-grid,
+            .patient-account-summary
+        ) {
+            grid-template-columns: 1fr !important;
+        }
+
+        .clinic-detail-modal .panel-head h2 {
+
+            font-size: 18px;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+        dialog.clinic-detail-modal[open] {
+
+            animation: none;
+        }
+    }
+
+
+    /* =====================================================
+    AN NHIEN - GLOBAL FORM MODAL
+    ===================================================== */
+
+    dialog.clinic-detail-modal {
+        border: 1.5px solid #aebfd1;
+        border-radius: 20px;
+        background: #ffffff;
+
+        box-shadow:
+            0 24px 80px rgba(15, 40, 65, .25);
+
+        overscroll-behavior: contain;
+    }
+
+    /* ==================== FORM PANEL ==================== */
+
+    .app-shell .content .clinic-detail-modal > .panel {
+        width: 100% !important;
+        max-width: none !important;
+
+        margin: 0 !important;
+        padding: 26px !important;
+
+        border: none !important;
+        border-radius: 0 !important;
+
+        box-shadow: none !important;
+    }
+
+    /* ==================== FORM HEADER ==================== */
+
+    .clinic-detail-modal .panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+
+        margin-bottom: 24px;
+        padding-bottom: 20px;
+
+        border-bottom: 1px solid #d4e0eb;
+    }
+
+    .clinic-detail-modal .panel-head h2 {
+        font-size: 22px;
+        font-weight: 800;
+        color: #143859 !important;
+    }
+
+    .clinic-detail-modal .panel-head p {
+        color: #71869b;
+        line-height: 1.6;
+    }
+
+    /* ==================== FORM GRID ==================== */
+
+    .clinic-detail-modal .admin-form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 22px;
+    }
+
+    .clinic-detail-modal .admin-form-full {
+        grid-column: 1 / -1;
+    }
+
+    .clinic-detail-modal .admin-form-grid label {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+
+        color: #254968;
+        font-size: 14px;
+        font-weight: 650;
+    }
+
+    /* ==================== INPUT ==================== */
+
+    .clinic-detail-modal :is(
+        input:not([type="checkbox"]):not([type="radio"]),
+        select,
+        textarea
+    ) {
+        box-sizing: border-box;
+        min-width: 0;
+
+        border: 1.5px solid #bdcddd;
+        border-radius: 11px;
+
+        background-color: #f8fafc;
+        color: #173b5c;
+
+        transition:
+            border-color .18s ease,
+            box-shadow .18s ease;
+    }
+
+    .clinic-detail-modal .admin-form-grid :is(
+        input:not([type="checkbox"]):not([type="radio"]),
+        select,
+        textarea
+    ) {
+        width: 100%;
+        min-height: 46px;
+        padding: 12px 15px;
+    }
+
+    .clinic-detail-modal :is(
+        input,
+        select,
+        textarea
+    ):focus-visible {
+        border-color: #1769aa !important;
+
+        box-shadow:
+            0 0 0 3px rgba(23, 105, 170, .10);
+
+        outline: none;
+    }
+
+    /* ==================== ACTION BUTTONS ==================== */
+
+    .clinic-detail-modal .doctor-actions {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        flex-wrap: wrap;
+
+        gap: 12px;
+    }
+
+    .clinic-detail-modal .doctor-actions button {
+        min-height: 44px;
+        padding: 10px 22px;
+        border-radius: 10px;
+    }
+
+    .clinic-detail-modal .doctor-actions .button-primary {
+        background: #1769aa !important;
+        border-color: #1769aa !important;
+        color: #ffffff !important;
+    }
+
+    /* ==================== ERROR ==================== */
+
+    .clinic-modal-error {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+
+        margin: 16px 24px 0;
+        padding: 14px 18px;
+
+        background: #fff1f2;
+        color: #a43c48;
+
+        border: 1px solid #e7b3b9;
+        border-left: 4px solid #c44b55;
+        border-radius: 12px;
+
+        overflow-wrap: anywhere;
+    }
+
+    .clinic-modal-error strong {
+        font-size: 14px;
+        font-weight: 750;
+    }
+
+    .clinic-modal-error span {
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    /* ==================== VALIDATION ==================== */
+
+    .clinic-detail-modal .validation-message {
+        color: #b33d49;
+        font-size: 12px;
+        margin-top: 5px;
+    }
+
+    .clinic-detail-modal .validation-errors {
+        color: #b33d49;
+        background: #fff2f3;
+        border: 1px solid #ecc9ce;
+        border-radius: 10px;
+        padding: 15px 30px;
+        margin-bottom: 18px;
+    }
+
+    /* ==================== DISABLED ==================== */
+
+    .app-shell .content .clinic-detail-modal button:disabled {
+        background: #e1e7ee !important;
+        border-color: #ccd6e0 !important;
+        color: #8a9bad !important;
+
+        cursor: not-allowed !important;
+        box-shadow: none !important;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @media (max-width: 700px) {
+        .app-shell .content .clinic-detail-modal > .panel {
+            padding: 18px !important;
+        }
+
+        .clinic-detail-modal .admin-form-grid {
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        .clinic-detail-modal .panel-head h2 {
+            font-size: 18px;
+        }
+
+        .clinic-detail-modal .doctor-actions {
+            gap: 10px;
+        }
+
+        .clinic-modal-error {
+            margin: 12px 18px 0;
+        }
+    }
+
+
+    /* =====================================================
+    AN NHIEN - ALL ACTOR MODAL UPDATE
+    ===================================================== */
+
+    dialog.clinic-detail-modal {
+        width: min(1000px, calc(100% - 40px));
+        max-height: 88dvh;
+
+        margin: auto;
+        padding: 0;
+
+        border: 1.5px solid #a9bfd3;
+        border-radius: 20px;
+
+        background: #ffffff;
+        color: #173b5c;
+
+        box-shadow:
+            0 25px 90px rgba(14, 42, 68, .28);
+
+        overflow-y: auto;
+        overflow-x: hidden;
+
+        overscroll-behavior: contain;
+
+        scrollbar-width: none;
+    }
+
+    dialog.clinic-detail-modal::-webkit-scrollbar {
+        display: none;
+    }
+
+    dialog.clinic-detail-modal::backdrop {
+        background: rgba(13, 36, 61, .48);
+        backdrop-filter: blur(3px);
+    }
+
+    /* ==================== BACKGROUND SCROLL ==================== */
+
+    html:has(dialog.clinic-detail-modal[open]),
+    body:has(dialog.clinic-detail-modal[open]) {
+        overflow: hidden;
+        overscroll-behavior: none;
+    }
+
+    .app-shell .content:has(dialog.clinic-detail-modal[open]) {
+        overflow: hidden;
+    }
+
+    /* ==================== MODAL CONTENT ==================== */
+
+    .clinic-modal-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+
+        width: 100%;
+        min-width: 0;
+
+        padding: 22px;
+
+        box-sizing: border-box;
+    }
+
+    .app-shell .content .clinic-detail-modal
+    .clinic-modal-stack > .panel {
+        width: 100% !important;
+        max-width: none !important;
+
+        margin: 0 !important;
+        padding: 22px !important;
+
+        background: #ffffff;
+
+        border: 1px solid #c4d4e3 !important;
+        border-radius: 14px !important;
+
+        box-shadow: none !important;
+    }
+
+    /* ==================== DETAIL CONTENT ==================== */
+
+    .clinic-detail-modal > :is(
+        .lab-detail,
+        .rx-detail,
+        .followup-editor,
+        .mr-confirm-box
+    ) {
+        width: 100%;
+        max-width: none;
+
+        margin: 0 !important;
+        padding: 26px;
+
+        border: 0;
+        border-radius: 18px;
+
+        background: #ffffff;
+
+        box-sizing: border-box;
+    }
+
+    .clinic-detail-modal .followup-card {
+        margin: 0;
+
+        border-radius: 14px;
+
+        box-sizing: border-box;
+    }
+
+    /* ==================== MODAL HEADER ==================== */
+
+    .clinic-detail-modal .panel-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+
+        gap: 16px;
+
+        padding-bottom: 18px;
+        margin-bottom: 20px;
+
+        border-bottom: 1px solid #d3e0ec;
+    }
+
+    .clinic-detail-modal .panel-head h2 {
+        color: #143859;
+        font-size: 21px;
+        font-weight: 750;
+    }
+
+    .clinic-modal-toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+
+        background: #ffffff;
+        border-bottom: 1px solid #cbd9e6;
+    }
+
+    /* ==================== INFORMATION GRID ==================== */
+
+    .clinic-detail-modal :is(
+        .patient-detail-grid,
+        .patient-info-grid,
+        .cash-detail-grid,
+        .invoice-info-grid
+    ) {
+        display: grid;
+
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        gap: 14px;
+
+        margin-bottom: 20px;
+    }
+
+    .clinic-detail-modal :is(
+        .patient-detail-grid,
+        .patient-info-grid,
+        .cash-detail-grid,
+        .invoice-info-grid
+    ) > div {
+        min-width: 0;
+
+        padding: 16px;
+
+        border: 1px solid #c5d6e6;
+        border-radius: 12px;
+
+        background: #f3f7fc;
+
+        overflow-wrap: anywhere;
+    }
+
+    .clinic-detail-modal :is(
+        .patient-detail-grid,
+        .patient-info-grid,
+        .cash-detail-grid,
+        .invoice-info-grid
+    ) > div > span {
+        display: block;
+
+        margin-bottom: 8px;
+
+        color: #70879c;
+
+        font-size: 12px;
+    }
+
+    .clinic-detail-modal :is(
+        .patient-detail-grid,
+        .patient-info-grid,
+        .cash-detail-grid,
+        .invoice-info-grid
+    ) > div > strong {
+        color: #173b5c;
+        font-weight: 700;
+    }
+
+    /* ==================== FORM ==================== */
+
+    .clinic-detail-modal .admin-form-grid {
+        display: grid;
+
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        gap: 20px;
+    }
+
+    .clinic-detail-modal .admin-form-full {
+        grid-column: 1 / -1;
+    }
+
+    .clinic-detail-modal :is(
+        .admin-input,
+        select,
+        textarea
+    ) {
+        border: 1.5px solid #c1d1df;
+        border-radius: 10px;
+
+        background: #f8fafc;
+    }
+
+    .clinic-detail-modal :is(
+        .admin-input,
+        select,
+        textarea
+    ):focus-visible {
+        outline: none;
+
+        border-color: #1769aa !important;
+
+        box-shadow:
+            0 0 0 3px rgba(23, 105, 170, .12);
+    }
+
+    /* ==================== BUTTONS ==================== */
+
+    .clinic-detail-modal .doctor-actions {
+        display: flex;
+
+        align-items: center;
+        justify-content: flex-end;
+
+        flex-wrap: wrap;
+        gap: 12px;
+
+        margin-top: 20px;
+    }
+
+    .clinic-detail-modal .button-primary {
+        background: #1769aa !important;
+        border-color: #1769aa !important;
+        color: #ffffff !important;
+
+        border-radius: 10px;
+    }
+
+    .clinic-detail-modal button:disabled {
+        background: #e0e7ef !important;
+        border-color: #ccd7e1 !important;
+        color: #899bad !important;
+
+        cursor: not-allowed;
+        box-shadow: none !important;
+    }
+
+    /* ==================== TABLE ==================== */
+
+    .clinic-detail-modal .table-scroll {
+        max-width: 100%;
+
+        overflow-x: auto;
+
+        border: 1px solid #c8d8e7;
+        border-radius: 12px;
+    }
+
+    .clinic-detail-modal .data-table {
+        width: 100%;
+    }
+
+    /* ==================== ERROR ==================== */
+
+    .clinic-modal-error {
+        position: relative;
+        top: auto;
+
+        display: flex;
+        flex-direction: column;
+
+        gap: 6px;
+
+        margin: 16px 22px 0;
+        padding: 14px 18px;
+
+        border: 1px solid #e4b7bd;
+        border-left: 4px solid #c44b55;
+        border-radius: 11px;
+
+        background: #fff1f2;
+        color: #a43c48;
+
+        overflow-wrap: anywhere;
+    }
+
+    .clinic-modal-error strong {
+        font-weight: 750;
+    }
+
+    .clinic-modal-error span {
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    /* ==================== MOBILE ==================== */
+
+    @media (max-width: 700px) {
+
+        dialog.clinic-detail-modal {
+            width: calc(100% - 20px);
+            max-height: 92dvh;
+
+            border-radius: 15px;
+        }
+
+        .clinic-modal-stack {
+            gap: 12px;
+            padding: 12px;
+        }
+
+        .app-shell .content .clinic-detail-modal
+        .clinic-modal-stack > .panel {
+            padding: 16px !important;
+        }
+
+        .clinic-detail-modal :is(
+            .patient-detail-grid,
+            .patient-info-grid,
+            .cash-detail-grid,
+            .invoice-info-grid,
+            .admin-form-grid
+        ) {
+            grid-template-columns: 1fr;
+        }
+
+        .clinic-detail-modal > :is(
+            .lab-detail,
+            .rx-detail,
+            .followup-editor,
+            .mr-confirm-box
+        ) {
+            padding: 16px;
+        }
+
+        .clinic-detail-modal .panel-head h2 {
+            font-size: 18px;
+        }
+    }
+
+    /* =====================================================
+    AN NHIEN - METRIC AND ACTION COLOR FIX
+    ===================================================== */
+
+    .app-shell .content .clinic-ui-tone-blue {
+        --clinic-ui-tone: #1769aa;
+    }
+
+    .app-shell .content .clinic-ui-tone-green {
+        --clinic-ui-tone: #25805f;
+    }
+
+    .app-shell .content .clinic-ui-tone-orange {
+        --clinic-ui-tone: #aa791e;
+    }
+
+    .app-shell .content .clinic-ui-tone-red {
+        --clinic-ui-tone: #c34d55;
+    }
+
+    .app-shell .content .clinic-ui-tone-purple {
+        --clinic-ui-tone: #7863b1;
+    }
+
+    .app-shell .content .clinic-ui-tone-gray {
+        --clinic-ui-tone: #64748b;
+    }
+
+    /* ==================== METRIC CARDS ==================== */
+
+    .app-shell .main-pane .content .metric-grid
+    :is(.metric-card, .clinic-ui-metric) {
+
+        --metric-accent: var(--clinic-ui-tone, #1769aa);
+
+        --clinic-stat-color: var(--metric-accent);
+
+        background: #ffffff !important;
+        background-image: none !important;
+
+        color: var(--metric-accent) !important;
+
+        border: 1px solid #cbd7e2 !important;
+
+        border-bottom: 4px solid
+            var(--metric-accent) !important;
+
+        border-radius: 15px;
+
+        text-align: left;
+
+        box-shadow: 0 3px 10px rgba(19, 48, 77, .04);
+
+        transition:
+            box-shadow .18s ease,
+            border-color .18s ease;
+    }
+
+    /* Keep clickable metric cards white */
+
+    .app-shell .main-pane .content .metric-grid
+    button.clinic-ui-metric:is(:hover, :active, .active) {
+
+        background: #ffffff !important;
+        background-image: none !important;
+
+        color: var(--metric-accent) !important;
+
+        border-bottom-color: var(--metric-accent) !important;
+    }
+
+    /* Selected metric */
+
+    .app-shell .main-pane .content .metric-grid
+    button.clinic-ui-metric.active {
+
+        outline: 1px solid var(--metric-accent);
+
+        box-shadow:
+            0 0 0 3px color-mix(
+                in srgb,
+                var(--metric-accent) 12%,
+                transparent
+            );
+    }
+
+    /* Metric title, number, icon and description */
+
+    .app-shell .main-pane .content .metric-grid
+    .clinic-ui-metric :is(
+        .clinic-stat-heading,
+        .clinic-stat-label,
+        .clinic-stat-icon,
+        b,
+        strong,
+        small
+    ) {
+        color: var(--metric-accent) !important;
+    }
+
+    .app-shell .main-pane .content
+    .clinic-ui-metric .clinic-stat-icon {
+
+        background: transparent !important;
+
+        border: none !important;
+    }
+
+    /* ==================== ACTION BUTTONS ==================== */
+
+    .app-shell .main-pane .content
+    :is(button, a).clinic-action-edit:not(:disabled) {
+
+        background: #efc047 !important;
+        background-image: none !important;
+
+        border-color: #dfad2e !important;
+
+        color: #634300 !important;
+
+        border-radius: 10px;
+
+        font-weight: 700;
+
+        box-shadow: 0 3px 8px rgba(173, 127, 14, .12);
+    }
+
+    .app-shell .main-pane .content
+    :is(button, a).clinic-action-edit:not(:disabled):hover {
+
+        background: #e3b331 !important;
+        border-color: #d5a226 !important;
+    }
+
+    /* ==================== DEACTIVATE ==================== */
+
+    .app-shell .main-pane .content
+    :is(button, a):is(
+        .clinic-action-danger,
+        .doctor-danger-outline
+    ):not(:disabled) {
+
+        background: #c7444d !important;
+        background-image: none !important;
+
+        border-color: #b73740 !important;
+
+        color: #ffffff !important;
+
+        border-radius: 10px;
+
+        font-weight: 700;
+
+        box-shadow: 0 3px 8px rgba(199, 68, 77, .15);
+    }
+
+    .app-shell .main-pane .content
+    :is(button, a):is(
+        .clinic-action-danger,
+        .doctor-danger-outline
+    ):not(:disabled):hover {
+
+        background: #ae3039 !important;
+    }
+
+    /* ==================== ACTIVATE ==================== */
+
+    .app-shell .main-pane .content
+    :is(button, a).clinic-action-success:not(:disabled) {
+
+        background: #25805f !important;
+        background-image: none !important;
+
+        border-color: #217354 !important;
+
+        color: #ffffff !important;
+
+        border-radius: 10px;
+
+        font-weight: 700;
+    }
+
+    .app-shell .main-pane .content
+    :is(button, a).clinic-action-success:not(:disabled):hover {
+
+        background: #1c6c4e !important;
+    }
+
+    /* ==================== DISABLED ==================== */
+
+    .app-shell .main-pane .content button:is(
+        .clinic-action-edit,
+        .clinic-action-danger,
+        .clinic-action-success,
+        .doctor-danger-outline
+    ):disabled {
+
+        background: #e1e7ee !important;
+        background-image: none !important;
+
+        border-color: #cbd5df !important;
+        color: #8999a9 !important;
+
+        cursor: not-allowed;
+
+        box-shadow: none !important;
+    }
+
+
+    /* =====================================================
+    AN NHIEN - STABLE SIDEBAR AND MODAL
+    ===================================================== */
+
+    @media (min-width: 851px) {
+
+        /* Application layout */
+
+        .app-shell {
+            height: 100vh;
+            height: 100dvh;
+
+            min-height: 0;
+
+            grid-template-rows: minmax(0, 1fr);
+
+            overflow: hidden;
+
+            overscroll-behavior: none;
+        }
+
+        /* Sidebar keeps full height */
+
+        .app-shell > .sidebar {
+
+            position: sticky;
+            top: 0;
+
+            align-self: stretch;
+
+            height: 100%;
+            min-height: 0;
+            max-height: 100dvh;
+
+            box-sizing: border-box;
+
+            display: flex;
+            flex-direction: column;
+
+            overflow: hidden;
+
+            overscroll-behavior: none;
+        }
+
+        /* Fixed sidebar logo */
+
+        .app-shell > .sidebar .brand-block {
+            flex-shrink: 0;
+        }
+
+        /* Only the navigation list can scroll */
+
+        .app-shell > .sidebar .nav-group {
+
+            flex: 1 1 auto;
+
+            min-height: 0;
+
+            overflow-y: auto;
+            overflow-x: hidden;
+
+            scrollbar-width: none;
+
+            overscroll-behavior: contain;
+        }
+
+        .app-shell > .sidebar .nav-group::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* Fixed account and logout */
+
+        .app-shell > .sidebar .sidebar-bottom {
+            flex-shrink: 0;
+            margin-top: auto;
+        }
+
+        /* Main pane */
+
+        .app-shell > .main-pane {
+
+            display: flex;
+            flex-direction: column;
+
+            min-width: 0;
+            min-height: 0;
+
+            height: 100%;
+
+            overflow: hidden;
+        }
+
+        /* Fixed header */
+
+        .app-shell > .main-pane > .topbar {
+
+            position: relative;
+
+            flex-shrink: 0;
+
+            top: auto;
+
+            z-index: 100;
+        }
+
+        /* Keep existing content width and padding */
+
+        .app-shell > .main-pane > .content {
+
+            flex: 1 1 auto;
+
+            box-sizing: border-box;
+
+            width: 100%;
+
+            min-height: 0;
+            min-width: 0;
+
+            overflow-y: auto;
+            overflow-x: hidden;
+
+            scrollbar-width: none;
+
+            overscroll-behavior: contain;
+        }
+
+        .app-shell > .main-pane > .content::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* Lock only the content when a modal is open */
+
+        .app-shell > .main-pane > .content:has(
+            dialog.clinic-detail-modal[open]
+        ) {
+            overflow-y: hidden;
+        }
+    }
+
+    /* ==================== MODAL POSITION ==================== */
+
+    dialog.clinic-detail-modal {
+
+        position: fixed !important;
+
+        inset: 0 !important;
+
+        margin: auto !important;
+
+        max-height: 88dvh;
+
+        box-sizing: border-box;
+
+        overflow-y: auto;
+
+        overscroll-behavior: contain;
+
+        scrollbar-width: none;
+
+        border-radius: 18px;
+    }
+
+    dialog.clinic-detail-modal::-webkit-scrollbar {
+        display: none;
+    }
+
+    dialog.clinic-detail-modal::backdrop {
+        background: rgba(13, 36, 61, .48);
+        backdrop-filter: blur(3px);
+    }
+
+
+    /* =====================================================
+    AN NHIEN - MEDICAL RECORD PRESCRIPTION
+    ===================================================== */
+
+    .mr-rx-card {
+
+        width: 100%;
+        min-width: 0;
+
+        box-sizing: border-box;
+
+        padding: 24px;
+
+        margin: 16px 0 26px;
+
+        background: #ffffff;
+
+        border: 1.5px solid #bed0e0;
+        border-bottom: 4px solid #1769aa;
+        border-radius: 17px;
+
+        box-shadow: 0 4px 16px rgba(23, 61, 94, .05);
+    }
+
+    /* ==================== HEADER ==================== */
+
+    .mr-rx-header {
+
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+
+        gap: 15px;
+
+        padding-bottom: 20px;
+        margin-bottom: 20px;
+
+        border-bottom: 1px solid #d9e4ee;
+    }
+
+    .mr-rx-icon {
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        flex-shrink: 0;
+
+        width: 52px;
+        height: 52px;
+
+        border-radius: 13px;
+
+        color: #1769aa;
+        background: #e6f1fb;
+        border: 1px solid #d2e4f5;
+    }
+
+    .mr-rx-title {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .mr-rx-title > span {
+
+        font-size: 10px;
+        font-weight: 800;
+
+        letter-spacing: 1.3px;
+
+        color: #6088ad;
+    }
+
+    .mr-rx-title h3 {
+
+        margin: 5px 0;
+
+        font-size: 20px;
+
+        font-weight: 800;
+
+        color: #173b5c;
+    }
+
+    .mr-rx-title p {
+
+        margin: 0;
+
+        color: #7890a4;
+        font-size: 12px;
+    }
+
+    /* ==================== STATUS ==================== */
+
+    .mr-rx-status {
+
+        display: inline-flex;
+
+        padding: 8px 13px;
+
+        border-radius: 8px;
+
+        font-size: 12px;
+        font-weight: 750;
+
+        white-space: nowrap;
+    }
+
+    .mr-rx-status-draft {
+
+        color: #a47718;
+
+        background: #fff4dc;
+    }
+
+    .mr-rx-status-saved {
+
+        color: #365d7d;
+
+        background: #eaf2fa;
+    }
+
+    /* ==================== SUMMARY ==================== */
+
+    .mr-rx-summary {
+
+        display: grid;
+
+        grid-template-columns:
+            repeat(3, minmax(0, 1fr));
+
+        gap: 14px;
+
+        margin-bottom: 25px;
+    }
+
+    .mr-rx-stat {
+
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+
+        min-width: 0;
+
+        min-height: 95px;
+
+        padding: 16px;
+
+        box-sizing: border-box;
+
+        border: 1px solid #d0dfed;
+        border-radius: 12px;
+
+        background: #f2f7fc;
+    }
+
+    .mr-rx-stat > span {
+
+        color: #6b849b;
+
+        font-size: 12px;
+        font-weight: 600;
+
+        margin-bottom: 9px;
+    }
+
+    .mr-rx-stat > strong {
+
+        color: #1769aa;
+
+        font-size: 26px;
+        font-weight: 800;
+
+        overflow-wrap: anywhere;
+    }
+
+    .mr-rx-stat > .mr-rx-stat-status {
+        font-size: 17px;
+    }
+
+    /* ==================== TABLE TITLE ==================== */
+
+    .mr-rx-table-title {
+        margin-bottom: 15px;
+    }
+
+    .mr-rx-table-title h4 {
+
+        color: #173b5c;
+
+        font-size: 16px;
+
+        margin: 0 0 6px;
+    }
+
+    .mr-rx-table-title p {
+
+        color: #7890a4;
+
+        font-size: 12px;
+
+        margin: 0;
+    }
+
+    /* ==================== TABLE ==================== */
+
+    .mr-rx-table-wrap {
+
+        width: 100%;
+        max-width: 100%;
+
+        overflow-x: auto;
+
+        border: 1px solid #cbd9e6;
+
+        border-radius: 11px;
+    }
+
+    .mr-rx-table {
+
+        width: 100%;
+
+        min-width: 720px;
+
+        border-collapse: collapse;
+    }
+
+    .mr-rx-table thead th {
+
+        padding: 14px;
+
+        background: #eaf2fa !important;
+
+        color: #365e80;
+
+        font-size: 12px;
+        font-weight: 750;
+
+        text-align: left;
+    }
+
+    .mr-rx-table tbody td {
+
+        padding: 17px 14px;
+
+        border-bottom: 1px solid #e2eaf1;
+
+        vertical-align: middle;
+
+        font-size: 13px;
+    }
+
+    .mr-rx-table tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    .mr-rx-table tbody tr:hover {
+        background: #f7faff;
+    }
+
+    .mr-rx-med-name {
+        color: #173b5c;
+        font-weight: 750;
+    }
+
+    .mr-rx-quantity {
+
+        display: inline-flex;
+
+        align-items: center;
+        justify-content: center;
+
+        min-width: 32px;
+
+        padding: 6px 10px;
+
+        border-radius: 7px;
+
+        background: #e6f0fa;
+
+        color: #1769aa;
+
+        font-weight: 700;
+    }
+
+    .mr-rx-dosage {
+
+        min-width: 160px;
+
+        line-height: 1.7;
+
+        white-space: pre-wrap;
+
+        overflow-wrap: anywhere;
+    }
+
+    .mr-rx-price {
+        white-space: nowrap;
+    }
+
+    /* ==================== NOTES ==================== */
+
+    .mr-rx-notes {
+
+        margin-top: 18px;
+
+        padding: 16px 18px;
+
+        border: 1px solid #d4e1ed;
+        border-left: 4px solid #1769aa;
+
+        border-radius: 10px;
+
+        background: #f3f7fb;
+    }
+
+    .mr-rx-notes strong {
+
+        color: #173b5c;
+
+        font-size: 13px;
+    }
+
+    .mr-rx-notes p {
+
+        margin: 7px 0 0;
+
+        color: #526f8a;
+
+        line-height: 1.7;
+
+        white-space: pre-wrap;
+
+        overflow-wrap: anywhere;
+    }
+
+    /* ==================== TOTAL ==================== */
+
+    .mr-rx-total {
+
+        display: flex;
+
+        align-items: center;
+        justify-content: space-between;
+
+        flex-wrap: wrap;
+
+        gap: 14px;
+
+        margin-top: 22px;
+
+        padding: 20px;
+
+        border: 1px solid #c6dced;
+        border-radius: 12px;
+
+        background: #eaf4fc;
+    }
+
+    .mr-rx-total > div {
+
+        display: flex;
+        flex-direction: column;
+
+        gap: 6px;
+    }
+
+    .mr-rx-total span {
+
+        color: #365d7d;
+
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    .mr-rx-total small {
+
+        color: #718ca4;
+
+        font-size: 11px;
+    }
+
+    .mr-rx-total > strong {
+
+        color: #1769aa;
+
+        font-size: 26px;
+        font-weight: 800;
+    }
+
+    /* ==================== READ ONLY ==================== */
+
+    .mr-rx-readonly {
+
+        display: flex;
+        align-items: center;
+
+        gap: 9px;
+
+        margin-top: 18px;
+
+        padding: 13px 15px;
+
+        color: #25805f;
+        background: #eaf7f0;
+
+        border: 1px solid #cde7da;
+
+        border-radius: 9px;
+
+        font-size: 12px;
+    }
+
+    .mr-rx-readonly svg {
+        flex-shrink: 0;
+    }
+
+    .mr-rx-actions {
+
+        display: flex;
+        justify-content: flex-end;
+
+        margin-top: 20px;
+    }
+
+    /* ==================== EMPTY ==================== */
+
+    .mr-rx-empty {
+
+        display: flex;
+        flex-direction: column;
+
+        align-items: center;
+        justify-content: center;
+
+        gap: 10px;
+
+        padding: 35px 20px;
+
+        margin-bottom: 22px;
+
+        border: 1px dashed #b9cee1;
+        border-radius: 13px;
+
+        background: #f3f7fb;
+
+        text-align: center;
+    }
+
+    .mr-rx-empty-icon {
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        width: 50px;
+        height: 50px;
+
+        color: #1769aa;
+        background: #e3effb;
+
+        border-radius: 13px;
+    }
+
+    .mr-rx-empty strong {
+        color: #365d7d;
+    }
+
+    .mr-rx-empty p {
+
+        margin: 0;
+
+        color: #7890a4;
+
+        font-size: 13px;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @media (max-width: 700px) {
+
+        .mr-rx-card {
+            padding: 16px;
+        }
+
+        .mr-rx-summary {
+            grid-template-columns: 1fr;
+        }
+
+        .mr-rx-stat {
+            min-height: 75px;
+        }
+
+        .mr-rx-total > strong {
+            font-size: 21px;
+        }
+    }
+
+
+    /* =========================================================
+   DASHBOARD WELCOME & BLUE HERO
+   PATIENT DESIGN STANDARD
+   RECEPTIONIST + DOCTOR
+   ========================================================= */
+
+
+/* =========================================================
+   1. WELCOME
+   ========================================================= */
+
+:is(#receptionist-room-dashboard, #doctor-room-dashboard)
+.patient-welcome {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    margin-bottom: 25px;
+    padding: 5px 0;
+}
+
+
+:is(#receptionist-room-dashboard, #doctor-room-dashboard)
+.patient-welcome-content {
+    max-width: 900px;
+}
+
+
+:is(#receptionist-room-dashboard, #doctor-room-dashboard)
+.patient-welcome-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+
+    color: #5482ad;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+}
+
+
+:is(#receptionist-room-dashboard, #doctor-room-dashboard)
+.patient-welcome-dot {
+    width: 7px;
+    height: 7px;
+
+    flex-shrink: 0;
+
+    border-radius: 50%;
+    background: #2180c7;
+}
+
+
+:is(#receptionist-room-dashboard, #doctor-room-dashboard)
+.patient-welcome-date {
+    color: #7394b3;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.3px;
+}
+
+
+/* ==================== WELCOME TITLE ==================== */
+
+:is(#receptionist-room-dashboard, #doctor-room-dashboard)
+.patient-welcome h1 {
+    margin: 14px 0 10px;
+
+    color: #143d68;
+    font-size: clamp(25px, 2.4vw, 34px);
+    font-weight: 750;
+    line-height: 1.35;
+    letter-spacing: -0.6px;
+}
+
+
+:is(#receptionist-room-dashboard, #doctor-room-dashboard)
+.patient-welcome h1 span {
+    color: #176db4;
+}
+
+
+/* ==================== WELCOME DESCRIPTION ==================== */
+
+:is(#receptionist-room-dashboard, #doctor-room-dashboard)
+.patient-welcome p {
+    max-width: 750px;
+    margin: 0;
+
+    color: #7a91a8;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+
+/* =========================================================
+   2. BLUE HERO BANNER
+   ========================================================= */
+
+#receptionist-room-dashboard .rd-hero,
+#doctor-room-dashboard .ddb-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 32px;
+
+    position: relative;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 205px;
+
+    margin-bottom: 32px;
+    padding: 32px 36px;
+
+    border-radius: 17px;
+
+    background: linear-gradient(
+        115deg,
+        #10365e 0%,
+        #155b99 58%,
+        #2181c7 100%
+    );
+
+    color: #ffffff;
+
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+
+/* ==================== DECORATION ==================== */
+
+#receptionist-room-dashboard .rd-hero::before,
+#doctor-room-dashboard .ddb-hero::before {
+    content: "";
+
+    position: absolute;
+
+    right: -130px;
+    top: -195px;
+
+    width: 350px;
+    height: 350px;
+
+    border: 60px solid rgba(255, 255, 255, .04);
+    border-radius: 50%;
+
+    pointer-events: none;
+}
+
+
+/* =========================================================
+   3. HERO CONTENT
+   ========================================================= */
+
+#receptionist-room-dashboard .rd-hero > div:first-child,
+#doctor-room-dashboard .ddb-hero > div:first-child {
+    position: relative;
+    z-index: 1;
+
+    max-width: 620px;
+    min-width: 0;
+}
+
+
+/* ==================== HERO EYEBROW ==================== */
+
+#receptionist-room-dashboard .rd-hero > div:first-child > small,
+#doctor-room-dashboard .ddb-hero > div:first-child > small {
+    display: flex;
+    align-items: center;
+
+    gap: 9px;
+
+    margin: 0 0 17px;
+
+    color: #cde8ff;
+
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+}
+
+
+/* ==================== HERO TITLE ==================== */
+
+#receptionist-room-dashboard .rd-hero h2,
+#doctor-room-dashboard .ddb-hero h2 {
+    margin: 0 0 12px;
+
+    color: #ffffff !important;
+
+    font-size: clamp(23px, 2.2vw, 30px);
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: -0.4px;
+}
+
+
+/* ==================== HERO DESCRIPTION ==================== */
+
+#receptionist-room-dashboard .rd-hero p,
+#doctor-room-dashboard .ddb-hero p {
+    max-width: 550px;
+    margin: 0;
+
+    color: #d4e9fc !important;
+
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.75;
+}
+
+
+/* =========================================================
+   4. HERO RIGHT CARD
+   ========================================================= */
+
+#receptionist-room-dashboard .rd-hero-summary,
+#doctor-room-dashboard .ddb-doctor-profile {
+    position: relative;
+    z-index: 1;
+
+    display: flex;
+
+    min-width: 285px;
+    max-width: 345px;
+
+    padding: 19px;
+
+    border: 1px solid rgba(255, 255, 255, .28);
+    border-radius: 13px;
+
+    background: rgba(255, 255, 255, .09);
+
+    color: #ffffff;
+
+    box-sizing: border-box;
+}
+
+
+/* ==================== RECEPTIONIST SUMMARY ==================== */
+
+#receptionist-room-dashboard .rd-hero-summary {
+    flex-direction: column;
+    justify-content: center;
+
+    gap: 7px;
+}
+
+
+#receptionist-room-dashboard .rd-hero-summary strong {
+    color: #ffffff !important;
+
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+
+#receptionist-room-dashboard .rd-hero-summary small {
+    color: #d1e6f8 !important;
+
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+
+/* ==================== DOCTOR PROFILE ==================== */
+
+#doctor-room-dashboard .ddb-doctor-profile {
+    align-items: center;
+    gap: 14px;
+}
+
+
+#doctor-room-dashboard .ddb-doctor-profile .ddb-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 46px;
+    height: 46px;
+
+    flex-shrink: 0;
+
+    border-radius: 11px;
+
+    background: rgba(255, 255, 255, .12);
+
+    color: #d7efff;
+
+    font-size: 15px;
+    font-weight: 700;
+}
+
+
+#doctor-room-dashboard .ddb-doctor-profile > div:last-child {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1;
+    min-width: 0;
+
+    gap: 7px;
+}
+
+
+#doctor-room-dashboard .ddb-doctor-profile strong {
+    color: #ffffff !important;
+
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+}
+
+
+#doctor-room-dashboard .ddb-doctor-profile small {
+    display: block;
+    margin: 0;
+
+    color: #d1e6f8 !important;
+
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+
+/* =========================================================
+   5. DOCTOR HERO BUTTON
+   Không để CSS Global ghi đè màu nút
+   ========================================================= */
+
+#doctor-room-dashboard .ddb-hero a.ddb-hero-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 8px;
+
+    margin-top: 16px;
+    padding: 12px 17px;
+
+    border: 1px solid #ffffff !important;
+    border-radius: 8px;
+
+    background: #ffffff !important;
+    color: #1769aa !important;
+
+    font-size: 12px;
+    font-weight: 700 !important;
+
+    text-decoration: none;
+
+    transition:
+        background-color .2s ease,
+        color .2s ease,
+        transform .2s ease;
+}
+
+
+#doctor-room-dashboard .ddb-hero a.ddb-hero-button:hover {
+    background: #e4f1ff !important;
+    border-color: #e4f1ff !important;
+    color: #075392 !important;
+
+    transform: translateY(-2px);
+}
+
+
+/* =========================================================
+   6. RESPONSIVE - GIỐNG PATIENT
+   ========================================================= */
+
+@media (max-width: 900px) {
+
+    #receptionist-room-dashboard .rd-hero,
+    #doctor-room-dashboard .ddb-hero {
+        flex-direction: column;
+        align-items: flex-start;
+
+        padding: 27px;
+    }
+
+    #receptionist-room-dashboard .rd-hero-summary,
+    #doctor-room-dashboard .ddb-doctor-profile {
+        width: 100%;
+        max-width: none;
+    }
+}
+
+
+@media (max-width: 600px) {
+
+    :is(#receptionist-room-dashboard, #doctor-room-dashboard)
+    .patient-welcome-eyebrow {
+        flex-wrap: wrap;
+        line-height: 1.7;
+    }
+
+    :is(#receptionist-room-dashboard, #doctor-room-dashboard)
+    .patient-welcome h1 {
+        font-size: 25px;
+    }
+
+    :is(#receptionist-room-dashboard, #doctor-room-dashboard)
+    .patient-welcome p {
+        font-size: 12px;
+    }
+
+    #receptionist-room-dashboard .rd-hero,
+    #doctor-room-dashboard .ddb-hero {
+        padding: 24px;
+    }
+
+    #receptionist-room-dashboard .rd-hero h2,
+    #doctor-room-dashboard .ddb-hero h2 {
+        font-size: 24px;
+    }
+
+    #receptionist-room-dashboard .rd-hero-summary,
+    #doctor-room-dashboard .ddb-doctor-profile {
+        min-width: 0;
+    }
+}
+
+/* =====================================================
+   REMOVE DASHBOARD HEADING FOCUS OUTLINE
+   ===================================================== */
+
+#clinic-app-shell h1:focus,
+#clinic-app-shell h1:focus-visible {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+/* =====================================================
+   HIDE REALTIME CONNECTION STATUS
+   ALL ACTORS
+   ===================================================== */
+
+#clinic-app-shell .clinic-realtime-status {
+    display: none !important;
+}
+
+/* ==================== UNIFIED STATUS PILLS ==================== */
+.clinic-pill,
+.mr-badge,
+.admin-tag,
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.clinic-pill::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+/* Xanh dương: Đã đặt, Đã xác nhận, Online */
+.clinic-pill.is-blue,
+.mr-blue,
+.admin-tag.info {
+    background: #e7f2fd !important;
+    color: #1769aa !important;
+}
+
+/* Xanh lá: Hoàn thành, Đã thanh toán, Đã cấp phát, Tái khám */
+.clinic-pill.is-green,
+.mr-green,
+.admin-tag.success {
+    background: #e6f6ef !important;
+    color: #167a5c !important;
+}
+
+/* Vàng cam: Chờ xác nhận, Đang chờ, Chưa thanh toán, Cảnh báo */
+.clinic-pill.is-amber,
+.mr-yellow,
+.mr-amber,
+.admin-tag.warning {
+    background: #fff5df !important;
+    color: #9a6715 !important;
+}
+
+/* Tím: Đang khám, Đang thực hiện */
+.clinic-pill.is-purple {
+    background: #f1ebfe !important;
+    color: #6938c9 !important;
+}
+
+/* Đỏ: Đã hủy, Vắng mặt, Bất thường, Hết hàng */
+.clinic-pill.is-red,
+.mr-red,
+.admin-tag.danger {
+    background: #feeaea !important;
+    color: #c53030 !important;
+}
+
+/* Xám: Nháp, Chưa xác định, Ngừng hoạt động */
+.clinic-pill.is-neutral,
+.mr-gray,
+.admin-tag.neutral {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+}
+

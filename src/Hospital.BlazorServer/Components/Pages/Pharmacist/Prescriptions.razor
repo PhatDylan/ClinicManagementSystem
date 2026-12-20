@@ -1,0 +1,559 @@
+@page "/pharmacist/prescriptions"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Pharmacist")]
+
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+@using Hospital.BlazorServer.Components.Shared
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<PageTitle>Đơn thuốc chờ cấp phát – An Nhiên</PageTitle>
+
+<RealTimeRefresh
+    Events="PrescriptionsChanged,StockChanged,MedicationsChanged,AppointmentsChanged"
+    OnChanged="LoadAsync" />
+
+<SectionHeader
+    Title="Đơn thuốc chờ cấp phát"
+    Subtitle="Tiếp nhận đơn thuốc và kiểm tra tồn kho còn hạn" />
+
+<div class="metric-grid">
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-orange">
+        <span class="clinic-stat-label">Đơn chờ cấp phát</span>
+        <b>@Metric(Prescription.Count)</b>
+        <small>Đơn đang chờ xử lý</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-blue">
+        <span class="clinic-stat-label">Tổng dòng thuốc</span>
+        <b>@Metric(Prescription.Sum(p => p.Details.Count))</b>
+        <small>Trong các đơn đang chờ</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-green">
+        <span class="clinic-stat-label">Đủ tồn sơ bộ</span>
+        <b>@Metric(Prescription.Count(CanPrepare))</b>
+        <small>Chưa thay thế xác minh lô</small>
+    </div>
+
+    <div class="metric-card clinic-ui-metric clinic-ui-tone-red">
+        <span class="clinic-stat-label">Cần kiểm tra kho</span>
+        <b>@Metric(Prescription.Count(p => !CanPrepare(p)))</b>
+        <small>Thiếu tồn còn hạn hoặc dữ liệu bất thường</small>
+    </div>
+
+</div>
+
+<section class="panel" style="margin-top:20px">
+
+    @if (Error is not null)
+    {
+        <div class="error-banner">@Error</div>
+    }
+
+    <div class="panel-head">
+        <div>
+            <h2>Danh sách đơn thuốc</h2>
+            <p>@Filtered.Count / @Prescription.Count đơn thuốc</p>
+        </div>
+
+        <button class="button-outline"
+                disabled="@Loading"
+                @onclick="LoadAsync">
+            Làm mới
+        </button>
+    </div>
+
+    <div class="clinic-ui-filter">
+
+        <div class="clinic-ui-filter-options">
+
+            @foreach (var item in Filters)
+            {
+                <button class="clinic-ui-filter-option @(Filter == item.Key ? "active" : "")"
+                        @onclick="() => ChangeFilter(item.Key)">
+                    @item.Label
+                    <span>@Prescription.Count(p => MatchesFilter(p, item.Key))</span>
+                </button>
+            }
+
+        </div>
+
+        <div class="clinic-ui-filter-grid">
+
+            <label>
+                Tìm kiếm
+
+                <input class="admin-input"
+                       placeholder="Mã đơn, mã hồ sơ, tên thuốc..."
+                       @bind="Search"
+                       @bind:event="oninput"
+                       @bind:after="ResetPage" />
+            </label>
+
+        </div>
+
+    </div>
+
+    @if (Loading && !Loaded)
+    {
+        <div class="skeleton-line">Đang tải đơn thuốc...</div>
+    }
+    else if (!Loaded)
+    {
+        <div class="empty-table">Chưa tải được dữ liệu.</div>
+    }
+    else if (Filtered.Count == 0)
+    {
+        <div class="empty-table">Không có đơn thuốc phù hợp.</div>
+    }
+    else
+    {
+        <div class="table-scroll">
+            <table class="data-table">
+
+                <thead>
+                    <tr>
+                        <th>Mã đơn</th>
+                        <th>Hồ sơ</th>
+                        <th>Ngày tạo</th>
+                        <th>Số loại thuốc</th>
+                        <th>Tổng tiền</th>
+                        <th>Tình trạng kho</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    @foreach (var prescription in Paged)
+                    {
+                        <tr @key="prescription.Id">
+
+                            <td><strong>#@prescription.Id</strong></td>
+
+                            <td>#@prescription.MedicalRecordId</td>
+
+                            <td>
+                                @PharmacistDisplay.DateText(prescription.CreatedAt)
+                            </td>
+
+                            <td>@prescription.Details.Count</td>
+
+                            <td>
+                                @PharmacistDisplay.Money(prescription.TotalAmount)
+                            </td>
+
+                            <td>
+                                <span class="admin-tag @(CanPrepare(prescription) ? "success" : "warning")">
+
+                                    @(CanPrepare(prescription)
+                                        ? "Đủ tồn sơ bộ"
+                                        : "Cần kiểm tra kho")
+
+                                </span>
+                            </td>
+
+                            <td>
+                                <div class="doctor-actions">
+
+                                    <button class="button-outline"
+                                            @onclick="() => Selected = prescription">
+                                        Chi tiết
+                                    </button>
+
+                                    <a class="button-primary"
+                                       href="@($"/pharmacist/dispensations?prescriptionId={prescription.Id}")">
+                                        Soạn thuốc
+                                    </a>
+
+                                </div>
+                            </td>
+
+                        </tr>
+                    }
+
+                </tbody>
+
+            </table>
+        </div>
+
+        <div class="ph-prescription-pagination">
+
+            <span class="small-muted">
+                Trang @Page / @TotalPages
+            </span>
+
+            <div class="doctor-actions">
+
+                <button class="button-outline"
+                        disabled="@(Page <= 1)"
+                        @onclick="() => Page--">
+                    Trước
+                </button>
+
+                <button class="button-outline"
+                        disabled="@(Page >= TotalPages)"
+                        @onclick="() => Page++">
+                    Sau
+                </button>
+
+            </div>
+
+        </div>
+    }
+
+</section>
+
+@if (Selected is not null)
+{
+    <ClinicDetailModal
+        Title="Chi tiết đơn thuốc"
+        OnClose="() => Selected = null"
+        ShowCloseButton="true">
+
+        <section class="panel">
+
+            <div class="panel-head">
+
+                <div>
+                    <h2>Đơn thuốc #@Selected.Id</h2>
+                    <p>Hồ sơ khám #@Selected.MedicalRecordId</p>
+                </div>
+
+                <span class="admin-tag success">
+                    Đã xác nhận
+                </span>
+
+            </div>
+
+            <div class="table-scroll">
+
+                <table class="data-table">
+
+                    <thead>
+                        <tr>
+                            <th>Thuốc</th>
+                            <th>SL yêu cầu</th>
+                            <th>Chỉ định</th>
+                            <th>Tồn còn hạn</th>
+                            <th>Đã giữ chỗ</th>
+                            <th>Kiểm tra kho</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        @foreach (var detail in Selected.Details)
+                        {
+                            var med = FindMedication(detail.MedicationId);
+
+                            var enough = HasEnoughStock(
+                                detail.MedicationId,
+                                detail.Quantity);
+
+                            <tr>
+
+                                <td>
+                                    <strong>@detail.MedicationName</strong>
+                                    <div class="small-muted">@detail.Unit</div>
+                                </td>
+
+                                <td>@detail.Quantity</td>
+
+                                <td>@detail.Dosage</td>
+
+                                <td>
+                                    @(med is not null && !med.HasStockMismatch
+                                        ? med.UsableStock.ToString()
+                                        : "—")
+                                </td>
+
+                                <td>
+                                    @(med?.ReservedStock.ToString() ?? "—")
+                                </td>
+
+                                <td>
+                                    <span class="admin-tag @(enough ? "success" : "warning")">
+                                        @(enough ? "Đủ sơ bộ" : "Cần kiểm tra")
+                                    </span>
+                                </td>
+
+                            </tr>
+                        }
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <div class="ph-prescription-note">
+                Tồn thuốc còn hạn tại thời điểm tra cứu chưa bảo đảm
+                đủ hạn cho toàn bộ thời gian sử dụng của đơn.
+                Cần đối chiếu lô thực tế khi soạn thuốc.
+            </div>
+
+            <p>Ghi chú: @(Selected.Notes ?? "—")</p>
+
+            <div class="doctor-actions">
+
+                <a class="button-primary"
+                   href="@($"/pharmacist/dispensations?prescriptionId={Selected.Id}")">
+                    Chuyển sang soạn thuốc →
+                </a>
+
+                <button class="button-outline"
+                        @onclick="() => Selected = null">
+                    Đóng
+                </button>
+
+            </div>
+
+        </section>
+
+    </ClinicDetailModal>
+}
+
+<style>
+    .ph-prescription-pagination {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 18px 0 0;
+    }
+
+    .ph-prescription-note {
+        margin: 18px 0;
+        padding: 14px;
+        border: 1px solid #d9e7f5;
+        border-radius: 9px;
+        background: #eff6fd;
+        color: #527391;
+        font-size: 12px;
+        line-height: 1.7;
+    }
+</style>
+
+@code {
+
+    private List<PharmacistPrescriptionModel> Prescription = [];
+
+    private List<PharmacistInventoryModel> Inventory = [];
+
+    private PharmacistPrescriptionModel? Selected;
+
+    private bool Loaded;
+
+    private bool Loading;
+
+    private bool RefreshPending;
+
+    private string? Error;
+
+    private string Search = "";
+
+    private string Filter = "all";
+
+    private int Page = 1;
+
+    private const int PageSize = 10;
+
+    private readonly (string Key, string Label)[] Filters =
+    [
+        ("all", "Tất cả"),
+        ("ready", "Đủ tồn sơ bộ"),
+        ("warning", "Cần kiểm tra")
+    ];
+
+    private string Metric(int value) =>
+        Loaded ? value.ToString() : "—";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadAsync();
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<string> TokenAsync()
+    {
+        var state =
+            await Authentication.GetAuthenticationStateAsync();
+
+        return state.User.FindFirst("access_token")?.Value
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập hết hạn.");
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Loading)
+        {
+            RefreshPending = true;
+            return;
+        }
+
+        Loading = true;
+
+        Error = null;
+
+        try
+        {
+            do
+            {
+                RefreshPending = false;
+
+                var token = await TokenAsync();
+
+                var prescriptions =
+                    await Api.GetAsync<List<PharmacistPrescriptionModel>>(
+                        "api/Prescriptions/pharmacy/pending",
+                        token);
+
+                var inventory =
+                    await Api.GetAsync<List<PharmacistInventoryModel>>(
+                        "api/pharmacist-read/inventory",
+                        token);
+
+                Prescription = prescriptions
+                    ?? throw new InvalidOperationException(
+                        "Không nhận được danh sách đơn thuốc.");
+
+                Inventory = inventory
+                    ?? throw new InvalidOperationException(
+                        "Không nhận được dữ liệu tồn kho.");
+
+                Loaded = true;
+
+                if (Selected is not null)
+                {
+                    Selected = Prescription.FirstOrDefault(
+                        p => p.Id == Selected.Id);
+                }
+
+                Page = Math.Clamp(Page, 1, TotalPages);
+
+            } while (RefreshPending);
+        }
+        catch (Exception ex)
+        {
+            Loaded = false;
+
+            Inventory = [];
+
+            Selected = null;
+
+            Error = "Không tải được dữ liệu: " + ex.Message;
+        }
+        finally
+        {
+            Loading = false;
+        }
+    }
+
+    private PharmacistInventoryModel? FindMedication(int id)
+    {
+        return Inventory.FirstOrDefault(m => m.Id == id);
+    }
+
+    private bool HasEnoughStock(int medicationId, long quantity)
+    {
+        var med = FindMedication(medicationId);
+
+        return Loaded &&
+
+               med is not null &&
+
+               quantity > 0 &&
+
+               !med.HasStockMismatch &&
+
+               med.ReservationShortage == 0 &&
+
+               med.ReservedStock >= quantity &&
+
+               med.UsableStock >= quantity;
+    }
+
+    private bool CanPrepare(PharmacistPrescriptionModel prescription)
+    {
+        return prescription.Details.Count > 0 &&
+
+               prescription.Details.All(d => d.Quantity > 0) &&
+
+               prescription.Details
+                   .GroupBy(d => d.MedicationId)
+                   .All(g => HasEnoughStock(
+                       g.Key,
+                       g.Sum(d => (long)d.Quantity)));
+    }
+
+    private bool MatchesFilter(
+        PharmacistPrescriptionModel prescription,
+        string filter)
+    {
+        return filter switch
+        {
+            "ready" => CanPrepare(prescription),
+
+            "warning" => !CanPrepare(prescription),
+
+            _ => true
+        };
+    }
+
+    private List<PharmacistPrescriptionModel> Filtered =>
+        Prescription
+
+            .Where(p => MatchesFilter(p, Filter))
+
+            .Where(p =>
+                string.IsNullOrWhiteSpace(Search) ||
+
+                p.Id.ToString().Contains(Search.Trim().TrimStart('#')) ||
+
+                p.MedicalRecordId.ToString()
+                    .Contains(Search.Trim().TrimStart('#')) ||
+
+                p.Details.Any(d =>
+                    d.MedicationName.Contains(
+                        Search.Trim(),
+                        StringComparison.OrdinalIgnoreCase)))
+
+            .OrderBy(p => p.CreatedAt)
+
+            .ThenBy(p => p.Id)
+
+            .ToList();
+
+    private int TotalPages =>
+        Math.Max(
+            1,
+            (int)Math.Ceiling(
+                Filtered.Count / (double)PageSize));
+
+    private IEnumerable<PharmacistPrescriptionModel> Paged =>
+        Filtered.Skip((Page - 1) * PageSize)
+            .Take(PageSize);
+
+    private void ResetPage()
+    {
+        Page = 1;
+    }
+
+    private void ChangeFilter(string value)
+    {
+        Filter = value;
+        Page = 1;
+    }
+}

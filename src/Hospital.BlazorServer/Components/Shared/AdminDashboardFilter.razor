@@ -1,0 +1,699 @@
+@rendermode InteractiveServer
+
+@using System.Globalization
+@using Hospital.BlazorServer.Models
+@using Microsoft.AspNetCore.Components.Routing
+
+@implements IDisposable
+
+@inject NavigationManager Navigation
+
+<div class="admin-header-filter">
+
+    @* ==================== PERIOD BUTTONS ==================== *@
+
+    <div class="ahf-period-group">
+
+        <button type="button"
+                class="@PeriodClass(AdminDashboardRange.TodayPeriod)"
+                aria-pressed="@(Range.Period == AdminDashboardRange.TodayPeriod)"
+                @onclick="() => SelectPeriod(AdminDashboardRange.TodayPeriod)">
+            Hôm nay
+        </button>
+
+        <button type="button"
+                class="@PeriodClass(AdminDashboardRange.SevenDaysPeriod)"
+                aria-pressed="@(Range.Period == AdminDashboardRange.SevenDaysPeriod)"
+                @onclick="() => SelectPeriod(AdminDashboardRange.SevenDaysPeriod)">
+            7 ngày qua
+        </button>
+
+        <button type="button"
+                class="@PeriodClass(AdminDashboardRange.MonthPeriod)"
+                aria-pressed="@(Range.Period == AdminDashboardRange.MonthPeriod)"
+                @onclick="() => SelectPeriod(AdminDashboardRange.MonthPeriod)">
+            Tháng này
+        </button>
+
+    </div>
+
+    @* ==================== DATE RANGE ==================== *@
+
+    <button type="button"
+            class="ahf-date-button @(CustomOpen ? "active" : "")"
+            aria-expanded="@CustomOpen"
+            @onclick="ToggleCustom">
+
+        <svg width="16"
+             height="16"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="1.7"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+
+            <rect x="3" y="5"
+                  width="18" height="16" rx="2" />
+
+            <path d="M16 3v4M8 3v4M3 10h18" />
+
+        </svg>
+
+        <span>
+            @Range.From.ToString("dd/MM/yyyy")
+            –
+            @Range.To.ToString("dd/MM/yyyy")
+        </span>
+
+        <svg class="ahf-chevron @(CustomOpen ? "open" : "")"
+             width="13"
+             height="13"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="2">
+
+            <path d="m6 9 6 6 6-6" />
+
+        </svg>
+
+    </button>
+
+    @* ==================== REFRESH ==================== *@
+
+    <button type="button"
+            class="ahf-refresh-button"
+            title="Làm mới Dashboard"
+            aria-label="Làm mới Dashboard"
+            @onclick="Refresh">
+
+        <svg width="17"
+             height="17"
+             viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="1.8"
+             stroke-linecap="round"
+             stroke-linejoin="round">
+
+            <path d="M20 11a8 8 0 1 0-2 6" />
+
+            <path d="M20 4v7h-7" />
+
+        </svg>
+
+    </button>
+
+    @* ==================== CUSTOM DATE DROPDOWN ==================== *@
+
+    @if (CustomOpen)
+    {
+        <section class="ahf-dropdown">
+
+            <div class="ahf-dropdown-heading">
+
+                <div>
+
+                    <strong>Khoảng thời gian</strong>
+
+                    <small>
+                        Chọn khoảng ngày thống kê tối đa 366 ngày.
+                    </small>
+
+                </div>
+
+                <button type="button"
+                        class="ahf-close"
+                        aria-label="Đóng bộ lọc"
+                        @onclick="CloseCustom">
+                    ×
+                </button>
+
+            </div>
+
+            <div class="ahf-date-grid">
+
+                <label>
+
+                    Từ ngày
+
+                    <input type="date"
+                           class="admin-input"
+                           @bind="DraftFrom" />
+
+                </label>
+
+                <label>
+
+                    Đến ngày
+
+                    <input type="date"
+                           class="admin-input"
+                           @bind="DraftTo" />
+
+                </label>
+
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <div class="ahf-error"
+                     role="alert">
+                    @Error
+                </div>
+            }
+
+            <div class="ahf-dropdown-actions">
+
+                <button type="button"
+                        class="ahf-secondary-button"
+                        @onclick="Reset">
+                    Đặt lại
+                </button>
+
+                <button type="button"
+                        class="ahf-primary-button"
+                        @onclick="ApplyCustom">
+                    Áp dụng
+                </button>
+
+            </div>
+
+        </section>
+    }
+
+</div>
+
+<style>
+
+    /* ==================== FILTER CONTAINER ==================== */
+
+    .admin-header-filter {
+        position: relative;
+
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+
+        gap: 9px;
+
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    /* ==================== PERIOD GROUP ==================== */
+
+    .admin-header-filter .ahf-period-group {
+        display: inline-flex;
+        align-items: center;
+
+        gap: 3px;
+        padding: 4px;
+
+        border: 1px solid #e1e9f2;
+        border-radius: 9px;
+
+        background: #f0f5fa;
+    }
+
+    .admin-header-filter .ahf-period-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+
+        min-height: 33px;
+
+        padding: 7px 11px;
+
+        border: 1px solid transparent;
+        border-radius: 6px;
+
+        background: transparent;
+        color: #607b95;
+
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 650;
+
+        white-space: nowrap;
+        cursor: pointer;
+
+        transition:
+            background .18s,
+            color .18s;
+    }
+
+    .admin-header-filter .ahf-period-button:hover {
+        background: #e2eefb;
+        color: #176db4;
+    }
+
+    .admin-header-filter .ahf-period-button.active {
+        background: #1769aa;
+        border-color: #1769aa;
+        color: #ffffff;
+
+        box-shadow:
+            0 2px 5px rgba(23, 105, 170, .15);
+    }
+
+    /* ==================== DATE BUTTON ==================== */
+
+    .admin-header-filter .ahf-date-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+
+        gap: 8px;
+
+        min-height: 41px;
+
+        padding: 9px 11px;
+
+        border: 1px solid #dce6f0;
+        border-radius: 8px;
+
+        background: #ffffff;
+        color: #365d7d;
+
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 650;
+
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .admin-header-filter .ahf-date-button:hover,
+    .admin-header-filter .ahf-date-button.active {
+        border-color: #8bb6dc;
+        background: #f3f8fe;
+        color: #1769aa;
+    }
+
+    .admin-header-filter .ahf-date-button svg {
+        flex-shrink: 0;
+    }
+
+    .admin-header-filter .ahf-chevron {
+        transition: transform .18s;
+    }
+
+    .admin-header-filter .ahf-chevron.open {
+        transform: rotate(180deg);
+    }
+
+    /* ==================== REFRESH BUTTON ==================== */
+
+    .admin-header-filter .ahf-refresh-button {
+        display: grid;
+        place-items: center;
+
+        width: 41px;
+        height: 41px;
+
+        padding: 0;
+
+        border: 1px solid #dce6f0;
+        border-radius: 8px;
+
+        background: #ffffff;
+        color: #1769aa;
+
+        cursor: pointer;
+    }
+
+    .admin-header-filter .ahf-refresh-button:hover {
+        background: #edf5ff;
+        border-color: #8bb6dc;
+    }
+
+    /* ==================== CUSTOM DROPDOWN ==================== */
+
+    .admin-header-filter .ahf-dropdown {
+        position: absolute;
+
+        top: calc(100% + 12px);
+        right: 0;
+
+        z-index: 1100;
+
+        width: 390px;
+        max-width: calc(100vw - 34px);
+
+        padding: 20px;
+
+        border: 1px solid #dce6f0;
+        border-radius: 13px;
+
+        background: #ffffff;
+
+        box-shadow:
+            0 12px 36px rgba(17, 47, 83, .13);
+    }
+
+    .admin-header-filter .ahf-dropdown-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+
+        gap: 12px;
+
+        margin-bottom: 18px;
+    }
+
+    .admin-header-filter .ahf-dropdown-heading strong {
+        color: #173e65;
+        font-size: 14px;
+        font-weight: 750;
+    }
+
+    .admin-header-filter .ahf-dropdown-heading small {
+        display: block;
+        margin-top: 7px;
+
+        color: #8094aa;
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    .admin-header-filter .ahf-close {
+        padding: 0 4px;
+
+        border: 0;
+        background: transparent;
+
+        color: #7890a7;
+        font-size: 23px;
+
+        cursor: pointer;
+    }
+
+    .admin-header-filter .ahf-date-grid {
+        display: grid;
+
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+
+        gap: 12px;
+    }
+
+    .admin-header-filter .ahf-date-grid label {
+        display: flex;
+        flex-direction: column;
+
+        gap: 8px;
+
+        min-width: 0;
+
+        color: #526f8a;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .admin-header-filter .ahf-date-grid input {
+        width: 100%;
+        min-width: 0;
+        padding: 10px;
+        font-size: 12px;
+    }
+
+    .admin-header-filter .ahf-dropdown-actions {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+
+        gap: 9px;
+
+        margin-top: 18px;
+    }
+
+    .admin-header-filter .ahf-primary-button,
+    .admin-header-filter .ahf-secondary-button {
+        padding: 10px 16px;
+
+        border-radius: 8px;
+
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 650;
+
+        cursor: pointer;
+    }
+
+    .admin-header-filter .ahf-primary-button {
+        border: 1px solid #1769aa;
+        background: #1769aa;
+        color: #ffffff;
+    }
+
+    .admin-header-filter .ahf-secondary-button {
+        border: 1px solid #dce6f0;
+        background: #ffffff;
+        color: #527391;
+    }
+
+    .admin-header-filter .ahf-primary-button:hover {
+        background: #125a94;
+    }
+
+    .admin-header-filter .ahf-secondary-button:hover {
+        background: #f0f6fd;
+    }
+
+    .admin-header-filter .ahf-error {
+        padding: 10px;
+        margin-top: 13px;
+
+        border-radius: 7px;
+
+        background: #fff0f0;
+        color: #c54444;
+
+        font-size: 11px;
+        line-height: 1.6;
+    }
+
+    .admin-header-filter button:focus-visible {
+        outline: 2px solid #2781c4;
+        outline-offset: 2px;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+
+    @@media (max-width: 650px) {
+
+        .admin-header-filter {
+            width: 100%;
+            justify-content: flex-start;
+        }
+
+        .admin-header-filter .ahf-period-group {
+            width: 100%;
+        }
+
+        .admin-header-filter .ahf-period-button {
+            flex: 1;
+        }
+
+        .admin-header-filter .ahf-date-button {
+            flex: 1;
+        }
+
+        .admin-header-filter .ahf-dropdown {
+            left: 0;
+            right: auto;
+        }
+    }
+
+    @@media (max-width: 380px) {
+
+        .admin-header-filter .ahf-date-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+</style>
+
+@code {
+
+    // ==================== STATE ====================
+
+    private AdminDashboardRange Range =
+        AdminDashboardRange.Preset(
+            AdminDashboardRange.SevenDaysPeriod);
+
+    private DateTime? DraftFrom;
+
+    private DateTime? DraftTo;
+
+    private bool CustomOpen;
+
+    private string? Error;
+
+    // ==================== INITIALIZE ====================
+
+    protected override void OnInitialized()
+    {
+        Range = AdminDashboardRange.FromUri(
+            Navigation.Uri);
+
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(
+        object? sender,
+        LocationChangedEventArgs args)
+    {
+        _ = InvokeAsync(() =>
+        {
+            Range = AdminDashboardRange.FromUri(
+                args.Location);
+
+            CustomOpen = false;
+
+            Error = null;
+
+            StateHasChanged();
+        });
+    }
+
+    // ==================== PERIOD BUTTON ====================
+
+    private string PeriodClass(string period)
+    {
+        return Range.Period == period
+
+            ? "ahf-period-button active"
+
+            : "ahf-period-button";
+    }
+
+    private void SelectPeriod(string period)
+    {
+        var range = AdminDashboardRange.Preset(period);
+
+        Navigate(range);
+    }
+
+    // ==================== CUSTOM FILTER ====================
+
+    private void ToggleCustom()
+    {
+        CustomOpen = !CustomOpen;
+
+        Error = null;
+
+        if (CustomOpen)
+        {
+            DraftFrom = Range.From;
+
+            DraftTo = Range.To;
+        }
+    }
+
+    private void CloseCustom()
+    {
+        CustomOpen = false;
+
+        Error = null;
+    }
+
+    private void ApplyCustom()
+    {
+        Error = null;
+
+        if (!DraftFrom.HasValue ||
+            !DraftTo.HasValue)
+        {
+            Error = "Vui lòng chọn đầy đủ ngày bắt đầu và kết thúc.";
+
+            return;
+        }
+
+        if (DraftFrom.Value.Date > DraftTo.Value.Date)
+        {
+            Error = "Ngày bắt đầu không được lớn hơn ngày kết thúc.";
+
+            return;
+        }
+
+        if (!AdminDashboardRange.IsValid(
+                DraftFrom.Value,
+                DraftTo.Value))
+        {
+            Error = "Khoảng thời gian thống kê tối đa 366 ngày.";
+
+            return;
+        }
+
+        Navigate(new AdminDashboardRange(
+
+            DraftFrom.Value.Date,
+
+            DraftTo.Value.Date,
+
+            AdminDashboardRange.CustomPeriod));
+    }
+
+    private void Reset()
+    {
+        SelectPeriod(
+            AdminDashboardRange.SevenDaysPeriod);
+    }
+
+    // ==================== REFRESH ====================
+
+    private void Refresh()
+    {
+        Navigate(
+            Range,
+            replace: true);
+    }
+
+    // ==================== UPDATE URL ====================
+
+    private void Navigate(
+        AdminDashboardRange range,
+        bool replace = false)
+    {
+        Range = range;
+
+        CustomOpen = false;
+
+        Error = null;
+
+        var uri = Navigation.GetUriWithQueryParameters(
+
+            new Dictionary<string, object?>
+            {
+                ["from"] = range.From.ToString(
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture),
+
+                ["to"] = range.To.ToString(
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture),
+
+                ["period"] = range.Period,
+
+                // Tạo giá trị mới để Dashboard tải lại
+                // kể cả khi khoảng ngày không thay đổi.
+
+                ["refresh"] = Guid.NewGuid().ToString("N")
+            });
+
+        Navigation.NavigateTo(
+            uri,
+            replace: replace);
+    }
+
+    // ==================== DISPOSE ====================
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

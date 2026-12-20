@@ -1,0 +1,313 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Services
+@using static Hospital.BlazorServer.Services.ClinicRecordUi
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+@if (RecordId > 0)
+{
+    <section class="followup-card">
+
+        <div class="followup-heading">
+            <div class="followup-icon">↺</div>
+
+            <div>
+                <span class="followup-eyebrow">
+                    LỊCH SỬ ĐIỀU TRỊ
+                </span>
+
+                <h3>Bệnh án lần khám trước</h3>
+
+                <p>
+                    Hồ sơ #@RecordId · Dữ liệu đối chiếu khi tái khám
+                </p>
+            </div>
+
+            <span class="followup-badge followup-blue">
+                Chỉ đọc
+            </span>
+        </div>
+
+        @if (!Open)
+        {
+            <button type="button"
+                    class="button-outline"
+                    @onclick="OpenAsync">
+                Xem bệnh án lần trước →
+            </button>
+        }
+        else
+        {
+            @if (Loading)
+            {
+                <div class="skeleton-line">
+                    Đang tải bệnh án lần trước...
+                </div>
+            }
+            else if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <div class="error-banner">@Error</div>
+            }
+            else if (Int(Record, "id") > 0)
+            {
+                <div class="followup-info-grid">
+
+                    <div>
+                        <span>Ngày khám trước</span>
+                        <strong>
+                            @DateText(Record, "appointmentDate")
+                        </strong>
+                    </div>
+
+                    <div>
+                        <span>Bác sĩ phụ trách</span>
+                        <strong>@Str(Record, "doctorName")</strong>
+                    </div>
+
+                </div>
+
+                <div class="followup-record-text">
+                    <h4>Triệu chứng</h4>
+                    <p>@DisplayValue(Str(Record, "symptoms"))</p>
+                </div>
+
+                <div class="followup-record-text">
+                    <h4>Chẩn đoán lần trước</h4>
+                    <p>@DisplayValue(Str(Record, "diagnosis"))</p>
+                </div>
+
+                <div class="followup-record-text">
+                    <h4>Hướng điều trị lần trước</h4>
+                    <p>@DisplayValue(Str(Record, "treatment"))</p>
+                </div>
+
+                <h4 class="followup-section-title">
+                    Kết quả xét nghiệm lần trước
+                </h4>
+
+                @if (ConfirmedResults.Count == 0)
+                {
+                    <p class="small-muted">
+                        Không có kết quả xét nghiệm đã xác nhận
+                        trong hồ sơ được trả về.
+                    </p>
+                }
+                else
+                {
+                    @foreach (var item in ConfirmedResults)
+                    {
+                        <div class="followup-record-text"
+                        
+                            @key="@(Int(item, "id"))">
+
+                            <h4>@Str(item, "serviceName")</h4>
+
+                            <p>@DisplayValue(Str(item, "resultText"))</p>
+
+                            <small class="small-muted">
+                                Xác nhận:
+                                @DateText(item, "confirmedAt")
+                            </small>
+
+                        </div>
+                    }
+                }
+
+                <h4 class="followup-section-title">
+                    Đơn thuốc lần trước
+                </h4>
+
+                @if (Int(Prescription, "id") > 0 &&
+                     IsConfirmed(Prescription))
+                {
+                    <div class="table-scroll">
+
+                        <table class="data-table">
+
+                            <thead>
+                                <tr>
+                                    <th>Tên thuốc</th>
+                                    <th>Số lượng</th>
+                                    <th>Đơn vị</th>
+                                    <th>Liều dùng</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @foreach (var item in
+                                    Children(Prescription, "details"))
+                                {
+                                    <tr>
+                                        <td>
+                                            @Str(item, "medicationName")
+                                        </td>
+
+                                        <td>
+                                            @Int(item, "quantity")
+                                        </td>
+
+                                        <td>
+                                            @Str(item, "unit")
+                                        </td>
+
+                                        <td>
+                                            @Str(item, "dosage")
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(
+                        Str(Prescription, "notes")))
+                    {
+                        <div class="followup-record-text">
+
+                            <h4>Dặn dò sử dụng thuốc</h4>
+
+                            <p>@Str(Prescription, "notes")</p>
+
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p class="small-muted">
+                        Không có đơn thuốc đã xác nhận.
+                    </p>
+                }
+            }
+
+            <button type="button"
+                    class="button-outline"
+                    style="margin-top:16px"
+                    @onclick="Close">
+                Thu gọn bệnh án lần trước
+            </button>
+        }
+
+    </section>
+}
+
+@code {
+    [Parameter]
+    public int RecordId { get; set; }
+
+    [Parameter]
+    public int PatientId { get; set; }
+
+    private int LoadedRecordId;
+
+    private int LoadVersion;
+
+    private bool Open;
+
+    private bool Loading;
+
+    private string? Error;
+
+    private JsonElement Record;
+
+    private JsonElement Prescription =>
+        Prop(Record, "prescription");
+
+    private List<JsonElement> ConfirmedResults =>
+        Children(Record, "labResults")
+            .Where(IsConfirmed)
+            .ToList();
+
+    protected override void OnParametersSet()
+    {
+        if (LoadedRecordId != RecordId)
+        {
+            LoadVersion++;
+            LoadedRecordId = RecordId;
+            Open = false;
+            Loading = false;
+            Record = default;
+            Error = null;
+        }
+    }
+
+    private async Task OpenAsync()
+    {
+        if (RecordId <= 0 || PatientId <= 0 || Loading)
+            return;
+
+        Open = true;
+        Loading = true;
+        Error = null;
+
+        var requestedId = RecordId;
+        var requestedPatient = PatientId;
+        var version = ++LoadVersion;
+
+        try
+        {
+            var state =
+                await Authentication.GetAuthenticationStateAsync();
+
+            var token = state.User.FindFirst("access_token")?.Value
+                ?? throw new InvalidOperationException(
+                    "Phiên đăng nhập không hợp lệ.");
+
+            var json = await Api.GetAsync<JsonElement>(
+                $"api/medicalrecords/{requestedId}",
+                token);
+
+            if (version != LoadVersion)
+                return;
+
+            var record = Unwrap(json);
+
+            if (Int(record, "id") != requestedId ||
+                Int(record, "patientId") != requestedPatient ||
+                !IsCompleted(record))
+            {
+                throw new InvalidOperationException(
+                    "Không xác minh được bệnh án lần trước.");
+            }
+
+            Record = record.Clone();
+        }
+        catch (Exception ex)
+        {
+            if (version == LoadVersion)
+            {
+                Record = default;
+
+                Error = "Không thể tải bệnh án lần trước: "
+                    + ex.Message;
+            }
+        }
+        finally
+        {
+            if (version == LoadVersion)
+                Loading = false;
+        }
+    }
+
+    private void Close()
+    {
+        LoadVersion++;
+        Loading = false;
+        Open = false;
+        Record = default;
+        Error = null;
+    }
+
+    private static string DisplayValue(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value)
+            ? "Chưa ghi nhận"
+            : value;
+    }
+}

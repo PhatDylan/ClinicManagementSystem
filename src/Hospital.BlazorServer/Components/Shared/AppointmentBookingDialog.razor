@@ -1,0 +1,1389 @@
+@namespace Hospital.BlazorServer.Components.Shared
+
+@using System.Globalization
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+
+@inject HospitalApiClient Api
+@inject AuthenticationStateProvider Authentication
+
+<ClinicDetailModal Title="@(IsRescheduling
+                   ? "Đổi lịch khám"
+                   : IsReceptionist
+                   ? "Đặt lịch khám tại quầy"
+                   : "Đặt lịch khám Online")" ShowCloseButton="true" CanClose="@(!Saving)" OnClose="CloseAsync"
+                   ErrorMessage="@Error">
+
+    <section class="panel cb-panel">
+
+        <div class="panel-head">
+
+            <div>
+
+                <h2>
+                    @(IsRescheduling
+                        ? "Đổi lịch khám"
+                        : IsReceptionist
+                            ? "Đặt lịch khám tại quầy"
+                            : "Đặt lịch khám Online")
+                </h2>
+
+                <p>
+                    @(IsRescheduling
+                        ? "Chọn lịch mới trong các khung giờ còn trống."
+                        : "Chọn bác sĩ, ngày khám và khung giờ còn trống.")
+                </p>
+
+            </div>
+
+        </div>
+
+        @if (IsPatientLocked)
+        {
+            <div class="cb-chat-notice">
+
+                <strong>Đặt lịch từ cuộc trò chuyện</strong>
+
+                <small>
+                    Bệnh nhân đã được điền sẵn từ Chatbox.
+                </small>
+
+            </div>
+        }
+
+        <fieldset disabled="@(Saving || Saved)" style="border:0;padding:0;min-width:0">
+
+            <div class="cb-grid">
+
+                <label>
+
+                    Bệnh nhân *
+
+                    @if (IsReceptionist)
+                    {
+                        <select class="admin-input @(IsPatientLocked || IsRescheduling ? "cb-readonly" : "")"
+                                disabled="@IsPatientLocked" @bind="SelectedPatientId" @bind:after="OnLookupChangedAsync">
+
+                            <option value="0">
+                                -- Chọn bệnh nhân --
+                            </option>
+
+                            @foreach (var patient in Patients)
+                            {
+                                <option value="@patient.Id">
+
+                                    #@patient.Id - @patient.Name
+
+                                </option>
+                            }
+
+                        </select>
+
+                        @if (IsPatientLocked)
+                        {
+                            <small class="small-muted">
+
+                                Đã khóa theo bệnh nhân đang chat.
+
+                            </small>
+                        }
+                    }
+                    else
+                    {
+                        <input class="admin-input cb-readonly" value="@PatientName" readonly />
+                    }
+
+                </label>
+
+                <label>
+
+                    Bác sĩ *
+
+                    <select class="admin-input" @bind="SelectedDoctorId" @bind:after="OnLookupChangedAsync">
+
+                        <option value="0">
+                            -- Chọn bác sĩ --
+                        </option>
+
+                        @foreach (var doctor in Doctors)
+                        {
+                            <option value="@doctor.Id">
+
+                                @doctor.Name - @doctor.Specialty
+
+                            </option>
+                        }
+
+                    </select>
+
+                </label>
+
+            </div>
+
+            @if (SelectedDoctorId > 0 &&
+                 IsReceptionist &&
+                 SelectedPatientId <= 0)
+            {
+                <div class="cb-notice">
+
+                    Vui lòng chọn bệnh nhân để kiểm tra giờ khám.
+
+                </div>
+            }
+
+            @if (LoadingAvailability)
+            {
+                <div class="skeleton-line">
+
+                    Đang kiểm tra ngày, giờ và phòng khám...
+
+                </div>
+            }
+
+            @* ==================== AVAILABLE DATES ==================== *@
+
+            @if (Availability is not null)
+            {
+                var availableDates = Availability.Dates
+                    .Where(d => d.AvailableSlots.Count > 0)
+                    .ToList();
+
+                <div class="cb-section">
+
+                    <div class="cb-section-heading">
+
+                        <div>
+
+                            <h3>
+                                Ngày làm việc tiếp theo của
+                                BS. @Availability.DoctorName (chọn nhanh)
+                            </h3>
+
+                            <p>
+                                Chọn nhanh một ngày có ca trực để xem khung giờ và phòng khám còn trống.
+                            </p>
+
+                        </div>
+
+                        <button type="button" class="button-outline" disabled="@LoadingAvailability"
+                                @onclick="RefreshAvailabilityAsync">
+
+                            ↻ Làm mới giờ trống
+
+                        </button>
+
+                    </div>
+
+                    <div class="cb-fixed-schedule">
+
+                        <strong>Lịch cố định:</strong>
+
+                        @if (Availability.Schedules.Count == 0)
+                        {
+                            <span>Chưa có ca làm việc.</span>
+                        }
+                        else
+                        {
+                            @string.Join("; ",
+                                Availability.Schedules
+                                    .Where(x => x.IsActive)
+                                    .Select(x =>
+                                        $"{ClinicRoomUi.DayLabel(x.DayOfWeek)} " +
+                                        $"({x.StartTime:HH:mm} - {x.EndTime:HH:mm})"))
+                        }
+
+                    </div>
+
+                    @if (availableDates.Count == 0)
+                    {
+                        <div class="cb-warning-banner">
+                            <span>
+                                <strong>BS. @Availability.DoctorName</strong> hiện không còn giờ khám khả dụng trong thời gian
+                                tới.
+                                @if (IsReceptionist)
+                                {
+                                    <span> Bạn có thể chọn bác sĩ khác cùng chuyên khoa ở danh sách phía trên.</span>
+                                }
+                            </span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="cb-day-chips">
+                            @foreach (var date in availableDates)
+                            {
+                                var isCurrent = SelectedDate == date.Date;
+                                <button type="button" @key="date.Date" class="cb-day-chip @(isCurrent ? "active" : "")"
+                                        @onclick="() => SelectDate(date)">
+                                    @FormatDateChipLabel(date)
+                                </button>
+                            }
+                        </div>
+
+                        @if (CurrentDate is not null && CurrentDate.AvailableSlots.Count == 0)
+                        {
+                            var nextAvailable = availableDates.FirstOrDefault(d => d.Date != CurrentDate.Date);
+                            <div class="cb-warning-banner" style="margin-top: 14px;">
+                                <span>
+                                    BS. @Availability.DoctorName không có giờ khám khả dụng ngày
+                                    <strong>@CurrentDate.Date.ToString("dd/MM/yyyy")</strong>.
+                                    @if (nextAvailable is not null)
+                                    {
+                                        <span> Ngày làm việc gần nhất tiếp theo:
+                                            <strong>@ClinicRoomUi.DayLabel(nextAvailable.DayOfWeek),
+                                                @nextAvailable.Date.ToString("dd/MM/yyyy")</strong>.</span>
+                                            }
+                                        </span>
+
+                                        @if (nextAvailable is not null)
+                                        {
+                                            <button type="button" class="cb-jump-btn" @onclick="() => SelectDate(nextAvailable)">
+                                                Chuyển sang @nextAvailable.Date.ToString("dd/MM/yyyy") →
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            }
+
+                        </div>
+                    }
+
+
+                    @* ==================== TIME SLOTS ==================== *@
+
+                    @if (CurrentDate is not null)
+                    {
+                        <div class="cb-section">
+
+                            <div class="cb-section-heading">
+
+                                <div>
+
+                                    <h3>Chọn giờ khám</h3>
+
+                                    <p>
+                                        Ngày @CurrentDate.Date.ToString("dd/MM/yyyy")
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                            @if (CurrentDate.AvailableSlots.Count == 0)
+                            {
+                                <div class="cb-notice">
+
+                                    Ngày này không còn giờ khám trống.
+
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="cb-slots">
+
+                                    @foreach (var slot in CurrentDate.AvailableSlots)
+                                    {
+                                        <button type="button" class="cb-slot @(SameSlot(SelectedSlot, slot) ? "active" : "")"
+                                                @onclick="() => SelectSlot(slot)">
+
+                                            <strong>
+
+                                                @(SameSlot(SelectedSlot, slot) ? "✓ " : "")
+
+                                                @slot.StartTime.ToString("HH:mm")
+
+                                            </strong>
+
+                                            <small>
+                                                @if (slot.IsSubstitute)
+                                                {
+                                                    <span class="cb-substitute-doctor">
+                                                        Bác sĩ thay ca: @slot.DoctorName ·
+                                                    </span>
+                                                }
+                                                @slot.DoctorClinicRoom
+                                            </small>
+
+                                        </button>
+                                    }
+
+                                </div>
+                            }
+
+                        </div>
+                    }
+
+                    @* ==================== SUMMARY ==================== *@
+
+                    @if (!IsRescheduling)
+                    {
+                        <div class="cb-grid cb-summary">
+                            <label>
+                                Ngày giờ khám đã chọn *
+                                <input class="admin-input cb-readonly" readonly value="@(SelectedSlot is null
+                                           ? "Chưa chọn giờ khám"
+                                           : ClinicRoomUi.FormatDate(
+                                               SelectedSlot.AppointmentDate))" />
+                            </label>
+
+                            <label>
+                                Phòng khám / Khu vực
+                                <input class="admin-input cb-readonly" readonly value="@(SelectedSlot?.DoctorClinicRoom
+                                           ?? "Chọn giờ để xem phòng khám")" />
+                            </label>
+
+                            <label class="cb-full">
+                                Triệu chứng / Lý do khám
+                                <textarea class="admin-input" maxlength="500" rows="3"
+                                          placeholder="Nhập triệu chứng hoặc lý do khám..." @bind="Notes"
+                                          @bind:event="oninput"></textarea>
+                                <small class="small-muted">
+                                    @Notes.Length / 500 ký tự
+                                </small>
+                            </label>
+                        </div>
+
+                        @* ==================== REGISTERED SERVICES ==================== *@
+
+                        <div class="cb-section">
+                            <div class="cb-section-heading">
+                                <div>
+                                    <h3>Dịch vụ đăng ký trước</h3>
+                                    <p>
+                                        Không bắt buộc.
+                                        Bác sĩ sẽ đánh giá và chỉ định khi khám.
+                                    </p>
+                                </div>
+                            </div>
+
+                            @if (LoadingServices)
+                            {
+                                <p class="small-muted">
+                                    Đang tải dịch vụ...
+                                </p>
+                            }
+                            else if (ServicesError is not null)
+                            {
+                                <div class="error-banner">
+                                    @ServicesError
+                                </div>
+                                <button type="button" class="button-outline" @onclick="LoadServicesAsync">
+                                    Tải lại dịch vụ
+                                </button>
+                            }
+                            else if (Services.Count == 0)
+                            {
+                                <p class="small-muted">
+                                    Không có dịch vụ đăng ký trước.
+                                </p>
+                            }
+                            else
+                            {
+                                <div class="cb-services">
+                                    @foreach (var service in Services)
+                                    {
+                                        <label class="cb-service" @key="service.Id">
+                                            <input type="checkbox" checked="@ServiceIds.Contains(service.Id)"
+                                                   @onchange="e => ToggleService(service.Id, e)" />
+                                            <div>
+                                                <strong>@service.Name</strong>
+                                                <small>
+                                                    @service.Price.ToString(
+                                                        "N0",
+                                                        CultureInfo.GetCultureInfo("vi-VN")) đ
+                                                </small>
+                                                @if (!string.IsNullOrWhiteSpace(service.Description))
+                                                {
+                                                    <small>@service.Description</small>
+                                                }
+                                            </div>
+                                        </label>
+                                    }
+                                </div>
+
+                                <div class="cb-estimate">
+                                    <span>Chi phí dịch vụ tham khảo</span>
+                                    <strong>
+                                        @EstimatedPrice.ToString(
+                                            "N0",
+                                            CultureInfo.GetCultureInfo("vi-VN")) đ
+                                    </strong>
+                                </div>
+
+                                <small class="small-muted">
+                                    Không phải tổng chi phí điều trị cuối cùng.
+                                </small>
+                            }
+                        </div>
+                    }
+
+                    <div class="doctor-actions cb-footer">
+
+                        <button type="button" class="button-outline" @onclick="CloseAsync">
+
+                            Hủy
+
+                        </button>
+
+                        <button type="button" class="button-primary" disabled="@(!CanSave)" @onclick="SaveAsync">
+
+                            @(Saving
+                                ? IsRescheduling
+                                    ? "Đang đổi lịch..."
+                                    : "Đang đặt lịch..."
+                                : IsRescheduling
+                                    ? "✓ Xác nhận đổi lịch"
+                                    : "✓ Xác nhận đặt lịch")
+
+                        </button>
+
+                    </div>
+
+                </fieldset>
+
+                @if (Saved)
+                {
+                    <div class="success-banner">
+
+                        @(IsRescheduling
+                            ? "Đổi lịch thành công."
+                            : "Đặt lịch thành công.")
+
+                    </div>
+
+                    <button type="button" class="button-outline" @onclick="CloseAsync">
+
+                        Đóng
+
+                    </button>
+                }
+
+            </section>
+
+        </ClinicDetailModal>
+
+        <style>
+            .cb-day-chips {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 9px;
+                margin-top: 12px;
+            }
+
+            .cb-day-chip {
+                padding: 7px 14px;
+                border-radius: 999px;
+                border: 1px solid #c3d7eb;
+                background: #ffffff;
+                color: #1769aa;
+                font-size: 12.5px;
+                font-weight: 600;
+                cursor: pointer;
+                transition: all 0.15s ease;
+            }
+
+            .cb-day-chip:hover:not(:disabled) {
+                background: #edf5fd;
+                border-color: #1769aa;
+            }
+
+            .cb-day-chip.active {
+                background: #1769aa;
+                border-color: #1769aa;
+                color: #ffffff;
+                box-shadow: 0 2px 6px rgba(23, 105, 170, 0.22);
+            }
+
+            .cb-warning-banner {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 10px;
+                margin-top: 12px;
+                padding: 12px 14px;
+                border-radius: 10px;
+                background: #fff8e9;
+                border: 1px solid #eed9b0;
+                color: #956321;
+                font-size: 13px;
+                line-height: 1.6;
+            }
+
+            .cb-jump-btn {
+                background: transparent;
+                border: 1px solid #1769aa;
+                color: #1769aa;
+                padding: 5px 12px;
+                border-radius: 7px;
+                font-size: 12.5px;
+                font-weight: 650;
+                cursor: pointer;
+                white-space: nowrap;
+                transition: all 0.15s ease;
+            }
+
+            .cb-jump-btn:hover:not(:disabled) {
+                background: #1769aa;
+                color: #ffffff;
+            }
+
+
+            .cb-panel {
+                min-width: 0;
+            }
+
+            .cb-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 18px;
+            }
+
+            .cb-grid label {
+                display: flex;
+                flex-direction: column;
+                gap: 9px;
+                min-width: 0;
+                font-size: 13px;
+                font-weight: 600;
+                color: #365d7d;
+            }
+
+            .cb-grid .admin-input {
+                width: 100%;
+                box-sizing: border-box;
+            }
+
+            .cb-full {
+                grid-column: 1 / -1;
+            }
+
+            .cb-chat-notice {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                margin-bottom: 18px;
+                padding: 14px;
+                border: 1px solid #d5e6f6;
+                border-radius: 10px;
+                background: #f0f7fd;
+                color: #1769aa;
+                font-size: 13px;
+            }
+
+            .cb-chat-notice small {
+                color: #71869b;
+                font-size: 11px;
+            }
+
+            .cb-section {
+                margin-top: 20px;
+                padding: 16px;
+                border: 1px solid #dce8f5;
+                border-radius: 12px;
+                background: #ffffff;
+            }
+
+            .cb-section-heading {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 12px;
+                flex-wrap: wrap;
+                margin-bottom: 12px;
+            }
+
+            .cb-section-heading h3 {
+                margin: 0;
+                color: #173e65;
+                font-size: 15px;
+            }
+
+            .cb-section-heading p {
+                margin: 5px 0 0;
+                color: #8193a6;
+                font-size: 12px;
+            }
+
+            .cb-fixed-schedule {
+                margin: 12px 0;
+                font-size: 12px;
+                line-height: 1.8;
+                color: #64748b;
+            }
+
+            .cb-date-table {
+                max-height: 320px;
+                overflow: auto;
+            }
+
+            .cb-date-selected {
+                background: #e8f5ee !important;
+            }
+
+            .cb-schedule-line {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                margin: 5px 0;
+            }
+
+            .cb-schedule-line small {
+                color: #71869b;
+                font-size: 11px;
+            }
+
+            .cb-selected-button {
+                padding: 9px 13px;
+                border: 1px solid #25805f;
+                border-radius: 7px;
+                background: #25805f;
+                color: white;
+                cursor: pointer;
+                font-weight: 600;
+            }
+
+            .cb-slots {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+                gap: 10px;
+            }
+
+            .cb-slot {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 5px;
+                padding: 13px;
+                border: 1px solid #d7e5f3;
+                border-radius: 9px;
+                background: #f5f9fd;
+                color: #365d7d;
+                cursor: pointer;
+            }
+
+            .cb-slot strong {
+                font-size: 14px;
+            }
+
+            .cb-slot small {
+                font-size: 10px;
+                line-height: 1.5;
+                overflow-wrap: anywhere;
+            }
+
+            .cb-substitute-doctor {
+                color: #a46b14;
+                font-weight: 700;
+            }
+
+            .cb-slot.active .cb-substitute-doctor {
+                color: #fff0c2;
+            }
+
+            .cb-slot.active {
+                background: #1769aa;
+                color: white;
+                border-color: #1769aa;
+            }
+
+            .cb-summary {
+                margin-top: 20px;
+            }
+
+            .cb-readonly {
+                background: #edf2f7 !important;
+                color: #526f8a !important;
+                cursor: default;
+            }
+
+            .cb-notice {
+                margin-top: 14px;
+                padding: 12px;
+                border-radius: 8px;
+                background: #fff3df;
+                color: #96661c;
+                font-size: 13px;
+            }
+
+            .cb-services {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .cb-service {
+                display: flex;
+                align-items: flex-start;
+                gap: 10px;
+                padding: 12px;
+                border: 1px solid #dce8f5;
+                border-radius: 9px;
+                cursor: pointer;
+            }
+
+            .cb-service strong,
+            .cb-service small {
+                display: block;
+                margin-bottom: 5px;
+                font-size: 12px;
+            }
+
+            .cb-service small {
+                color: #71869b;
+            }
+
+            .cb-estimate {
+                display: flex;
+                justify-content: space-between;
+                gap: 12px;
+                margin: 16px 0 5px;
+                color: #1769aa;
+            }
+
+            .cb-footer {
+                justify-content: flex-end;
+                margin-top: 20px;
+                padding-top: 16px;
+                border-top: 1px solid #dce8f5;
+            }
+
+            @@media(max-width: 650px) {
+
+                .cb-grid,
+                .cb-services {
+                    grid-template-columns: 1fr;
+                }
+
+                .cb-section {
+                    padding: 12px;
+                }
+            }
+        </style>
+
+@code {
+
+    // ==================== PARAMETERS ====================
+
+    [Parameter]
+    public bool IsReceptionist { get; set; }
+
+    [Parameter]
+    public string PatientName { get; set; } = "";
+
+    [Parameter]
+    public int? RescheduleAppointmentId { get; set; }
+
+    [Parameter]
+    public int? InitialDoctorId { get; set; }
+
+    [Parameter]
+    public DateTimeOffset? InitialAppointmentDate { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<LookupOption> Patients { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<LookupOption> Doctors { get; set; } = [];
+
+    [Parameter]
+    public string? SessionKey { get; set; }
+
+    // ==================== LIVE CHAT - NEW ====================
+
+    [Parameter]
+    public int? LockedPatientId { get; set; }
+
+    private bool IsPatientLocked =>
+        IsReceptionist && LockedPatientId.HasValue;
+
+    private bool IsRescheduling =>
+        RescheduleAppointmentId is > 0;
+
+    // =====================================================
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public EventCallback OnSaved { get; set; }
+
+    public sealed record LookupOption(
+        int Id,
+        string Name,
+        string Specialty = "");
+
+    // ==================== STATE ====================
+
+    private int SelectedPatientId;
+
+    private int SelectedDoctorId;
+
+    private DateOnly? SelectedDate;
+
+    private ClinicBookingSlotRow? SelectedSlot;
+
+    private ClinicBookingAvailabilityRow? Availability;
+
+    private List<ClinicBookableServiceRow> Services = [];
+
+    private readonly HashSet<int> ServiceIds = [];
+
+    private string Notes = "";
+
+    private bool LoadingAvailability;
+
+    private bool LoadingServices = true;
+
+    private bool Saving;
+
+    private bool Saved;
+
+    private int AvailabilityVersion;
+
+    private string? Error;
+
+    private string? ServicesError;
+
+    private static string ShortDayOfWeekVi(DayOfWeek dow) => dow switch
+    {
+        DayOfWeek.Monday => "T2",
+        DayOfWeek.Tuesday => "T3",
+        DayOfWeek.Wednesday => "T4",
+        DayOfWeek.Thursday => "T5",
+        DayOfWeek.Friday => "T6",
+        DayOfWeek.Saturday => "T7",
+        DayOfWeek.Sunday => "CN",
+        _ => ""
+    };
+
+    private static string FormatDateChipLabel(ClinicBookingDateRow date)
+    {
+        var hasMorning = date.AvailableSlots.Any(s => s.StartTime.Hour < 12);
+        var hasAfternoon = date.AvailableSlots.Any(s => s.StartTime.Hour >= 12);
+
+        var shiftText = (hasMorning, hasAfternoon) switch
+        {
+            (true, true) => "Cả ngày",
+            (true, false) => "Sáng",
+            (false, true) => "Chiều",
+            _ => "Có lịch"
+        };
+
+        return $"{ShortDayOfWeekVi(date.DayOfWeek)}, {date.Date:dd/MM} • {shiftText} ({date.AvailableSlots.Count} trống)";
+    }
+
+
+    private ClinicBookingDateRow? CurrentDate =>
+        Availability?.Dates.FirstOrDefault(x =>
+            x.Date == SelectedDate);
+
+    private decimal EstimatedPrice =>
+        Services.Where(x => ServiceIds.Contains(x.Id))
+            .Sum(x => x.Price);
+
+    private bool ValidPatient =>
+        !IsReceptionist ||
+
+        (
+            SelectedPatientId > 0 &&
+
+            Patients.Any(x => x.Id == SelectedPatientId) &&
+
+            (
+                !IsPatientLocked ||
+
+                SelectedPatientId == LockedPatientId
+            )
+        );
+
+    private bool CanSave =>
+        !Saving &&
+
+        !Saved &&
+
+        !LoadingAvailability &&
+
+        !LoadingServices &&
+
+        ServicesError is null &&
+
+        SelectedDoctorId > 0 &&
+
+        ValidPatient &&
+
+        SelectedSlot is not null &&
+
+        SelectedSlot.ConsultationRoomId > 0 &&
+
+        SelectedSlot.DoctorScheduleId > 0 &&
+
+        SelectedSlot.AppointmentDate > DateTimeOffset.UtcNow &&
+
+        Notes.Length <= 500 &&
+
+        ServiceIds.Count <= 20 &&
+
+        CurrentDate?.AvailableSlots.Any(x =>
+            SameSlot(x, SelectedSlot)) == true;
+
+    // ==================== INITIALIZE LOCKED PATIENT ====================
+
+    protected override void OnInitialized()
+    {
+        if (IsPatientLocked || (IsReceptionist && IsRescheduling))
+        {
+            var patient = Patients.FirstOrDefault(x =>
+                x.Id == LockedPatientId);
+
+            if (patient is null || patient.Id <= 0)
+            {
+                SelectedPatientId = 0;
+
+                Error =
+                    "Không xác định được bệnh nhân từ cuộc trò chuyện.";
+            }
+            else
+            {
+                SelectedPatientId = patient.Id;
+            }
+        }
+
+        if (IsRescheduling)
+        {
+            SelectedDoctorId = InitialDoctorId ?? 0;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        if (IsRescheduling)
+        {
+            LoadingServices = false;
+        }
+        else
+        {
+            await LoadServicesAsync();
+        }
+
+        if (IsRescheduling && SelectedDoctorId > 0)
+        {
+            await LoadAvailabilityAsync(false);
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    // ==================== TOKEN ====================
+
+    private async Task<string> TokenAsync()
+    {
+        var auth = await Authentication
+            .GetAuthenticationStateAsync();
+
+        return auth.User.FindFirst("access_token")?.Value
+
+            ?? throw new InvalidOperationException(
+                "Phiên đăng nhập không hợp lệ.");
+    }
+
+    // ==================== SERVICES ====================
+
+    private async Task LoadServicesAsync()
+    {
+        LoadingServices = true;
+
+        ServicesError = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            Services = await Api.GetAsync<List<ClinicBookableServiceRow>>(
+                "api/appointments/bookable-services",
+                token) ?? [];
+
+            ServiceIds.IntersectWith(
+                Services.Select(x => x.Id));
+        }
+        catch (Exception ex)
+        {
+            ServicesError =
+                "Không tải được dịch vụ: " + ex.Message;
+        }
+        finally
+        {
+            LoadingServices = false;
+        }
+    }
+
+    private void ToggleService(
+        int id,
+        ChangeEventArgs e)
+    {
+        if (Saving || Saved)
+            return;
+
+        if (e.Value is true)
+        {
+            if (ServiceIds.Count >= 20)
+            {
+                Error =
+                    "Chỉ được chọn tối đa 20 dịch vụ.";
+
+                return;
+            }
+
+            ServiceIds.Add(id);
+        }
+        else
+        {
+            ServiceIds.Remove(id);
+        }
+    }
+
+    // ==================== CHANGE LOOKUP ====================
+
+    private async Task OnLookupChangedAsync()
+    {
+        if (IsPatientLocked && LockedPatientId.HasValue)
+        {
+            SelectedPatientId = LockedPatientId.Value;
+        }
+
+        SelectedDate = null;
+
+        SelectedSlot = null;
+
+        await LoadAvailabilityAsync(false);
+    }
+
+    private Task RefreshAvailabilityAsync() =>
+        LoadAvailabilityAsync(true);
+
+    // ==================== AVAILABLE SLOTS ====================
+
+    private async Task LoadAvailabilityAsync(
+        bool preserveSelection)
+    {
+        if (Saving || Saved)
+            return;
+
+        var version = ++AvailabilityVersion;
+
+        var oldDate = preserveSelection
+            ? SelectedDate
+            : null;
+
+        var oldSlot = preserveSelection
+            ? SelectedSlot
+            : null;
+
+        Availability = null;
+
+        SelectedDate = null;
+
+        SelectedSlot = null;
+
+        Error = null;
+
+        LoadingAvailability = false;
+
+        if (SelectedDoctorId <= 0 || !ValidPatient)
+            return;
+
+        var doctorId = SelectedDoctorId;
+
+        var patientId = SelectedPatientId;
+
+        LoadingAvailability = true;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            var path =
+                $"api/appointments/available-slots?doctorId={doctorId}";
+
+            if (IsReceptionist)
+            {
+                path += $"&patientId={patientId}";
+            }
+
+            if (IsRescheduling)
+            {
+                path += $"&excludeAppointmentId={RescheduleAppointmentId}";
+            }
+
+            var result =
+                await Api.GetAsync<ClinicBookingAvailabilityRow>(
+                    path,
+                    token);
+
+            if (version != AvailabilityVersion)
+                return;
+
+            Availability = result
+
+                ?? throw new InvalidOperationException(
+                    "API không trả thông tin lịch khám.");
+
+            var preferredDate = oldDate;
+            if (!preferredDate.HasValue &&
+                IsRescheduling &&
+                InitialAppointmentDate.HasValue)
+            {
+                preferredDate = DateOnly.FromDateTime(
+                    InitialAppointmentDate.Value
+                        .ToOffset(TimeSpan.FromHours(7))
+                        .DateTime);
+            }
+
+            if (preferredDate.HasValue)
+            {
+                var date = Availability.Dates.FirstOrDefault(x =>
+                    x.Date == preferredDate.Value);
+
+                if (date is not null)
+                {
+                    SelectedDate = date.Date;
+
+                    SelectedSlot = oldSlot is not null
+                        ? date.AvailableSlots.FirstOrDefault(x =>
+                            SameSlot(x, oldSlot))
+                        : date.AvailableSlots.FirstOrDefault(x =>
+                            x.AppointmentDate ==
+                            InitialAppointmentDate);
+
+                    SelectedSlot ??= date.AvailableSlots
+                        .Where(x =>
+                            x.AppointmentDate >
+                            DateTimeOffset.UtcNow)
+                        .OrderBy(x => x.AppointmentDate)
+                        .FirstOrDefault();
+                }
+            }
+            else
+            {
+                if (!SelectedDate.HasValue)
+                {
+                    var firstAvailable = Availability.Dates.FirstOrDefault(x => x.AvailableSlots.Count > 0);
+                    if (firstAvailable is not null)
+                    {
+                        SelectDate(firstAvailable);
+                    }
+                }
+
+            }
+        }
+        catch (Exception ex)
+        {
+            if (version == AvailabilityVersion)
+            {
+                Error =
+                    "Không tải được giờ khám: " +
+                    ex.Message;
+            }
+        }
+        finally
+        {
+            if (version == AvailabilityVersion)
+                LoadingAvailability = false;
+        }
+    }
+
+    private void SelectDate(
+        ClinicBookingDateRow date)
+    {
+        if (Saving ||
+            Saved ||
+            date.AvailableSlots.Count == 0)
+        {
+            return;
+        }
+
+        SelectedDate = date.Date;
+
+        SelectedSlot = date.AvailableSlots
+
+            .Where(x =>
+                x.AppointmentDate > DateTimeOffset.UtcNow)
+
+            .OrderBy(x => x.AppointmentDate)
+
+            .FirstOrDefault();
+
+        Error = null;
+    }
+
+    private void SelectSlot(
+        ClinicBookingSlotRow slot)
+    {
+        if (Saving ||
+            Saved ||
+            slot.Date != SelectedDate ||
+            slot.AppointmentDate <= DateTimeOffset.UtcNow)
+        {
+            return;
+        }
+
+        SelectedSlot = slot;
+
+        Error = null;
+    }
+
+    private static bool SameSlot(
+        ClinicBookingSlotRow? first,
+        ClinicBookingSlotRow? second)
+    {
+        return first is not null &&
+
+               second is not null &&
+
+               first.AppointmentDate == second.AppointmentDate &&
+
+               first.DoctorScheduleId == second.DoctorScheduleId &&
+
+               first.ConsultationRoomId == second.ConsultationRoomId;
+    }
+
+    // ==================== SAVE APPOINTMENT ====================
+
+    private async Task SaveAsync()
+    {
+        if (!CanSave || SelectedSlot is null)
+            return;
+
+        var slot = SelectedSlot;
+
+        Saving = true;
+
+        Error = null;
+
+        var conflict = false;
+
+        string? conflictMessage = null;
+
+        try
+        {
+            var token = await TokenAsync();
+
+            if (IsRescheduling)
+            {
+                var rescheduleUrl = IsReceptionist
+                    ? $"api/appointments/{RescheduleAppointmentId}/reschedule"
+                    : $"api/appointments/patient/me/{RescheduleAppointmentId}/reschedule";
+
+                await Api.PatchAsync<JsonElement>(
+                    rescheduleUrl,
+                    new
+                    {
+                        doctorId = SelectedDoctorId,
+                        appointmentDate = slot.AppointmentDate,
+                        doctorScheduleId = slot.DoctorScheduleId,
+                        consultationRoomId = slot.ConsultationRoomId
+                    },
+                    token,
+                    sessionKey: SessionKey);
+            }
+
+            else
+            {
+                var payload = new Dictionary<string, object?>
+                {
+                    ["doctorId"] = SelectedDoctorId,
+                    ["appointmentDate"] = slot.AppointmentDate,
+                    ["doctorScheduleId"] = slot.DoctorScheduleId,
+                    ["consultationRoomId"] =
+                        slot.ConsultationRoomId,
+                    ["durationMinutes"] = 30,
+                    ["notes"] = ClinicRoomUi.Clean(Notes),
+                    ["serviceIds"] = ServiceIds.ToArray()
+                };
+
+                if (IsReceptionist)
+                {
+                    payload["patientId"] =
+                        LockedPatientId ?? SelectedPatientId;
+                }
+
+                var url = IsReceptionist
+                    ? "api/appointments"
+                    : "api/appointments/patient/me";
+
+                await Api.PostAsync<JsonElement>(
+                    url,
+                    payload,
+                    token,
+                    sessionKey: SessionKey);
+            }
+
+            Saved = true;
+        }
+        catch (ApiException ex)
+        {
+            Error = ex.Message;
+
+            if (ex.StatusCode == 409)
+            {
+                conflict = true;
+
+                conflictMessage = ex.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            Error =
+                "Không thể xác nhận đặt lịch: " +
+                ex.Message;
+        }
+        finally
+        {
+            Saving = false;
+        }
+
+        if (Saved)
+        {
+            try
+            {
+                await OnSaved.InvokeAsync();
+            }
+            catch
+            {
+                Error =
+                    "Đã đặt lịch thành công nhưng chưa tải lại được danh sách.";
+            }
+
+            return;
+        }
+
+        if (conflict)
+        {
+            await LoadAvailabilityAsync(true);
+
+            SelectedSlot = null;
+
+            Error =
+                $"{conflictMessage} Vui lòng chọn lại giờ khám.";
+        }
+    }
+
+    // ==================== CLOSE ====================
+
+    private async Task CloseAsync()
+    {
+        if (Saving)
+            return;
+
+        AvailabilityVersion++;
+
+        await OnClose.InvokeAsync();
+    }
+}
