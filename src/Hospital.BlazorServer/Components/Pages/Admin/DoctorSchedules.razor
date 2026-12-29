@@ -175,7 +175,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
                     (@dispatchSchedule.StartTime.ToString("HH:mm") -
                     @dispatchSchedule.EndTime.ToString("HH:mm"))
                     · @ClinicRoomUi.DisplayScheduleRoom(
-                                                                                                                                                                                                                                                                                                                                                                                                dispatchSchedule.ClinicRoom)
+                                                                                                                                                                                                                                                                                                                                                                                                                    dispatchSchedule.ClinicRoom)
                 </strong>
                 <p>
                     Trạng thái báo bận:
@@ -871,9 +871,9 @@ else if (ScheduleAbsenceNotices.Count > 0)
                                                     item,
                                                     absenceNotice)">
 
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    @(item.ConsultationRoomId.HasValue
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        ? "Sửa / Đổi Phòng"
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        : "Phân phòng")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @(item.ConsultationRoomId.HasValue
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    ? "Sửa / Đổi Phòng"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    : "Phân phòng")
 
                                         </button>
 
@@ -1801,25 +1801,25 @@ else if (ScheduleAbsenceNotices.Count > 0)
 
             ScheduleAbsenceNotices = inbox.Information
                 .Where(notice =>
-                {
-                    if (notice.Kind != "admin-doctor-schedule-absence" ||
-                        HandledAbsenceNoticeIds.Contains(notice.Id))
-                    {
-                        return false;
-                    }
+            {
+            if (notice.Kind != "admin-doctor-schedule-absence" || notice.IsRead || HandledAbsenceNoticeIds.Contains(notice.Id))
+            {
+                return false;
+            }
 
-                    // Tự động ẩn các thông báo báo bận có ngày đã trôi qua
-                    var reportedDate = ReportedDate(notice);
-                    return !reportedDate.HasValue || reportedDate.Value >= vietnamToday;
-                })
-                .OrderByDescending(notice => notice.TimeUtc)
-                .DistinctBy(notice => new
-                {
-                    notice.TargetId,
-                    Date = ReportedDate(notice)
-                })
-                .Take(10)
-                .ToList();
+            // Tự động ẩn các thông báo báo bận có ngày đã trôi qua
+            var reportedDate = ReportedDate(notice);
+            return !reportedDate.HasValue || reportedDate.Value >= vietnamToday;
+        })
+        .OrderByDescending(notice => notice.TimeUtc)
+        .DistinctBy(notice => new
+        {
+            notice.TargetId,
+            Date = ReportedDate(notice)
+        })
+        .Take(10)
+        .ToList();
+
 
             AbsenceNoticeError = null;
         }
@@ -2057,11 +2057,33 @@ else if (ScheduleAbsenceNotices.Count > 0)
             }
 
             // Đánh dấu đã đọc và ẩn thông báo báo bận vừa duyệt
-            if (DispatchNotice is { } notice && !string.IsNullOrWhiteSpace(notice.Id))
+            if (DispatchNotice is { } notice)
             {
-                HandledAbsenceNoticeIds.Add(notice.Id);
+                var relatedNotices = ScheduleAbsenceNotices
+                    .Where(n => n.Id == notice.Id ||
+                                (n.TargetId == notice.TargetId && ReportedDate(n) == DispatchDate))
+                    .ToList();
+
+                foreach (var item in relatedNotices)
+                {
+                    if (!string.IsNullOrWhiteSpace(item.Id))
+                    {
+                        HandledAbsenceNoticeIds.Add(item.Id);
+
+                        try
+                        {
+                            await Api.PatchAsync<bool>(
+                                $"api/notifications/{item.Id}/read",
+                                null,
+                                token);
+                        }
+                        catch { }
+                    }
+                }
 
                 await SaveHandledAbsenceNoticesToStorageAsync();
+                ScheduleAbsenceNotices.RemoveAll(n => relatedNotices.Any(r => r.Id == n.Id));
+
 
                 try
                 {
