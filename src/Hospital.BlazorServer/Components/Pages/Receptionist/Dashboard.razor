@@ -282,7 +282,7 @@
 
                         Hôm nay
 
-                        <span>@TodayAppointments.Count</span>
+                        <span>@ActiveTodayAppointments.Count</span>
 
                     </button>
 
@@ -499,7 +499,7 @@
 
         </section>
 
-                @* ==================== SHORTCUTS ==================== *@
+        @* ==================== SHORTCUTS ==================== *@
 
         <aside class="panel">
 
@@ -910,7 +910,6 @@
 }
 
 <style>
-
     .rd-shortcuts {
         display: flex;
         flex-direction: column;
@@ -1320,6 +1319,7 @@
         color: #71869b;
         font-size: 12px;
     }
+
     .rd-realtime-dot {
         width: 8px;
         height: 8px;
@@ -1709,12 +1709,17 @@
 
     private string RoomFilter = "";
 
+    private List<AppointmentWorkflowRow> ActiveTodayAppointments =>
+        TodayAppointments
+            .Where(x => x.Status is not ("completed" or "cancelled" or "missed"))
+            .ToList();
+
+
     private List<AppointmentWorkflowRow> CurrentTabRows =>
         ActiveTab == "upcoming"
-
             ? UpcomingAppointments
+            : ActiveTodayAppointments;
 
-            : TodayAppointments;
 
     private List<string> AvailableRooms =>
         CurrentTabRows

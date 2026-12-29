@@ -184,7 +184,7 @@
 
         <div class="dispense-dosage" style="margin-bottom: 24px;">
             <strong>Ghi chú của bác sĩ:</strong> @(string.IsNullOrWhiteSpace(Selected.Notes) ? "Không có ghi chú" :
-                    Selected.Notes)
+                                                                    Selected.Notes)
         </div>
 
         @* ==================== 2. BẢNG ĐƠN THUỐC BÁC SĨ KÊ & SOẠN THUỐC ==================== *@
@@ -245,7 +245,7 @@
                                         <div class="pharmacist-subform @(line.Verified ? "is-verified" : "")">
                                             <div class="subform-title">
                                                 <span class="subform-icon">💊</span>
-                                                <strong>Dược sĩ soạn xuất:</strong>
+                                                <strong>Dược sĩ soạn thuốc:</strong>
                                             </div>
 
                                             <div class="subform-controls">
@@ -256,7 +256,7 @@
                                                     {
                                                         <span class="subform-static-val">
                                                             @(selectedBatch is not null
-                                                                ? $"{selectedBatch.BatchNumber} - HSD:                      {selectedBatch.ExpiryDate:dd/MM/yyyy}"
+                                                                ? $"{selectedBatch.BatchNumber} - HSD:                                           {selectedBatch.ExpiryDate:dd/MM/yyyy}"
                                                                 : "Đã xuất theo lô chỉ định")
                                                         </span>
                                                     }
@@ -408,9 +408,7 @@
                     <small>Nhập mã đơn / ghi chú hoặc chọn ngày cấp phát để tìm kiếm</small>
                 </div>
 
-                <button type="button"
-                        class="button-outline"
-                        disabled="@(Busy || !HasActiveHistoryFilter)"
+                <button type="button" class="button-outline" disabled="@(Busy || !HasActiveHistoryFilter)"
                         @onclick="ResetHistoryFilter">
                     Đặt lại bộ lọc
                 </button>
@@ -419,26 +417,17 @@
             <div class="rx-lookup-row">
                 <label class="rx-lookup-field">
                     Mã đơn / Từ khóa:
-                    <input class="admin-input"
-                           placeholder="Nhập mã đơn thuốc (VD: 1005) hoặc ghi chú..."
-                           @bind="HistorySearch"
-                           @bind:event="oninput"
-                           @onkeydown="OnHistoryKeyDown"
-                           disabled="@Busy" />
+                    <input class="admin-input" placeholder="Nhập mã đơn thuốc (VD: 1005) hoặc ghi chú..."
+                           @bind="HistorySearch" @bind:event="oninput" @onkeydown="OnHistoryKeyDown" disabled="@Busy" />
                 </label>
 
                 <label class="rx-lookup-field">
                     Ngày cấp phát:
-                    <input type="date"
-                           class="admin-input"
-                           @bind="HistoryDateInput"
-                           disabled="@Busy" />
+                    <input type="date" class="admin-input" @bind="HistoryDateInput" disabled="@Busy" />
                 </label>
 
                 <div class="rx-lookup-action">
-                    <button type="button"
-                            class="button-primary rx-lookup-btn"
-                            disabled="@(Busy || !CanSearchHistory)"
+                    <button type="button" class="button-primary rx-lookup-btn" disabled="@(Busy || !CanSearchHistory)"
                             @onclick="SearchHistoryAsync">
                         <svg xmlns="http://w3.org" width="16" height="16" viewBox="0 0 24 24" fill="none"
                              stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
@@ -460,7 +449,8 @@
         @if (History.Count == 0)
         {
             <div class="empty-table">
-                Chưa có đơn nào được cấp phát trong phiên này. Nhập <strong>Mã đơn</strong> vào ô trên và bấm <strong>Tìm kiếm</strong> để tra cứu đơn đã cấp từ hệ thống.
+                Chưa có đơn nào được cấp phát trong phiên này. Nhập <strong>Mã đơn</strong> vào ô trên và bấm <strong>Tìm
+                kiếm</strong> để tra cứu đơn đã cấp từ hệ thống.
             </div>
         }
         else if (FilteredHistory.Count == 0)
@@ -469,487 +459,498 @@
                 Không tìm thấy đơn phù hợp trong danh sách với bộ lọc hiện tại.
                 @if (LookupHistoryPrescriptionId > 0)
                 {
-                    <span> Bạn có thể bấm nút <strong>Tìm kiếm</strong> ở trên để tra cứu đơn <strong>#@LookupHistoryPrescriptionId</strong> từ hệ thống.</span>
-                }
-            </div>
-        }
-        else
-        {
-            <div class="table-scroll">
-                <table class="data-table">
-
-                    <thead>
-                        <tr>
-                            <th>Mã đơn</th>
-                            <th>Hồ sơ khám</th>
-                            <th>Số lượng</th>
-                            <th>Thời gian cấp phát</th>
-                            <th>Ghi chú</th>
-                            <th>Trạng thái</th>
-                            <th>Thao tác</th>
-                        </tr>
-                    </thead>
-
-                    <tbody>
-                        @foreach (var item in FilteredHistory)
-                        {
-                            <tr @key="item.PrescriptionId">
-                                <td><strong>#@item.PrescriptionId</strong></td>
-                                <td>@(item.MedicalRecordId > 0 ? $"#{item.MedicalRecordId}" : "—")</td>
-                                <td><strong>@item.Quantity</strong></td>
-                                <td>@(item.DispensedAt == default ? "Đã cấp phát" : PharmacistDisplay.DateText(item.DispensedAt))</td>
-                                <td>@(string.IsNullOrWhiteSpace(item.Notes) ? "—" : item.Notes)</td>
-                                <td>
-                                    <span class="admin-tag success">Đã cấp phát</span>
-                                </td>
-                                <td>
-                                    <button type="button"
-                                            class="button-outline"
-                                            disabled="@Busy"
-                                            @onclick="() => PreviewHistoryItemAsync(item)">
-                                        Xem lại đơn
-                                    </button>
-                                </td
-                            </tr>
-                        }
-                    </tbody>
-
-                </table>
-            </div>
-        }
-
-    </section>
-
-    @* ==================== HISTORY PREVIEW MODAL ==================== *@
-
-    @if (HistoryPreviewPrescription is not null)
-    {
-        <ClinicDetailModal Title="@($"Chi tiết đơn thuốc đã cấp phát #{HistoryPreviewPrescription.Id}")"
-                           OnClose="CloseHistoryPreview"
-                           ShowCloseButton="true">
-
-            <section class="panel">
-                <div class="panel-head">
-                    <div>
-                        <h2>Đơn thuốc #@HistoryPreviewPrescription.Id</h2>
-                        <p>
-                            Hồ sơ khám #@HistoryPreviewPrescription.MedicalRecordId
-                            · Ngày kê: @PharmacistDisplay.DateText(HistoryPreviewPrescription.CreatedAt)
-                            @if (HistoryPreviewMeta is not null && HistoryPreviewMeta.DispensedAt != default)
-                            {
-                                <span> · Cấp phát: @PharmacistDisplay.DateText(HistoryPreviewMeta.DispensedAt)</span>
-                            }
-                        </p>
-                    </div>
-
-                    <span class="admin-tag success">✓ Đã cấp phát</span>
-                </div>
-
-                <div class="patient-detail-grid" style="margin-bottom: 14px;">
-                    <div>
-                        <span>Mã đơn thuốc</span>
-                        <strong>#@HistoryPreviewPrescription.Id</strong>
-                    </div>
-                    <div>
-                        <span>Số loại thuốc</span>
-                        <strong>@HistoryPreviewPrescription.Details.Count loại</strong>
-                    </div>
-                    <div>
-                        <span>Tổng số lượng cấp</span>
-                        <strong>@HistoryPreviewPrescription.Details.Sum(d => (long)d.Quantity)</strong>
-                    </div>
-                    <div>
-                        <span>Tổng tiền thuốc</span>
-                        <strong>@PharmacistDisplay.Money(HistoryPreviewPrescription.TotalAmount)</strong>
-                    </div>
-                </div>
-
-                <div class="dispense-dosage" style="margin-bottom: 16px;">
-                    <strong>Ghi chú bác sĩ:</strong>
-                    @(string.IsNullOrWhiteSpace(HistoryPreviewPrescription.Notes) ? "Không có ghi chú" : HistoryPreviewPrescription.Notes)
-
-                    @if (HistoryPreviewMeta is not null && !string.IsNullOrWhiteSpace(HistoryPreviewMeta.Notes))
-                    {
-                        <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cbd9e6;">
-                            <strong>Ghi chú cấp phát:</strong> @HistoryPreviewMeta.Notes
-                        </div>
+                    <span> Bạn có thể bấm nút <strong>Tìm kiếm</strong> ở trên để tra cứu đơn
+                        <strong>#@LookupHistoryPrescriptionId</strong> từ hệ thống.</span>
                     }
                 </div>
-
+            }
+        else
+            {
                 <div class="table-scroll">
                     <table class="data-table">
+
                         <thead>
                             <tr>
-                                <th>STT</th>
-                                <th>Tên thuốc & Hàm lượng</th>
-                                <th>Đơn vị</th>
-                                <th>Hướng dẫn sử dụng</th>
-                                <th style="text-align: center;">Số lượng</th>
-                                <th style="text-align: right;">Đơn giá</th>
+                                <th>Mã đơn</th>
+                                <th>Hồ sơ khám</th>
+                                <th>Số lượng</th>
+                                <th>Thời gian cấp phát</th>
+                                <th>Ghi chú</th>
+                                <th>Trạng thái</th>
+                                <th>Thao tác</th>
                             </tr>
                         </thead>
+
                         <tbody>
-                            @{ var index = 1; }
-                            @foreach (var d in HistoryPreviewPrescription.Details)
+                            @foreach (var item in FilteredHistory)
                             {
-                                <tr @key="d.Id">
-                                    <td>@(index++)</td>
-                                    <td><strong>@d.MedicationName</strong></td>
-                                    <td>@d.Unit</td>
-                                    <td>@d.Dosage</td>
-                                    <td style="text-align: center;"><strong>@d.Quantity</strong></td>
-                                    <td style="text-align: right;">@PharmacistDisplay.Money(d.UnitPrice)</td>
+                                var isNew = NewlyDispensedPrescriptionId.HasValue && item.PrescriptionId ==
+                                            NewlyDispensedPrescriptionId.Value;
+
+                                <tr @key="item.PrescriptionId" class="@(isNew ? "clinic-row-new" : "")">
+                                    <td>
+                                        <strong>#@item.PrescriptionId</strong>
+                                        @if (isNew)
+                                        {
+                                            <span class="clinic-badge-new">Mới</span>
+                                        }
+                                    </td>
+                                    <td>@(item.MedicalRecordId > 0 ? $"#{item.MedicalRecordId}" : "—")</td>
+                                    <td><strong>@item.Quantity</strong></td>
+                                    <td>@(item.DispensedAt == default ? "Đã cấp phát" : PharmacistDisplay.DateText(item.DispensedAt))
+                                    </td>
+                                    <td>@(string.IsNullOrWhiteSpace(item.Notes) ? "—" : item.Notes)</td>
+                                    <td>
+                                        <span class="admin-tag success">Đã cấp phát</span>
+                                    </td>
+                                    <td>
+                                        <button type="button" class="button-outline" disabled="@Busy"
+                                                @onclick="() => PreviewHistoryItemAsync(item)">
+                                            Xem lại đơn
+                                        </button>
+                                    </td>
                                 </tr>
                             }
+
                         </tbody>
                     </table>
                 </div>
 
-                <div class="doctor-actions" style="justify-content: flex-end; margin-top: 18px;">
-                    <button type="button" class="button-outline" @onclick="CloseHistoryPreview">
-                        Đóng
-                    </button>
-                </div>
-            </section>
+            }
 
-        </ClinicDetailModal>
-    }
+        </section>
 
+        @* ==================== HISTORY PREVIEW MODAL ==================== *@
 
+        @if (HistoryPreviewPrescription is not null)
+        {
+            <ClinicDetailModal Title="@($"Chi tiết đơn thuốc đã cấp phát #{HistoryPreviewPrescription.Id}")"
+                               OnClose="CloseHistoryPreview" ShowCloseButton="true">
 
-    <style>
+                <section class="panel">
+                    <div class="panel-head">
+                        <div>
+                            <h2>Đơn thuốc #@HistoryPreviewPrescription.Id</h2>
+                            <p>
+                                Hồ sơ khám #@HistoryPreviewPrescription.MedicalRecordId
+                                · Ngày kê: @PharmacistDisplay.DateText(HistoryPreviewPrescription.CreatedAt)
+                                @if (HistoryPreviewMeta is not null && HistoryPreviewMeta.DispensedAt != default)
+                                {
+                                    <span> · Cấp phát: @PharmacistDisplay.DateText(HistoryPreviewMeta.DispensedAt)</span>
+                                }
+                            </p>
+                        </div>
 
-                .rx-lookup-row {
-            display: grid;
-            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
-            gap: 14px;
-            align-items: end;
+                        <span class="admin-tag success">✓ Đã cấp phát</span>
+                    </div>
+
+                    <div class="patient-detail-grid" style="margin-bottom: 14px;">
+                        <div>
+                            <span>Mã đơn thuốc</span>
+                            <strong>#@HistoryPreviewPrescription.Id</strong>
+                        </div>
+                        <div>
+                            <span>Số loại thuốc</span>
+                            <strong>@HistoryPreviewPrescription.Details.Count loại</strong>
+                        </div>
+                        <div>
+                            <span>Tổng số lượng cấp</span>
+                            <strong>@HistoryPreviewPrescription.Details.Sum(d => (long)d.Quantity)</strong>
+                        </div>
+                        <div>
+                            <span>Tổng tiền thuốc</span>
+                            <strong>@PharmacistDisplay.Money(HistoryPreviewPrescription.TotalAmount)</strong>
+                        </div>
+                    </div>
+
+                    <div class="dispense-dosage" style="margin-bottom: 16px;">
+                        <strong>Ghi chú bác sĩ:</strong>
+                        @(string.IsNullOrWhiteSpace(HistoryPreviewPrescription.Notes) ? "Không có ghi chú" :
+                HistoryPreviewPrescription.Notes)
+
+                        @if (HistoryPreviewMeta is not null && !string.IsNullOrWhiteSpace(HistoryPreviewMeta.Notes))
+                        {
+                            <div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cbd9e6;">
+                                <strong>Ghi chú cấp phát:</strong> @HistoryPreviewMeta.Notes
+                            </div>
+                        }
+                    </div>
+
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>STT</th>
+                                    <th>Tên thuốc & Hàm lượng</th>
+                                    <th>Đơn vị</th>
+                                    <th>Hướng dẫn sử dụng</th>
+                                    <th style="text-align: center;">Số lượng</th>
+                                    <th style="text-align: right;">Đơn giá</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{
+                                    var index = 1;
+                                }
+                                @foreach (var d in HistoryPreviewPrescription.Details)
+                                {
+                                    <tr @key="d.Id">
+                                        <td>@(index++)</td>
+                                        <td><strong>@d.MedicationName</strong></td>
+                                        <td>@d.Unit</td>
+                                        <td>@d.Dosage</td>
+                                        <td style="text-align: center;"><strong>@d.Quantity</strong></td>
+                                        <td style="text-align: right;">@PharmacistDisplay.Money(d.UnitPrice)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="doctor-actions" style="justify-content: flex-end; margin-top: 18px;">
+                        <button type="button" class="button-outline" @onclick="CloseHistoryPreview">
+                            Đóng
+                        </button>
+                    </div>
+                </section>
+
+            </ClinicDetailModal>
         }
 
-        .rx-lookup-field {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            margin: 0;
-            font-size: 13px;
-            font-weight: 600;
-            color: #1e3a5f;
-        }
 
-        .rx-lookup-field .admin-input {
-            height: 42px;
-            box-sizing: border-box;
-        }
 
-        .rx-lookup-action {
-            display: flex;
-            align-items: flex-end;
-        }
-
-        .rx-lookup-btn {
-            height: 42px;
-            padding: 0 22px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            white-space: nowrap;
-        }
-
-        @@media (max-width: 900px) {
+        <style>
             .rx-lookup-row {
-                grid-template-columns: 1fr;
+                display: grid;
+                grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
+                gap: 14px;
+                align-items: end;
+            }
+
+            .rx-lookup-field {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                margin: 0;
+                font-size: 13px;
+                font-weight: 600;
+                color: #1e3a5f;
+            }
+
+            .rx-lookup-field .admin-input {
+                height: 42px;
+                box-sizing: border-box;
+            }
+
+            .rx-lookup-action {
+                display: flex;
+                align-items: flex-end;
             }
 
             .rx-lookup-btn {
-                width: 100%;
+                height: 42px;
+                padding: 0 22px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                white-space: nowrap;
             }
-        }
 
-        /* Sub-form soạn thuốc của dược sĩ */
-        .dispense-split-table tbody tr.rx-info-row td {
-            border-bottom: none !important;
-            padding-bottom: 10px;
-            vertical-align: middle;
-        }
+            @@media (max-width: 900px) {
+                .rx-lookup-row {
+                    grid-template-columns: 1fr;
+                }
 
-        .dispense-split-table tbody tr.rx-prep-row td {
-            border-bottom: 1px solid #e0e9f2;
-        }
+                .rx-lookup-btn {
+                    width: 100%;
+                }
+            }
 
-        .pharmacist-subform {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 14px;
-            background: #f4f8fc;
-            border: 1px solid #dce7f2;
-            border-radius: 10px;
-            padding: 10px 16px;
-            transition: all 0.2s ease;
-        }
+            /* Sub-form soạn thuốc của dược sĩ */
+            .dispense-split-table tbody tr.rx-info-row td {
+                border-bottom: none !important;
+                padding-bottom: 10px;
+                vertical-align: middle;
+            }
 
-        .pharmacist-subform.is-verified {
-            background: #f2fbf7;
-            border-color: #bfe3d1;
-        }
+            .dispense-split-table tbody tr.rx-prep-row td {
+                border-bottom: 1px solid #e0e9f2;
+            }
 
-        .subform-title {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            color: #153a60;
-            font-size: 13.5px;
-            white-space: nowrap;
-        }
+            .pharmacist-subform {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 14px;
+                background: #f4f8fc;
+                border: 1px solid #dce7f2;
+                border-radius: 10px;
+                padding: 10px 16px;
+                transition: all 0.2s ease;
+            }
 
-        .subform-controls {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 18px;
-        }
+            .pharmacist-subform.is-verified {
+                background: #f2fbf7;
+                border-color: #bfe3d1;
+            }
 
-        .subform-field {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
+            .subform-title {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                color: #153a60;
+                font-size: 13.5px;
+                white-space: nowrap;
+            }
 
-        .subform-field>label:not(.subform-verify-pill) {
-            font-size: 13px;
-            color: #56738e;
-            white-space: nowrap;
-            margin: 0;
-        }
+            .subform-controls {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 18px;
+            }
 
-        .subform-select {
-            min-width: 245px;
-            height: 36px;
-            padding: 4px 10px;
-            font-size: 13px;
-            background-color: #fff;
-        }
+            .subform-field {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
 
-        .subform-qty-group {
-            display: inline-flex;
-            align-items: center;
-            background: #fff;
-            border: 1px solid #cbd9e6;
-            border-radius: 6px;
-            overflow: hidden;
-            height: 36px;
-        }
+            .subform-field>label:not(.subform-verify-pill) {
+                font-size: 13px;
+                color: #56738e;
+                white-space: nowrap;
+                margin: 0;
+            }
 
-        .subform-qty-input {
-            width: 64px !important;
-            height: 100% !important;
-            border: none !important;
-            border-radius: 0 !important;
-            text-align: center;
-            font-weight: 700;
-            color: #153a60;
-            padding: 0 6px !important;
-            box-shadow: none !important;
-        }
+            .subform-select {
+                min-width: 245px;
+                height: 36px;
+                padding: 4px 10px;
+                font-size: 13px;
+                background-color: #fff;
+            }
 
-        .subform-unit-addon {
-            padding: 0 10px;
-            font-size: 12.5px;
-            color: #56738e;
-            background: #f8fbff;
-            border-left: 1px solid #e0e9f2;
-            height: 100%;
-            display: flex;
-            align-items: center;
-        }
+            .subform-qty-group {
+                display: inline-flex;
+                align-items: center;
+                background: #fff;
+                border: 1px solid #cbd9e6;
+                border-radius: 6px;
+                overflow: hidden;
+                height: 36px;
+            }
 
-        .subform-verify-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            height: 36px;
-            padding: 0 14px;
-            border-radius: 7px;
-            border: 1px solid #cbd9e6;
-            background: #fff;
-            color: #456987;
-            font-size: 13px;
-            font-weight: 500;
-            cursor: pointer;
-            user-select: none;
-            transition: all 0.15s ease;
-            margin: 0;
-        }
+            .subform-qty-input {
+                width: 64px !important;
+                height: 100% !important;
+                border: none !important;
+                border-radius: 0 !important;
+                text-align: center;
+                font-weight: 700;
+                color: #153a60;
+                padding: 0 6px !important;
+                box-shadow: none !important;
+            }
 
-        .subform-verify-pill input[type="checkbox"] {
-            accent-color: #169c68;
-            width: 16px;
-            height: 16px;
-            margin: 0;
-            cursor: pointer;
-        }
+            .subform-unit-addon {
+                padding: 0 10px;
+                font-size: 12.5px;
+                color: #56738e;
+                background: #f8fbff;
+                border-left: 1px solid #e0e9f2;
+                height: 100%;
+                display: flex;
+                align-items: center;
+            }
 
-        .subform-verify-pill.checked {
-            background: #e6f7ef;
-            border-color: #9ad8bc;
-            color: #157347;
-            font-weight: 600;
-        }
+            .subform-verify-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                height: 36px;
+                padding: 0 14px;
+                border-radius: 7px;
+                border: 1px solid #cbd9e6;
+                background: #fff;
+                color: #456987;
+                font-size: 13px;
+                font-weight: 500;
+                cursor: pointer;
+                user-select: none;
+                transition: all 0.15s ease;
+                margin: 0;
+            }
 
-        .dispense-metrics {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-        }
+            .subform-verify-pill input[type="checkbox"] {
+                accent-color: #169c68;
+                width: 16px;
+                height: 16px;
+                margin: 0;
+                cursor: pointer;
+            }
 
-        .dispense-line {
-            padding: 20px;
-            margin: 16px 0;
-            border: 1px solid #dce7f2;
-            border-radius: 12px;
-            background: #fff;
-        }
+            .subform-verify-pill.checked {
+                background: #e6f7ef;
+                border-color: #9ad8bc;
+                color: #157347;
+                font-weight: 600;
+            }
 
-        .dispense-line-heading {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 15px;
-            color: #244d72;
-        }
-
-        .dispense-line-heading>div>strong {
-            font-size: 15px;
-        }
-
-        .dispense-count {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            gap: 6px;
-        }
-
-        .dispense-count small {
-            color: #8299ae;
-            font-size: 11px;
-        }
-
-        .dispense-count strong {
-            font-size: 22px !important;
-        }
-
-        .dispense-progress {
-            height: 7px;
-            overflow: hidden;
-            background: #edf2f8;
-            border-radius: 10px;
-            margin: 14px 0;
-        }
-
-        .dispense-progress>div {
-            height: 100%;
-            background: #247ab9;
-            border-radius: 10px;
-            transition: width .2s;
-        }
-
-        .dispense-dosage {
-            color: #56738e;
-            background: #f1f6fc;
-            padding: 12px 14px;
-            border-radius: 8px;
-            font-size: 12px;
-            line-height: 1.65;
-        }
-
-        .dispense-batch-table {
-            min-width: 650px;
-        }
-
-        .dispense-quantity {
-            width: 85px;
-        }
-
-        .dispense-blocked-row {
-            background: #fff8f8;
-        }
-
-        .dispense-verification {
-            display: flex;
-            align-items: flex-start;
-            gap: 10px;
-            padding: 14px;
-            margin-top: 16px;
-            border: 1px solid #dce7f2;
-            border-radius: 8px;
-            background: #f8fbff;
-            font-size: 13px;
-            color: #456987;
-            line-height: 1.6;
-        }
-
-        .dispense-verification input {
-            accent-color: #1769aa;
-            width: 17px;
-            height: 17px;
-            flex-shrink: 0;
-        }
-
-        .dispense-notice {
-            padding: 14px 16px;
-            margin: 14px 0;
-            border: 1px solid #dce7f2;
-            border-radius: 9px;
-            font-size: 12px;
-            line-height: 1.7;
-        }
-
-        .dispense-notice.warning {
-            background: #fff8e8;
-            border-color: #eeddb5;
-            color: #997221;
-        }
-
-        .dispense-notice.info {
-            background: #f0f7fd;
-            border-color: #dce9f6;
-            color: #527a9e;
-        }
-
-        .dispense-notice.success {
-            background: #ecf8f1;
-            border-color: #cfe8db;
-            color: #25805f;
-        }
-
-        .dispense-green {
-            color: #25805f;
-        }
-
-        .dispense-orange {
-            color: #b47b20;
-        }
-
-        .dispense-red {
-            color: #bc4141 !important;
-        }
-
-        @@media (max-width: 900px) {
             .dispense-metrics {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
+                grid-template-columns: repeat(4, minmax(0, 1fr));
             }
-        }
 
-        @@media (max-width: 550px) {
             .dispense-line {
-                padding: 12px;
+                padding: 20px;
+                margin: 16px 0;
+                border: 1px solid #dce7f2;
+                border-radius: 12px;
+                background: #fff;
             }
 
             .dispense-line-heading {
-                flex-wrap: wrap;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 15px;
+                color: #244d72;
             }
-        }
-    </style>
+
+            .dispense-line-heading>div>strong {
+                font-size: 15px;
+            }
+
+            .dispense-count {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-end;
+                gap: 6px;
+            }
+
+            .dispense-count small {
+                color: #8299ae;
+                font-size: 11px;
+            }
+
+            .dispense-count strong {
+                font-size: 22px !important;
+            }
+
+            .dispense-progress {
+                height: 7px;
+                overflow: hidden;
+                background: #edf2f8;
+                border-radius: 10px;
+                margin: 14px 0;
+            }
+
+            .dispense-progress>div {
+                height: 100%;
+                background: #247ab9;
+                border-radius: 10px;
+                transition: width .2s;
+            }
+
+            .dispense-dosage {
+                color: #56738e;
+                background: #f1f6fc;
+                padding: 12px 14px;
+                border-radius: 8px;
+                font-size: 12px;
+                line-height: 1.65;
+            }
+
+            .dispense-batch-table {
+                min-width: 650px;
+            }
+
+            .dispense-quantity {
+                width: 85px;
+            }
+
+            .dispense-blocked-row {
+                background: #fff8f8;
+            }
+
+            .dispense-verification {
+                display: flex;
+                align-items: flex-start;
+                gap: 10px;
+                padding: 14px;
+                margin-top: 16px;
+                border: 1px solid #dce7f2;
+                border-radius: 8px;
+                background: #f8fbff;
+                font-size: 13px;
+                color: #456987;
+                line-height: 1.6;
+            }
+
+            .dispense-verification input {
+                accent-color: #1769aa;
+                width: 17px;
+                height: 17px;
+                flex-shrink: 0;
+            }
+
+            .dispense-notice {
+                padding: 14px 16px;
+                margin: 14px 0;
+                border: 1px solid #dce7f2;
+                border-radius: 9px;
+                font-size: 12px;
+                line-height: 1.7;
+            }
+
+            .dispense-notice.warning {
+                background: #fff8e8;
+                border-color: #eeddb5;
+                color: #997221;
+            }
+
+            .dispense-notice.info {
+                background: #f0f7fd;
+                border-color: #dce9f6;
+                color: #527a9e;
+            }
+
+            .dispense-notice.success {
+                background: #ecf8f1;
+                border-color: #cfe8db;
+                color: #25805f;
+            }
+
+            .dispense-green {
+                color: #25805f;
+            }
+
+            .dispense-orange {
+                color: #b47b20;
+            }
+
+            .dispense-red {
+                color: #bc4141 !important;
+            }
+
+            @@media (max-width: 900px) {
+                .dispense-metrics {
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                }
+            }
+
+            @@media (max-width: 550px) {
+                .dispense-line {
+                    padding: 12px;
+                }
+
+                .dispense-line-heading {
+                    flex-wrap: wrap;
+                }
+            }
+        </style>
 
 @code {
 
@@ -969,6 +970,8 @@
     private List<HistoryItem> History = [];
 
     private Guid? PreparationVersion;
+
+    private int? NewlyDispensedPrescriptionId;
 
     private int LookupId;
 
@@ -1010,7 +1013,7 @@
     private string? PreparationSuccess;
     private string? DispenseSuccess;
 
-        private string HistorySearch = "";
+    private string HistorySearch = "";
     private DateTime? HistoryDateInput = null;
     private DateTime? AppliedHistoryDate = null;
     private string? HistoryLookupError;
@@ -1140,7 +1143,8 @@
                     : (prescription.Notes ?? "")
             };
 
-            if (AppliedHistoryDate.HasValue && item.DispensedAt != default && item.DispensedAt.Date != AppliedHistoryDate.Value.Date)
+            if (AppliedHistoryDate.HasValue && item.DispensedAt != default && item.DispensedAt.Date !=
+AppliedHistoryDate.Value.Date)
             {
                 AppliedHistoryDate = null;
                 HistoryDateInput = null;
@@ -1861,14 +1865,18 @@
             Dirty = false;
             SavedReady = false;
 
+            NewlyDispensedPrescriptionId = id;
+
             History.RemoveAll(h => h.PrescriptionId == id);
             History.Insert(0, new HistoryItem
             {
                 PrescriptionId = id,
+                MedicalRecordId = Selected.MedicalRecordId,
                 Quantity = result.Sum(d => (long)d.QuantityDispensed),
                 DispensedAt = CompletedAt.Value,
                 Notes = CompletedNotes
             });
+
 
             Pending.RemoveAll(p => p.Id == id);
             DispenseSuccess = $"Cấp phát đơn thuốc #{id} thành công.";
@@ -2298,19 +2306,18 @@
 
             SavedReady = false;
 
-            History.RemoveAll(h => h.PrescriptionId == id);
+            NewlyDispensedPrescriptionId = id;
 
+            History.RemoveAll(h => h.PrescriptionId == id);
             History.Insert(0, new HistoryItem
             {
                 PrescriptionId = id,
-
-                Quantity = result.Sum(
-                    d => (long)d.QuantityDispensed),
-
+                MedicalRecordId = Selected.MedicalRecordId,
+                Quantity = result.Sum(d => (long)d.QuantityDispensed),
                 DispensedAt = CompletedAt.Value,
-
                 Notes = CompletedNotes
             });
+
 
             Pending.RemoveAll(p => p.Id == id);
 
@@ -2577,14 +2584,18 @@
             Dirty = false;
             SavedReady = false;
 
+            NewlyDispensedPrescriptionId = id;
+
             History.RemoveAll(h => h.PrescriptionId == id);
             History.Insert(0, new HistoryItem
             {
                 PrescriptionId = id,
+                MedicalRecordId = Selected.MedicalRecordId,
                 Quantity = result.Sum(d => (long)d.QuantityDispensed),
                 DispensedAt = CompletedAt.Value,
                 Notes = CompletedNotes
             });
+
 
             Pending.RemoveAll(p => p.Id == id);
             DispenseSuccess = $"Cấp phát đơn thuốc #{id} thành công.";

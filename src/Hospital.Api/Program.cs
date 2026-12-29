@@ -465,7 +465,7 @@ app.MapHub<ClinicRealtimeHub>(
     "/hubs/clinic",
     options =>
     {
-        options.CloseOnAuthenticationExpiration = true;
+        options.CloseOnAuthenticationExpiration = false;
     });
 
 app.Run();

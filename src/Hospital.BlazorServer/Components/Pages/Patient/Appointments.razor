@@ -399,11 +399,17 @@
 
                     @foreach (var item in PagedAppointments)
                     {
-                        <tr @key="item.Id">
+                        var isNew = NewlyCreatedAppointmentId.HasValue && item.Id == NewlyCreatedAppointmentId.Value;
+
+                        <tr @key="item.Id" class="@(isNew ? "clinic-row-new" : "")">
 
                             <td>
 
                                 <strong>#@item.Id</strong>
+                                @if (isNew)
+                                {
+                                    <span class="clinic-badge-new">Mới</span>
+                                }
 
                                 @if (item.IsFollowUp)
                                 {
@@ -490,7 +496,7 @@
 
                             </td>
 
-                           @* ==================== STATUS ==================== *@
+                            @* ==================== STATUS ==================== *@
 
                             <td>
 
@@ -737,6 +743,10 @@
 
     private const int PageSize = 8;
 
+    private int? NewlyCreatedAppointmentId;
+
+
+
     private readonly (string Key, string Label)[] Filters =
     [
         ("", "Tất cả"),
@@ -820,13 +830,14 @@
                 (double)PageSize));
 
     private IEnumerable<AppointmentRow> PagedAppointments =>
-        FilteredAppointments
+    NewItemHighlightHelper
+        .PinNewFirst(FilteredAppointments, x => x.Id, NewlyCreatedAppointmentId)
+        .Skip(
+            (Math.Min(CurrentPage, TotalPages) - 1)
+            * PageSize)
+        .Take(PageSize);
 
-            .Skip(
-                (Math.Min(CurrentPage, TotalPages) - 1)
-                * PageSize)
 
-            .Take(PageSize);
 
     // ==================== INITIALIZATION ====================
 
@@ -1020,10 +1031,26 @@
 
                 .ToList();
 
-            CurrentPage = Math.Clamp(
-                CurrentPage,
-                1,
-                TotalPages);
+            if (FollowUpQueryAppointmentId is int targetApptId &&
+                targetApptId > 0 &&
+                FollowUpQueryTab != "follow-up")
+            {
+                StatusFilter = "";
+                var index = FilteredAppointments.FindIndex(x => x.Id == targetApptId);
+                if (index >= 0)
+                {
+                    CurrentPage = (index / PageSize) + 1;
+                    NewlyCreatedAppointmentId = targetApptId;
+                }
+            }
+            else
+            {
+                CurrentPage = Math.Clamp(
+                    CurrentPage,
+                    1,
+                    TotalPages);
+            }
+
         }
         catch (Exception ex)
         {
@@ -1043,6 +1070,8 @@
 
     private async Task OpenBooking()
     {
+        NewlyCreatedAppointmentId = null;
+
         if (Saving ||
             ShowBooking ||
             OpeningBooking)
@@ -1098,15 +1127,21 @@
 
     private async Task OnAppointmentSavedAsync()
     {
+        var wasCreating = RescheduleTarget is null;
         Error = null;
-
         StatusFilter = "Booked";
-
         CurrentPage = 1;
-
         await LoadAsync();
-
+        if (wasCreating)
+        {
+            NewlyCreatedAppointmentId = Appointment
+            .Where(x => IsStatus(x, "Booked") && !x.IsFollowUp)
+            .OrderByDescending(x => x.Id)
+            .Select(x => (int?)x.Id)
+            .FirstOrDefault();
+        }
     }
+
 
     // ==================== ROOM HISTORY ====================
 
@@ -1315,11 +1350,15 @@
             StringComparison.OrdinalIgnoreCase);
     }
 
+    private static DateTime VietnamToday =>
+        DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;
+
     private static bool CanPatientChangeAppointment(
-    AppointmentRow item) =>
-    !item.IsFollowUp &&
-    IsStatus(item, "Booked") &&
-    item.AppointmentDate > DateTimeOffset.UtcNow;
+        AppointmentRow item) =>
+        IsStatus(item, "Booked") &&
+        item.AppointmentDate.ToOffset(TimeSpan.FromHours(7)).Date > VietnamToday;
+
+
 
 
     private static string StatusLabel(string status)

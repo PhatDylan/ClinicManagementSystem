@@ -9,7 +9,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Hospital.Application.Users;
 
-public sealed class UserManagementService(IUserManagementRepository repo, IPasswordHasher passwordHasher, IMapper mapper) : IUserManagementService
+public sealed class UserManagementService(
+    IUserManagementRepository repo,
+    IPasswordHasher passwordHasher,
+    IMapper mapper,
+    ICacheService cache) : IUserManagementService
+
 {
     private static readonly string[] StaffRoles =
     [
@@ -286,6 +291,14 @@ public sealed class UserManagementService(IUserManagementRepository repo, IPassw
                             : "Tạo tài khoản nhân viên thành công.");
 
                 }, ct);
+
+            if (roleName == "Doctor")
+            {
+                await cache.RemoveAsync("doctors:all");
+            }
+
+
+
         }
         catch (DoctorLinkConflictException)
         {
@@ -378,6 +391,11 @@ public sealed class UserManagementService(IUserManagementRepository repo, IPassw
 
         await repo.SaveChangesAsync(ct);
 
+        if (user.Doctor is not null)
+        {
+            await cache.RemoveAsync("doctors:all");
+        }
+
         return ApiResponse<UserDto>.Ok(
             MapUser(user),
             "Cập nhật nhân viên thành công.");
@@ -431,6 +449,11 @@ public sealed class UserManagementService(IUserManagementRepository repo, IPassw
         }
 
         await repo.SaveChangesAsync(ct);
+
+        if (user.Doctor is not null)
+        {
+            await cache.RemoveAsync("doctors:all");
+        }
 
         return ApiResponse<UserDto>.Ok(
             MapUser(user),

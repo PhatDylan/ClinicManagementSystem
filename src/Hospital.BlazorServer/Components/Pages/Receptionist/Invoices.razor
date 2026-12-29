@@ -15,31 +15,34 @@
 
 <PageTitle>Lập hóa đơn – An Nhiên</PageTitle>
 
-<SectionHeader
-    Title="Lập hóa đơn"
-    Subtitle="Tìm bệnh nhân, kiểm tra chi phí và lập hóa đơn thanh toán" />
+<SectionHeader Title="Lập hóa đơn" Subtitle="Tìm bệnh nhân, kiểm tra chi phí và lập hóa đơn thanh toán" />
 
-<RealTimeRefresh
-    Events="InvoicesChanged,PaymentsChanged,AppointmentsChanged,PrescriptionsChanged"
-    OnChanged="RefreshPendingAsync" />
+<RealTimeRefresh Events="InvoicesChanged,PaymentsChanged,AppointmentsChanged,PrescriptionsChanged"
+                 OnChanged="RefreshPendingAsync" />
 
 @* ==================== THỐNG KÊ ==================== *@
 
 <div class="metric-grid">
 
     <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-@(Invoice is null
-                ? "Tổng tiền dự kiến"
-                : "Tổng tiền hóa đơn")
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                @(Invoice is null
+                                ? "Tổng tiền dự kiến"
+                                : "Tổng tiền hóa đơn")
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <rect x="3" y="5" width="18" height="14" rx="2" />
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M6 12h1M17 12h1" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h1M17 12h1"/></svg>
-        </span>
-    </span>
 
-<b class="invoice-money">
+        <b class="invoice-money">
             @(Invoice is not null
                 ? Money(Invoice.TotalAmount)
                 : Preview is not null
@@ -47,20 +50,25 @@
                     : "—")
         </b>
 
-<small class="clinic-stat-description">Chi phí dự kiến của lượt khám</small>
-</div>
+        <small class="clinic-stat-description">Chi phí dự kiến của lượt khám</small>
+    </div>
 
     <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-green">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-Đã thanh toán
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Đã thanh toán
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="m8 12 3 3 5-6" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-        </span>
-    </span>
 
-<b class="invoice-money">
+        <b class="invoice-money">
             @(Invoice is not null
                 ? Money(Invoice.PaidAmount)
                 : Preview is not null
@@ -68,22 +76,27 @@
                     : "—")
         </b>
 
-<small class="clinic-stat-description">Khoản thanh toán đã ghi nhận</small>
-</div>
+        <small class="clinic-stat-description">Khoản thanh toán đã ghi nhận</small>
+    </div>
 
     <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-orange">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-@(Invoice is null
-                ? "Còn phải thu dự kiến"
-                : "Còn phải thu")
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                @(Invoice is null
+                                ? "Còn phải thu dự kiến"
+                                : "Còn phải thu")
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <rect x="3" y="5" width="18" height="15" rx="2" />
+                    <path d="M21 10h-6a3 3 0 0 0 0 6h6M16 13h1" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M21 10h-6a3 3 0 0 0 0 6h6M16 13h1"/></svg>
-        </span>
-    </span>
 
-<b class="invoice-money">
+        <b class="invoice-money">
             @(Invoice is not null
                 ? Money(Invoice.RemainingAmount)
                 : Preview is not null
@@ -91,20 +104,25 @@
                     : "—")
         </b>
 
-<small class="clinic-stat-description">Số tiền dự kiến cần thu</small>
-</div>
+        <small class="clinic-stat-description">Số tiền dự kiến cần thu</small>
+    </div>
 
     <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-purple">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-Hóa đơn đang xem
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Hóa đơn đang xem
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                    <path d="M14 3v6h6M8 13h8M8 17h6" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
-        </span>
-    </span>
 
-<b>
+        <b>
             @(Invoice is not null
                 ? $"#{Invoice.Id}"
                 : Preview is not null
@@ -112,8 +130,8 @@ Hóa đơn đang xem
                     : "—")
         </b>
 
-<small class="clinic-stat-description">Hóa đơn hoặc bản xem trước</small>
-</div>
+        <small class="clinic-stat-description">Hóa đơn hoặc bản xem trước</small>
+    </div>
 
 </div>
 
@@ -132,10 +150,7 @@ Hóa đơn đang xem
             </p>
         </div>
 
-        <button type="button"
-                class="button-outline"
-                disabled="@(Busy || Loading)"
-                @onclick="RefreshPendingAsync">
+        <button type="button" class="button-outline" disabled="@(Busy || Loading)" @onclick="RefreshPendingAsync">
 
             Làm mới danh sách
 
@@ -143,50 +158,41 @@ Hóa đơn đang xem
 
     </div>
 
-<section class="clinic-ui-filter clinic-ui-workflow">
+    <section class="clinic-ui-filter clinic-ui-workflow">
 
-    <div class="clinic-ui-filter-header">
+        <div class="clinic-ui-filter-header">
 
-        <div>
-            <strong>Bộ lọc hóa đơn</strong>
-            <small>Tìm theo bệnh nhân, mã lịch khám hoặc mã hóa đơn</small>
+            <div>
+                <strong>Bộ lọc hóa đơn</strong>
+                <small>Tìm theo bệnh nhân, mã lịch khám hoặc mã hóa đơn</small>
+            </div>
+
+            <button type="button" class="button-outline" disabled="@Busy" @onclick="ResetInvoiceFilter">
+                Đặt lại bộ lọc
+            </button>
+
         </div>
 
-        <button type="button"
-                class="button-outline"
-                disabled="@Busy"
-                @onclick="ResetInvoiceFilter">
-            Đặt lại bộ lọc
-        </button>
+        <div class="clinic-ui-filter-grid">
 
-    </div>
+            <label>
+                Tìm kiếm hóa đơn
 
-<div class="clinic-ui-filter-grid">
+                <input class="admin-input" placeholder="Tên bệnh nhân, SĐT, HD123 hoặc LK123..." @bind="Search"
+                       @bind:event="oninput" disabled="@Busy" />
+            </label>
 
-    <label>
-        Tìm kiếm hóa đơn
+            <div class="clinic-ui-filter-action">
 
-        <input class="admin-input"
-               placeholder="Tên bệnh nhân, SĐT, HD123 hoặc LK123..."
-               @bind="Search"
-               @bind:event="oninput"
-               disabled="@Busy" />
-    </label>
+                <button type="button" class="button-primary" disabled="@Busy" @onclick="SearchCodeAsync">
+                    Tra cứu
+                </button>
 
-    <div class="clinic-ui-filter-action">
+            </div>
 
-        <button type="button"
-                class="button-primary"
-                disabled="@Busy"
-                @onclick="SearchCodeAsync">
-            Tra cứu
-        </button>
+        </div>
 
-    </div>
-
-</div>
-
-</section>
+    </section>
 
     <p class="small-muted" style="margin-top:10px">
 
@@ -258,8 +264,7 @@ Hóa đơn đang xem
 
                     @foreach (var item in FilteredAppointments)
                     {
-                        <tr @key="item.AppointmentId"
-                            class="@(SelectedAppointment?.AppointmentId ==
+                        <tr @key="item.AppointmentId" class="@(SelectedAppointment?.AppointmentId ==
                                 item.AppointmentId
                                     ? "invoice-selected-row"
                                     : "")">
@@ -290,9 +295,7 @@ Hóa đơn đang xem
 
                             <td>
 
-                                <button type="button"
-                                        class="button-primary"
-                                        disabled="@Busy"
+                                <button type="button" class="button-primary" disabled="@Busy"
                                         @onclick="() => SelectAppointmentAsync(item)">
 
                                     Chọn lịch khám
@@ -317,678 +320,637 @@ Hóa đơn đang xem
 
 @if (SelectedAppointment is not null || Invoice is not null || LoadingPreview)
 {
-<ClinicDetailModal
-    Title="Thông tin lập hóa đơn"
-    OnClose="CloseInvoiceModal"
-    CanClose="@(!Busy)"
-    ErrorMessage="@Error"
-    ShowCloseButton="true">
+    <ClinicDetailModal Title="Thông tin lập hóa đơn" OnClose="CloseInvoiceModal" CanClose="@(!Busy)" ErrorMessage="@Error"
+                       ShowCloseButton="true">
 
-<div class="clinic-modal-stack">
-@if (SelectedAppointment is not null)
-{
-    <section class="panel" style="margin-top:20px">
-
-        <div class="panel-head">
-
-            <div>
-                <h2>Thông tin bệnh nhân</h2>
-                <p>Kiểm tra đúng người trước khi lập hóa đơn.</p>
-            </div>
-
-        </div>
-
-        <div class="invoice-info-grid">
-
-            <div>
-
-                <span>Họ tên bệnh nhân</span>
-
-                <strong>@SelectedAppointment.PatientName</strong>
-
-            </div>
-
-            <div>
-
-                <span>Số điện thoại</span>
-
-                <strong>
-                    @(string.IsNullOrWhiteSpace(SelectedAppointment.PatientPhone)
-                        ? "Chưa cập nhật"
-                        : SelectedAppointment.PatientPhone)
-                </strong>
-
-            </div>
-
-            <div>
-
-                <span>Mã lịch khám</span>
-
-                <strong>#@SelectedAppointment.AppointmentId</strong>
-
-            </div>
-
-            <div>
-
-                <span>Thời gian hoàn tất</span>
-
-                <strong>
-                    @DateLabel(SelectedAppointment.CompletedAt)
-                </strong>
-
-            </div>
-
-        </div>
-
-        <div class="invoice-service-box">
-
-            <div class="invoice-service-header">
-
-                <div class="invoice-info-icon">
-
-                    <svg width="22"
-                         height="22"
-                         viewBox="0 0 24 24"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="1.8"
-                         stroke-linecap="round"
-                         stroke-linejoin="round">
-
-                        <rect x="5" y="4"
-                              width="14" height="17" rx="2" />
-
-                        <path d="M9 4V2h6v2" />
-
-                        <path d="M9 10h6" />
-
-                        <path d="M9 15h6" />
-
-                    </svg>
-
-                </div>
-
-                <div>
-
-                    <h3>Dịch vụ đã thực hiện</h3>
-
-                    <p>Thông tin đối chiếu từ hồ sơ khám.</p>
-
-                </div>
-
-            </div>
-
-            @if (SelectedAppointment.ServiceNames.Count == 0)
+        <div class="clinic-modal-stack">
+            @if (SelectedAppointment is not null)
             {
-                <p>Không có thông tin dịch vụ trong danh sách chờ.</p>
-            }
-            else
-            {
-                <div class="invoice-service-list">
+                <section class="panel" style="margin-top:20px">
 
-                    @foreach (var service in SelectedAppointment.ServiceNames)
-                    {
-                        <div class="invoice-service-item">
+                    <div class="panel-head">
 
-                            <span class="invoice-service-check">✓</span>
+                        <div>
+                            <h2>Thông tin bệnh nhân</h2>
+                            <p>Kiểm tra đúng người trước khi lập hóa đơn.</p>
+                        </div>
 
-                            <span>@service</span>
+                    </div>
+
+                    <div class="invoice-info-grid">
+
+                        <div>
+
+                            <span>Họ tên bệnh nhân</span>
+
+                            <strong>@SelectedAppointment.PatientName</strong>
 
                         </div>
-                    }
 
-                </div>
-            }
+                        <div>
 
-            <p class="small-muted" style="margin-top:14px">
+                            <span>Số điện thoại</span>
 
-                Các khoản thu chính thức được tính từ Backend.
-                Danh sách dịch vụ chỉ dùng để đối chiếu với hồ sơ khám.
+                            <strong>
+                                @(string.IsNullOrWhiteSpace(SelectedAppointment.PatientPhone)
+                                    ? "Chưa cập nhật"
+                                    : SelectedAppointment.PatientPhone)
+                            </strong>
 
-            </p>
+                        </div>
 
-        </div>
+                        <div>
 
-    </section>
-}
+                            <span>Mã lịch khám</span>
 
-@* ==================== LOADING PREVIEW ==================== *@
+                            <strong>#@SelectedAppointment.AppointmentId</strong>
 
-@if (LoadingPreview)
-{
-    <section class="panel" style="margin-top:20px">
+                        </div>
 
-        <div class="skeleton-line">
+                        <div>
 
-            Đang tính chi phí dự kiến từ Backend...
+                            <span>Thời gian hoàn tất</span>
 
-        </div>
+                            <strong>
+                                @DateLabel(SelectedAppointment.CompletedAt)
+                            </strong>
 
-    </section>
-}
-
-@* ==================== CHI PHÍ DỰ KIẾN ==================== *@
-
-@if (SelectedAppointment is not null &&
-     Preview is not null &&
-     Invoice is null)
-{
-    <section class="panel" style="margin-top:20px">
-
-        <div class="panel-head">
-
-            <div>
-
-                <h2>Chi tiết chi phí dự kiến</h2>
-
-                <p>
-
-                    Bệnh nhân @SelectedAppointment.PatientName
-                    – lịch khám #@SelectedAppointment.AppointmentId
-
-                </p>
-
-            </div>
-
-            <span class="admin-tag">
-
-                Chưa lập hóa đơn
-
-            </span>
-
-        </div>
-
-        <div class="table-scroll">
-
-            <table class="data-table">
-
-                <thead>
-
-                    <tr>
-
-                        <th>Loại chi phí</th>
-                        <th>Nội dung</th>
-                        <th>Số lượng</th>
-                        <th>Đơn giá</th>
-                        <th>Thành tiền</th>
-
-                    </tr>
-
-                </thead>
-
-                <tbody>
-
-                    @foreach (var detail in Preview.Details)
-                    {
-                        <tr>
-
-                            <td>
-
-                                <span class="admin-tag">
-                                    @ItemLabel(detail.ItemType)
-                                </span>
-
-                            </td>
-
-                            <td>
-                                <strong>@detail.Description</strong>
-                            </td>
-
-                            <td>@detail.Quantity</td>
-
-                            <td>@Money(detail.UnitPrice)</td>
-
-                            <td>
-
-                                <strong>
-                                    @Money(detail.LineTotal)
-                                </strong>
-
-                            </td>
-
-                        </tr>
-                    }
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-        <div class="invoice-total">
-
-            <div>
-
-                <span>Tiền khám</span>
-
-                <strong>
-                    @Money(PreviewAmount("0", "consultation"))
-                </strong>
-
-            </div>
-
-            <div>
-
-                <span>Tiền dịch vụ / xét nghiệm</span>
-
-                <strong>
-                    @Money(PreviewAmount("1", "service"))
-                </strong>
-
-            </div>
-
-            <div>
-
-                <span>Tiền thuốc</span>
-
-                <strong>
-                    @Money(PreviewAmount("2", "medication"))
-                </strong>
-
-            </div>
-
-            <div class="invoice-grand-total">
-
-                <span>Tổng tiền dự kiến</span>
-
-                <strong>@Money(Preview.TotalAmount)</strong>
-
-            </div>
-
-        </div>
-
-        <p class="small-muted" style="margin-top:16px">
-
-            Đây là chi phí dự kiến, chưa tạo hóa đơn và chưa thu tiền.
-            Phí khám chỉ xuất hiện khi Backend đã có dòng
-            Consultation tương ứng.
-
-        </p>
-
-        @if (!ShowCreateConfirm)
-        {
-            <div class="doctor-actions" style="margin-top:20px">
-
-                <button type="button"
-                        class="button-outline"
-                        disabled="@Busy"
-                        @onclick="RefreshPreviewAsync">
-
-                    Làm mới chi phí
-
-                </button>
-
-                <button type="button"
-                        class="button-primary"
-                        disabled="@(Busy || !AppointmentVerified)"
-                        @onclick="PrepareCreate">
-
-                    Xác nhận lập hóa đơn
-
-                </button>
-
-            </div>
-        }
-
-        @* ==================== XÁC NHẬN TẠO HÓA ĐƠN ==================== *@
-
-        @if (ShowCreateConfirm)
-        {
-            <div class="invoice-confirm-box">
-
-                <div class="invoice-service-header">
-
-                    <div class="invoice-info-icon">
-
-                        <svg width="22"
-                             height="22"
-                             viewBox="0 0 24 24"
-                             fill="none"
-                             stroke="currentColor"
-                             stroke-width="1.8"
-                             stroke-linecap="round"
-                             stroke-linejoin="round">
-
-                            <circle cx="12" cy="12" r="9" />
-
-                            <path d="m8 12 3 3 5-6" />
-
-                        </svg>
+                        </div>
 
                     </div>
 
-                    <div>
+                    <div class="invoice-service-box">
 
-                        <h3>Xác nhận tạo hóa đơn</h3>
+                        <div class="invoice-service-header">
 
-                        <p>Kiểm tra thông tin trước khi lập hóa đơn.</p>
+                            <div class="invoice-info-icon">
 
-                    </div>
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
 
-                </div>
+                                    <rect x="5" y="4" width="14" height="17" rx="2" />
 
-                <div class="invoice-confirm-grid">
+                                    <path d="M9 4V2h6v2" />
 
-                    <div>
+                                    <path d="M9 10h6" />
 
-                        <span>Bệnh nhân</span>
+                                    <path d="M9 15h6" />
 
-                        <strong>@SelectedAppointment.PatientName</strong>
+                                </svg>
 
-                    </div>
+                            </div>
 
-                    <div>
+                            <div>
 
-                        <span>Mã lịch khám</span>
+                                <h3>Dịch vụ đã thực hiện</h3>
 
-                        <strong>#@SelectedAppointment.AppointmentId</strong>
+                                <p>Thông tin đối chiếu từ hồ sơ khám.</p>
 
-                    </div>
+                            </div>
 
-                    <div>
+                        </div>
 
-                        <span>Tổng tiền dự kiến</span>
+                        @if (SelectedAppointment.ServiceNames.Count == 0)
+                        {
+                            <p>Không có thông tin dịch vụ trong danh sách chờ.</p>
+                        }
+                        else
+                        {
+                            <div class="invoice-service-list">
 
-                        <strong class="invoice-confirm-amount">
+                                @foreach (var service in SelectedAppointment.ServiceNames)
+                                {
+                                    <div class="invoice-service-item">
 
-                            @Money(Preview.TotalAmount)
+                                        <span class="invoice-service-check">✓</span>
 
-                        </strong>
+                                        <span>@service</span>
 
-                    </div>
+                                    </div>
+                                }
 
-                </div>
+                            </div>
+                        }
 
-                <p class="small-muted">
+                        <p class="small-muted" style="margin-top:14px">
 
-                    Hệ thống sẽ kiểm tra lại hồ sơ, dịch vụ và thuốc
-                    tại thời điểm lập hóa đơn. Tổng tiền chính thức
-                    có thể thay đổi nếu dữ liệu nguồn thay đổi.
-
-                </p>
-
-                <div class="invoice-auto-notice">
-
-                    <svg width="21"
-                         height="21"
-                         viewBox="0 0 24 24"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="1.8"
-                         stroke-linecap="round"
-                         stroke-linejoin="round">
-
-                        <circle cx="12" cy="12" r="9" />
-
-                        <path d="M12 11v5" />
-
-                        <path d="M12 8h.01" />
-
-                    </svg>
-
-                    <div>
-
-                        <strong>Tự động chuyển sang trang thu tiền</strong>
-
-                        <p>
-
-                            Sau khi tạo hóa đơn thành công,
-                            hệ thống sẽ mở trang thu tiền
-                            và chọn đúng hóa đơn vừa tạo.
+                            Các khoản thu chính thức được tính từ Backend.
+                            Danh sách dịch vụ chỉ dùng để đối chiếu với hồ sơ khám.
 
                         </p>
 
                     </div>
 
-                </div>
+                </section>
+            }
 
-                <div class="doctor-actions" style="margin-top:20px">
+            @* ==================== LOADING PREVIEW ==================== *@
 
-                    <button type="button"
-                            class="button-primary"
-                            disabled="@Busy"
-                            @onclick="CreateInvoiceAsync">
+            @if (LoadingPreview)
+            {
+                <section class="panel" style="margin-top:20px">
 
-                        @(Busy
-                            ? "Đang lập hóa đơn..."
-                            : "Đồng ý, tạo hóa đơn")
+                    <div class="skeleton-line">
 
-                    </button>
+                        Đang tính chi phí dự kiến từ Backend...
 
-                    <button type="button"
-                            class="button-outline"
-                            disabled="@Busy"
-                            @onclick="CancelCreate">
+                    </div>
 
-                        Quay lại
+                </section>
+            }
 
-                    </button>
+            @* ==================== CHI PHÍ DỰ KIẾN ==================== *@
 
-                </div>
+            @if (SelectedAppointment is not null &&
+                 Preview is not null &&
+                 Invoice is null)
+            {
+                <section class="panel" style="margin-top:20px">
 
-                @if (!string.IsNullOrWhiteSpace(Success))
-                {
-                    <div class="success-banner">@Success</div>
-                }
+                    <div class="panel-head">
 
-            </div>
-        }
+                        <div>
 
-    </section>
-}
+                            <h2>Chi tiết chi phí dự kiến</h2>
 
-@* ==================== TRA CỨU HÓA ĐƠN ĐÃ TẠO ==================== *@
+                            <p>
 
-@if (Invoice is not null)
-{
-    <Hospital.BlazorServer.Components.Shared.FollowUpAppointments
-        @key="Invoice.AppointmentId"
-        Actor="Receptionist"
-        SourceAppointmentId="@Invoice.AppointmentId" />
-    <section class="panel" style="margin-top:20px">
+                                Bệnh nhân @SelectedAppointment.PatientName
+                                – lịch khám #@SelectedAppointment.AppointmentId
 
-        <div class="panel-head">
+                            </p>
 
-            <div>
+                        </div>
 
-                <h2>Chi tiết hóa đơn #@Invoice.Id</h2>
+                        <span class="admin-tag">
 
-                <p>Lịch khám #@Invoice.AppointmentId</p>
+                            Chưa lập hóa đơn
 
-            </div>
+                        </span>
 
-            <span class="@InvoiceStatusClass(Invoice.Status)">
+                    </div>
 
-                @StatusLabel(Invoice.Status)
+                    <div class="table-scroll">
 
-            </span>
+                        <table class="data-table">
 
-        </div>
+                            <thead>
 
-        @if (Invoice.Details.Count == 0)
-        {
-            <div class="empty-table">
+                                <tr>
 
-                Hóa đơn chưa có chi tiết chi phí.
+                                    <th>Loại chi phí</th>
+                                    <th>Nội dung</th>
+                                    <th>Số lượng</th>
+                                    <th>Đơn giá</th>
+                                    <th>Thành tiền</th>
 
-            </div>
-        }
-        else
-        {
-            <div class="table-scroll">
+                                </tr>
 
-                <table class="data-table">
+                            </thead>
 
-                    <thead>
+                            <tbody>
 
-                        <tr>
+                                @foreach (var detail in Preview.Details)
+                                {
+                                    <tr>
 
-                            <th>Loại chi phí</th>
-                            <th>Nội dung</th>
-                            <th>Số lượng</th>
-                            <th>Đơn giá</th>
-                            <th>Thành tiền</th>
+                                        <td>
 
-                        </tr>
+                                            <span class="admin-tag">
+                                                @ItemLabel(detail.ItemType)
+                                            </span>
 
-                    </thead>
+                                        </td>
 
-                    <tbody>
+                                        <td>
+                                            <strong>@detail.Description</strong>
+                                        </td>
 
-                        @foreach (var detail in Invoice.Details)
-                        {
-                            <tr>
+                                        <td>@detail.Quantity</td>
 
-                                <td>
+                                        <td>@Money(detail.UnitPrice)</td>
 
-                                    <span class="admin-tag">
+                                        <td>
 
-                                        @ItemLabel(detail.ItemType)
+                                            <strong>
+                                                @Money(detail.LineTotal)
+                                            </strong>
 
-                                    </span>
+                                        </td>
 
-                                </td>
+                                    </tr>
+                                }
 
-                                <td>@detail.Description</td>
+                            </tbody>
 
-                                <td>@detail.Quantity</td>
+                        </table>
 
-                                <td>@Money(detail.UnitPrice)</td>
+                    </div>
 
-                                <td>
+                    <div class="invoice-total">
 
-                                    <strong>
-                                        @Money(detail.LineTotal)
-                                    </strong>
+                        <div>
 
-                                </td>
+                            <span>Tiền khám</span>
 
-                            </tr>
-                        }
+                            <strong>
+                                @Money(PreviewAmount("0", "consultation"))
+                            </strong>
 
-                    </tbody>
+                        </div>
 
-                </table>
+                        <div>
 
-            </div>
-        }
+                            <span>Tiền dịch vụ / xét nghiệm</span>
 
-        <div class="invoice-total">
+                            <strong>
+                                @Money(PreviewAmount("1", "service"))
+                            </strong>
 
-            <div>
+                        </div>
 
-                <span>Tổng tiền hóa đơn</span>
+                        <div>
 
-                <strong>@Money(Invoice.TotalAmount)</strong>
+                            <span>Tiền thuốc</span>
 
-            </div>
+                            <strong>
+                                @Money(PreviewAmount("2", "medication"))
+                            </strong>
 
-            <div>
+                        </div>
 
-                <span>Đã thanh toán</span>
+                        <div class="invoice-grand-total">
 
-                <strong>@Money(Invoice.PaidAmount)</strong>
+                            <span>Tổng tiền dự kiến</span>
 
-            </div>
+                            <strong>@Money(Preview.TotalAmount)</strong>
 
-            <div class="invoice-grand-total">
+                        </div>
 
-                <span>Còn phải thu</span>
+                    </div>
 
-                <strong>@Money(Invoice.RemainingAmount)</strong>
+                    <p class="small-muted" style="margin-top:16px">
 
-            </div>
-
-        </div>
-
-        @if (IsCancelled(Invoice.Status))
-        {
-            <div class="invoice-cancelled-notice">
-
-                Hóa đơn đã hủy. Không thể tiếp tục thanh toán.
-
-            </div>
-        }
-        else if (Invoice.RemainingAmount <= 0 ||
-                 IsPaid(Invoice.Status))
-        {
-            <div class="invoice-paid-notice">
-
-                <strong>
-                    @(Invoice.TotalAmount == 0m
-                        ? "✓ Hóa đơn không phát sinh khoản thu"
-                        : "✓ Hóa đơn đã thanh toán đầy đủ")
-                </strong>
-
-                <p>
-
-                    Hóa đơn đã hoàn tất.
-                    Chỉ được tra cứu thông tin và lịch sử thanh toán.
-
-                </p>
-
-            </div>
-        }
-        else
-        {
-            <div class="invoice-auto-notice">
-
-                <svg width="21"
-                     height="21"
-                     viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="1.8"
-                     stroke-linecap="round"
-                     stroke-linejoin="round">
-
-                    <circle cx="12" cy="12" r="9" />
-
-                    <path d="M12 11v5" />
-
-                    <path d="M12 8h.01" />
-
-                </svg>
-
-                <div>
-
-                    <strong>Hóa đơn đang chờ thanh toán</strong>
-
-                    <p>
-
-                        Có thể tra cứu hóa đơn này tại mục Thu tiền
-                        bằng mã #@Invoice.Id.
+                        Đây là chi phí dự kiến, chưa tạo hóa đơn và chưa thu tiền.
+                        Phí khám chỉ xuất hiện khi Backend đã có dòng
+                        Consultation tương ứng.
 
                     </p>
 
-                </div>
+                    @if (!ShowCreateConfirm)
+                    {
+                        <div class="doctor-actions" style="margin-top:20px">
 
-            </div>
-        }
+                            <button type="button" class="button-outline" disabled="@Busy" @onclick="RefreshPreviewAsync">
 
-        @* Không còn nút Chuyển sang thu tiền mặt *@
+                                Làm mới chi phí
 
-        <div class="doctor-actions" style="margin-top:20px">
+                            </button>
 
-            <button type="button"
-                    class="button-outline"
-                    disabled="@Busy"
-                    @onclick="RefreshInvoiceAsync">
+                            <button type="button" class="button-primary" disabled="@(Busy || !AppointmentVerified)"
+                                    @onclick="CreateInvoiceAsync">
 
-                Làm mới hóa đơn
+                                @(Busy ? "Đang lập hóa đơn..." : "Xác nhận lập hóa đơn")
 
-            </button>
+                            </button>
 
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(Success))
+                        {
+                            <div class="success-banner">@Success</div>
+                        }
+                    }
+
+                    @* ==================== XÁC NHẬN TẠO HÓA ĐƠN ==================== *@
+
+                    @if (ShowCreateConfirm)
+                    {
+                        <div class="invoice-confirm-box">
+
+                            <div class="invoice-service-header">
+
+                                <div class="invoice-info-icon">
+
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                         stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+
+                                        <circle cx="12" cy="12" r="9" />
+
+                                        <path d="m8 12 3 3 5-6" />
+
+                                    </svg>
+
+                                </div>
+
+                                <div>
+
+                                    <h3>Xác nhận tạo hóa đơn</h3>
+
+                                    <p>Kiểm tra thông tin trước khi lập hóa đơn.</p>
+
+                                </div>
+
+                            </div>
+
+                            <div class="invoice-confirm-grid">
+
+                                <div>
+
+                                    <span>Bệnh nhân</span>
+
+                                    <strong>@SelectedAppointment.PatientName</strong>
+
+                                </div>
+
+                                <div>
+
+                                    <span>Mã lịch khám</span>
+
+                                    <strong>#@SelectedAppointment.AppointmentId</strong>
+
+                                </div>
+
+                                <div>
+
+                                    <span>Tổng tiền dự kiến</span>
+
+                                    <strong class="invoice-confirm-amount">
+
+                                        @Money(Preview.TotalAmount)
+
+                                    </strong>
+
+                                </div>
+
+                            </div>
+
+                            <p class="small-muted">
+
+                                Hệ thống sẽ kiểm tra lại hồ sơ, dịch vụ và thuốc
+                                tại thời điểm lập hóa đơn. Tổng tiền chính thức
+                                có thể thay đổi nếu dữ liệu nguồn thay đổi.
+
+                            </p>
+
+                            <div class="invoice-auto-notice">
+
+                                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                     stroke-linecap="round" stroke-linejoin="round">
+
+                                    <circle cx="12" cy="12" r="9" />
+
+                                    <path d="M12 11v5" />
+
+                                    <path d="M12 8h.01" />
+
+                                </svg>
+
+                                <div>
+
+                                    <strong>Tự động chuyển sang trang thu tiền</strong>
+
+                                    <p>
+
+                                        Sau khi tạo hóa đơn thành công,
+                                        hệ thống sẽ mở trang thu tiền
+                                        và chọn đúng hóa đơn vừa tạo.
+
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                            <div class="doctor-actions" style="margin-top:20px">
+
+                                <button type="button" class="button-primary" disabled="@Busy" @onclick="CreateInvoiceAsync">
+
+                                    @(Busy
+                                        ? "Đang lập hóa đơn..."
+                                        : "Đồng ý, tạo hóa đơn")
+
+                                </button>
+
+                                <button type="button" class="button-outline" disabled="@Busy" @onclick="CancelCreate">
+
+                                    Quay lại
+
+                                </button>
+
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(Success))
+                            {
+                                <div class="success-banner">@Success</div>
+                            }
+
+                        </div>
+                    }
+
+                </section>
+            }
+
+            @* ==================== TRA CỨU HÓA ĐƠN ĐÃ TẠO ==================== *@
+
+            @if (Invoice is not null)
+            {
+                <Hospital.BlazorServer.Components.Shared.FollowUpAppointments @key="Invoice.AppointmentId" Actor="Receptionist"
+                                                                              SourceAppointmentId="@Invoice.AppointmentId" />
+                <section class="panel" style="margin-top:20px">
+
+                    <div class="panel-head">
+
+                        <div>
+
+                            <h2>Chi tiết hóa đơn #@Invoice.Id</h2>
+
+                            <p>Lịch khám #@Invoice.AppointmentId</p>
+
+                        </div>
+
+                        <span class="@InvoiceStatusClass(Invoice.Status)">
+
+                            @StatusLabel(Invoice.Status)
+
+                        </span>
+
+                    </div>
+
+                    @if (Invoice.Details.Count == 0)
+                    {
+                        <div class="empty-table">
+
+                            Hóa đơn chưa có chi tiết chi phí.
+
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="table-scroll">
+
+                            <table class="data-table">
+
+                                <thead>
+
+                                    <tr>
+
+                                        <th>Loại chi phí</th>
+                                        <th>Nội dung</th>
+                                        <th>Số lượng</th>
+                                        <th>Đơn giá</th>
+                                        <th>Thành tiền</th>
+
+                                    </tr>
+
+                                </thead>
+
+                                <tbody>
+
+                                    @foreach (var detail in Invoice.Details)
+                                    {
+                                        <tr>
+
+                                            <td>
+
+                                                <span class="admin-tag">
+
+                                                    @ItemLabel(detail.ItemType)
+
+                                                </span>
+
+                                            </td>
+
+                                            <td>@detail.Description</td>
+
+                                            <td>@detail.Quantity</td>
+
+                                            <td>@Money(detail.UnitPrice)</td>
+
+                                            <td>
+
+                                                <strong>
+                                                    @Money(detail.LineTotal)
+                                                </strong>
+
+                                            </td>
+
+                                        </tr>
+                                    }
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+                    }
+
+                    <div class="invoice-total">
+
+                        <div>
+
+                            <span>Tổng tiền hóa đơn</span>
+
+                            <strong>@Money(Invoice.TotalAmount)</strong>
+
+                        </div>
+
+                        <div>
+
+                            <span>Đã thanh toán</span>
+
+                            <strong>@Money(Invoice.PaidAmount)</strong>
+
+                        </div>
+
+                        <div class="invoice-grand-total">
+
+                            <span>Còn phải thu</span>
+
+                            <strong>@Money(Invoice.RemainingAmount)</strong>
+
+                        </div>
+
+                    </div>
+
+                    @if (IsCancelled(Invoice.Status))
+                    {
+                        <div class="invoice-cancelled-notice">
+
+                            Hóa đơn đã hủy. Không thể tiếp tục thanh toán.
+
+                        </div>
+                    }
+                    else if (Invoice.RemainingAmount <= 0 ||
+                             IsPaid(Invoice.Status))
+                    {
+                        <div class="invoice-paid-notice">
+
+                            <strong>
+                                @(Invoice.TotalAmount == 0m
+                                    ? "✓ Hóa đơn không phát sinh khoản thu"
+                                    : "✓ Hóa đơn đã thanh toán đầy đủ")
+                            </strong>
+
+                            <p>
+
+                                Hóa đơn đã hoàn tất.
+                                Chỉ được tra cứu thông tin và lịch sử thanh toán.
+
+                            </p>
+
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="invoice-auto-notice">
+
+                            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                 stroke-linecap="round" stroke-linejoin="round">
+
+                                <circle cx="12" cy="12" r="9" />
+
+                                <path d="M12 11v5" />
+
+                                <path d="M12 8h.01" />
+
+                            </svg>
+
+                            <div>
+
+                                <strong>Hóa đơn đang chờ thanh toán</strong>
+
+                                <p>
+
+                                    Có thể tra cứu hóa đơn này tại mục Thu tiền
+                                    bằng mã #@Invoice.Id.
+
+                                </p>
+
+                            </div>
+
+                        </div>
+                    }
+
+                    @* Không còn nút Chuyển sang thu tiền mặt *@
+
+                    <div class="doctor-actions" style="margin-top:20px">
+
+                        <button type="button" class="button-outline" disabled="@Busy" @onclick="RefreshInvoiceAsync">
+
+                            Làm mới hóa đơn
+
+                        </button>
+
+                    </div>
+
+                </section>
+            }
         </div>
-
-    </section>
-}
-</div>
-</ClinicDetailModal>
+    </ClinicDetailModal>
 }
 
 <style>
-
     .invoice-money {
         font-size: 19px !important;
         overflow-wrap: anywhere;
@@ -1039,7 +1001,7 @@ Hóa đơn đang xem
         margin-top: 20px;
     }
 
-    .invoice-info-grid > div {
+    .invoice-info-grid>div {
         display: flex;
         flex-direction: column;
         gap: 8px;
@@ -1141,7 +1103,7 @@ Hóa đơn đang xem
         margin-bottom: 16px;
     }
 
-    .invoice-confirm-grid > div {
+    .invoice-confirm-grid>div {
         display: flex;
         flex-direction: column;
         gap: 9px;
@@ -1181,7 +1143,7 @@ Hóa đơn đang xem
         border-radius: 12px;
     }
 
-    .invoice-total > div {
+    .invoice-total>div {
         display: flex;
         justify-content: space-between;
         gap: 16px;
@@ -1323,24 +1285,23 @@ Hóa đơn đang xem
             font-size: 17px;
         }
     }
-
 </style>
 
 @code {
-private void CloseInvoiceModal()
-{
-    if (Busy)
-        return;
+    private void CloseInvoiceModal()
+    {
+        if (Busy)
+            return;
 
-    SelectedAppointment = null;
-    Invoice = null;
-    Preview = null;
+        SelectedAppointment = null;
+        Invoice = null;
+        Preview = null;
 
-    ShowCreateConfirm = false;
-    AppointmentVerified = false;
+        ShowCreateConfirm = false;
+        AppointmentVerified = false;
 
-    Error = null;
-}
+        Error = null;
+    }
     private void ResetInvoiceFilter()
     {
         Search = "";
@@ -2014,8 +1975,6 @@ private void CloseInvoiceModal()
     private async Task CreateInvoiceAsync()
     {
         if (Busy ||
-
-            !ShowCreateConfirm ||
 
             SelectedAppointment is null ||
 

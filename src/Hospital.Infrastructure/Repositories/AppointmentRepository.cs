@@ -147,9 +147,12 @@ public sealed class AppointmentRepository(
     {
         return db.DoctorScheduleOverrides
             .AsNoTracking()
-            .Where(item => item.Date == date)
+            .Where(item =>
+                item.Date == date &&
+                item.StartTime < item.EndTime)
             .ToListAsync();
     }
+
 
     public Task<List<Appointment>> GetScheduleAppointmentsAsync(
         int scheduleId,
@@ -176,6 +179,26 @@ public sealed class AppointmentRepository(
             .OrderBy(item => item.AppointmentDate)
             .ToListAsync();
     }
+
+    public Task<List<DoctorScheduleOverride>> GetDoctorSubstituteOverridesAsync(
+    int doctorId,
+    DateOnly fromDate)
+    {
+        return db.DoctorScheduleOverrides
+            .AsNoTracking()
+            .Include(o => o.DoctorSchedule)
+            .Include(o => o.ConsultationRoom)
+            .Where(o =>
+                o.DoctorId == doctorId &&
+                o.Date >= fromDate &&
+                o.StartTime < o.EndTime &&
+                o.DoctorSchedule.IsActive &&
+                o.DoctorSchedule.DoctorId != doctorId)
+            .OrderBy(o => o.Date)
+            .ThenBy(o => o.StartTime)
+            .ToListAsync();
+    }
+
 
     // ==================== APPOINTMENT QUERY ====================
 

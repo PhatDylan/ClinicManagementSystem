@@ -171,11 +171,16 @@ public sealed class ClinicChangeNotificationFilter(IHubContext<ClinicRealtimeHub
 
                         break;
                     }
-
+                    
+                case "user":
                 case "users":
                 case "adminusers":
                     {
                         Add("UsersChanged", Groups(Admin));
+
+                        Add("DoctorsChanged", Groups(Admin, Receptionist));
+
+                        Add("AppointmentsChanged", Groups(Admin, Receptionist));
 
                         break;
                     }
@@ -225,6 +230,8 @@ public sealed class ClinicChangeNotificationFilter(IHubContext<ClinicRealtimeHub
                 case "doctors":
                     {
                         Add("UsersChanged", Groups(Admin));
+
+                        Add("DoctorsChanged", Groups(Admin, Receptionist));
 
                         Add("AppointmentsChanged",
                             Groups(Admin, Receptionist, Doctor));

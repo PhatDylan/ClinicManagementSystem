@@ -112,10 +112,13 @@
                 {
                     @foreach (var shift in TodaySchedules)
                     {
-                        <span class="ddb-shift-badge">
+                        var ended = IsShiftEnded(shift);
+                        <span class="ddb-shift-badge @(ended ? "ended" : "")">
                             📍 @ScheduleRoom(shift) · @ScheduleTime(shift)
+                            @(ended ? " · Đã kết thúc ca" : "")
                         </span>
                     }
+
                 }
             </div>
 
@@ -207,6 +210,9 @@
 
                     @foreach (var shift in TodaySchedules)
                     {
+                        var ended = IsShiftEnded(shift);
+                        var ongoing = IsShiftOngoing(shift);
+
                         <div class="ddb-shift-row">
                             <span>
                                 @ShiftLabel(shift.StartTime)
@@ -214,13 +220,35 @@
                                 — @ScheduleRoom(shift)
                             </span>
 
-                            <span class="ddb-shift-status @(shift.ConsultationRoomId.HasValue ? "assigned" : "unassigned")">
-                                @(shift.ConsultationRoomId.HasValue
-                                    ? "Đã phân phòng"
-                                    : "Chưa phân phòng")
-                            </span>
+                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+                                @if (ended)
+                                {
+                                    <span class="ddb-shift-status ended">
+                                        Đã kết thúc ca
+                                    </span>
+                                }
+                                else if (ongoing)
+                                {
+                                    <span class="ddb-shift-status ongoing">
+                                        Đang trong ca
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="ddb-shift-status upcoming">
+                                        Sắp tới
+                                    </span>
+                                }
+
+                                <span class="ddb-shift-status @(shift.ConsultationRoomId.HasValue ? "assigned" : "unassigned")">
+                                    @(shift.ConsultationRoomId.HasValue
+                                        ? "Đã phân phòng"
+                                        : "Chưa phân phòng")
+                                </span>
+                            </div>
                         </div>
                     }
+
                 }
             </div>
 
@@ -230,7 +258,7 @@
                     Đang tải lịch khám...
                 </div>
             }
-            else if (TodayAppointments.Count == 0)
+            else if (ActiveTodayAppointments.Count == 0)
             {
                 <div class="empty-table">
                     Chưa có bệnh nhân đặt lịch trong hôm nay.
@@ -238,7 +266,7 @@
             }
             else
             {
-                @foreach (var item in TodayAppointments.Take(8))
+                @foreach (var item in ActiveTodayAppointments.Take(8))
                 {
                     <article @key="item.Id" class="ddb-appointment">
 
@@ -496,7 +524,7 @@
 
     </div>
 
-        @* ==================== SHORTCUTS ==================== *@
+    @* ==================== SHORTCUTS ==================== *@
 
     <section class="panel">
 
@@ -577,6 +605,27 @@
 </div>
 
 <style>
+    
+    .ddb-shift-badge.ended {
+        border-color: #ffffff45;
+        background: #ffffff1f;
+        color: #e6f1fc;
+    }
+
+    .ddb-shift-status.ended {
+        background: #eef2f6;
+        color: #5b7085;
+    }
+
+    .ddb-shift-status.ongoing {
+        background: #e3f1fd;
+        color: #155c98;
+    }
+
+    .ddb-shift-status.upcoming {
+        background: #f0ebfe;
+        color: #6b42b8;
+    }
 
     .ddb-shortcuts {
         display: grid;
@@ -649,6 +698,7 @@
         width: 100%;
         gap: 4px;
     }
+
     .ddb-shortcut-body strong,
     .ddb-shortcut-body small {
         width: 100%;
@@ -782,7 +832,7 @@
         gap: 10px;
     }
 
-    .ddb-shift-row > span:first-child {
+    .ddb-shift-row>span:first-child {
         min-width: 0;
         overflow-wrap: anywhere;
     }
@@ -1152,24 +1202,27 @@
     // ==================== TODAY ====================
 
     private List<AppointmentWorkflowRow> TodayAppointments =>
-        Appointments
+    Appointments
+        .Where(x => x.IsToday && x.Status != "cancelled")
+        .OrderBy(x => x.AppointmentDate)
+        .ThenBy(x => x.Id)
+        .ToList();
 
-            .Where(x => x.IsToday && x.Status != "cancelled")
+    private List<AppointmentWorkflowRow> ActiveTodayAppointments => TodayAppointments
+        .Where(x => x.Status is not ("completed" or "missed"))
+        .ToList();
 
-            .OrderBy(x => x.AppointmentDate)
 
-            .ThenBy(x => x.Id)
-
-            .ToList();
 
     private List<DoctorScheduleRow> TodaySchedules =>
-        DoctorSchedules
-            .Where(schedule =>
-                schedule.IsActive &&
-                schedule.DayOfWeek == VietnamNow.DayOfWeek)
-            .OrderBy(schedule => schedule.StartTime)
-            .ThenBy(schedule => schedule.EndTime)
-            .ToList();
+    DoctorSchedules
+        .Where(schedule =>
+            schedule.IsActive &&
+            schedule.DayOfWeek == VietnamNow.DayOfWeek)
+        .OrderBy(schedule => schedule.StartTime)
+        .ThenBy(schedule => schedule.EndTime)
+        .ToList();
+
 
     private int WaitingCount =>
         TodayAppointments.Count(x => x.Status == "waiting");
@@ -1463,6 +1516,19 @@
             : schedule.ClinicRoom;
     }
 
+    private static bool IsShiftEnded(DoctorScheduleRow schedule)
+    {
+        var nowTime = TimeOnly.FromDateTime(VietnamNow.DateTime);
+        return nowTime >= schedule.EndTime;
+    }
+
+    private static bool IsShiftOngoing(DoctorScheduleRow schedule)
+    {
+        var nowTime = TimeOnly.FromDateTime(VietnamNow.DateTime);
+        return nowTime >= schedule.StartTime && nowTime < schedule.EndTime;
+    }
+
+
     private async Task StartAsync(int appointmentId)
     {
         if (Busy || Loading)
@@ -1532,5 +1598,6 @@
         public int? ConsultationRoomId { get; set; }
 
         public string? ClinicRoom { get; set; }
+        @* public DateOnly? EffectiveFrom { get; set; } *@
     }
 }

@@ -96,4 +96,16 @@ public interface INotificationRepository
         int userId,
         DateTime readAtUtc,
         CancellationToken ct = default);
+    
+    Task AddScheduleNoSubstituteApprovedNotificationsAsync(
+    int? originalDoctorUserId,
+    int scheduleId,
+    string originalDoctorName,
+    string roomName,
+    DateOnly date,
+    TimeOnly startTime,
+    TimeOnly endTime,
+    int affectedAppointmentCount,
+    CancellationToken ct = default);
+
 }

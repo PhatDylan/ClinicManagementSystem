@@ -513,13 +513,20 @@
 
                         @* ==================== SUMMARY ==================== *@
 
+                        
+                        var visibleSchedules = Schedules
+    .Where(s => !DismissedSchedulesByDate.TryGetValue(s.Id, out var offDate)
+                || offDate != NextScheduledDate(s))
+    .ToList();
+
+
                         <div class="pp-schedule-metrics">
 
                             <div class="pp-schedule-metric blue">
 
                                 <span>Ca làm việc</span>
 
-                                <strong>@Schedules.Count</strong>
+                                <strong>@visibleSchedules.Count</strong>
 
                                 <small>Ca hoạt động hằng tuần</small>
 
@@ -529,7 +536,7 @@
 
                                 <span>Đã phân phòng</span>
 
-                                <strong>@AssignedScheduleCount</strong>
+                                <strong>@visibleSchedules.Count(HasRoom)</strong>
 
                                 <small>Ca đã có phòng khám</small>
 
@@ -539,13 +546,14 @@
 
                                 <span>Chưa phân phòng</span>
 
-                                <strong>@UnassignedScheduleCount</strong>
+                                <strong>@visibleSchedules.Count(x => !HasRoom(x))</strong>
 
                                 <small>Ca chưa nhận đặt lịch mới</small>
 
                             </div>
 
                         </div>
+
 
                         @* ==================== WEEKLY SCHEDULE TABLE ==================== *@
 
@@ -575,7 +583,7 @@
 
                                 <tbody>
 
-                                    @foreach (var schedule in Schedules)
+                                    @foreach (var schedule in visibleSchedules)
                                     {
                                         var isToday =
                                             schedule.DayOfWeek ==
@@ -605,27 +613,43 @@
                                                     </div>
                                                 }
 
+                                                @if (schedule.IsSubstitute)
+                                                {
+                                                    <div>
+                                                        <span class="pp-today-badge" style="background:#fff0c2;color:#8a5d13;">
+                                                            Trực thay
+                                                        </span>
+                                                    </div>
+                                                }
+
                                             </td>
 
                                             <td>
-
                                                 <strong>
-
-                                                    @(NextScheduledDate(
-                                                        schedule.DayOfWeek)
+                                                    @(NextScheduledDate(schedule)
                                                         .ToString(
                                                             "dd/MM/yyyy",
                                                             CultureInfo.InvariantCulture))
-
                                                 </strong>
 
                                                 <div>
-
-                                                    <small>Ca gần nhất</small>
-
+                                                    <small>
+                                                        @if (IsTodayShiftEnded(schedule))
+                                                        {
+                                                            <span>Đã qua giờ làm việc</span>
+                                                        }
+                                                        else if (isToday)
+                                                        {
+                                                            <span>Diễn ra hôm nay</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span>Ca gần nhất</span>
+                                                        }
+                                                    </small>
                                                 </div>
-
                                             </td>
+
 
                                             <td>
 
@@ -697,6 +721,7 @@
                                             <td>
                                                 @{
                                                     var absenceState = GetScheduleAbsenceState(schedule);
+                                                    var shiftEndedToday = IsTodayShiftEnded(schedule);
                                                 }
 
                                                 @if (absenceState.Status == "approved")
@@ -710,6 +735,13 @@
                                                     <button type="button" class="pp-absence-button is-pending" disabled
                                                             title="Đã gửi yêu cầu báo bận, đang chờ Admin điều phối">
                                                         ⏳ Chờ duyệt (@absenceState.DateLabel)
+                                                    </button>
+                                                }
+                                                else if (shiftEndedToday)
+                                                {
+                                                    <button type="button" class="pp-absence-button is-ended" disabled
+                                                            title="Ca làm việc hôm nay đã kết thúc">
+                                                        Đã kết thúc ca
                                                     </button>
                                                 }
                                                 else
@@ -730,8 +762,8 @@
 
                                                     </button>
                                                 }
-
                                             </td>
+
 
 
                                         </tr>
@@ -1133,7 +1165,8 @@
         cursor: not-allowed !important;
         opacity: 1 !important;
     }
-        /* ==================== SCHEDULE METRICS ==================== */
+
+    /* ==================== SCHEDULE METRICS ==================== */
 
     #staff-profile-page .pp-schedule-metrics {
         display: grid;
@@ -1568,6 +1601,14 @@
         font-size: 12.5px;
         color: #2c5e4b;
     }
+
+    #staff-profile-page .pp-absence-button.is-ended {
+        background: #f1f5f9 !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #64748b !important;
+        cursor: not-allowed !important;
+        opacity: 1 !important;
+    }
 </style>
 
 @code {
@@ -1640,6 +1681,16 @@
 
             .Date;
 
+    private static DateTimeOffset VietnamNow =>
+    DateTimeOffset.UtcNow.ToOffset(ClinicRoomUi.VietnamOffset);
+
+    private static bool IsTodayShiftEnded(ClinicScheduleRow schedule)
+    {
+        var now = VietnamNow;
+        return schedule.DayOfWeek == now.DayOfWeek &&
+               TimeOnly.FromDateTime(now.DateTime) >= schedule.EndTime;
+    }
+
     private int AssignedScheduleCount =>
         Schedules.Count(HasRoom);
 
@@ -1692,6 +1743,7 @@
 
     private readonly Dictionary<int, DateOnly> LocalPendingAbsences = new();
     private readonly HashSet<string> DismissedNoticeIds = new();
+    private readonly Dictionary<int, DateOnly> DismissedSchedulesByDate = new();
     private List<DoctorNotificationItem> DoctorNotifications = [];
 
     private sealed class DoctorInboxModel
@@ -1719,11 +1771,20 @@
     private static bool IsAbsenceApprovedNotice(DoctorNotificationItem n)
     {
         var text = $"{n.Kind} {n.Title} {n.Message}".ToLowerInvariant();
+
+        if (text.Contains("được điều phối trực thay") ||
+            text.Contains("phân công trực thay") ||
+            n.Kind.Contains("substitute", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         return text.Contains("điều phối") ||
                text.Contains("trực thay") ||
                text.Contains("dispatch") ||
                (text.Contains("báo bận") && (text.Contains("duyệt") || text.Contains("xác nhận")));
     }
+
 
     private async Task DismissApprovedAbsenceAsync()
     {
@@ -1731,20 +1792,34 @@
         {
             DismissedNoticeIds.Add(banner.Id);
             LocalPendingAbsences.Remove(banner.TargetId);
-            await SavePendingAbsencesToStorageAsync();
 
+            var matched = Schedules.FirstOrDefault(s =>
+                s.Id == banner.TargetId ||
+                banner.Message.Contains($"#{s.Id}") ||
+                banner.Message.Contains($"{s.StartTime:HH:mm}"));
+
+            if (matched is not null)
+            {
+                var offDate = ExtractDateFromText(banner.Message)
+                              ?? NextScheduledDate(matched);
+                DismissedSchedulesByDate[matched.Id] = offDate;
+            }
+
+            await SavePendingAbsencesToStorageAsync();
+            StateHasChanged();
 
             try
             {
                 var token = await GetTokenAsync();
-                await Api.PatchAsync<bool>($"api/notifications/{banner.Id}/read", null, token);
+                var rawId = banner.Id.Contains(':') ? banner.Id.Split(':').Last() : banner.Id;
+                await Api.PatchAsync<bool>($"api/notifications/{rawId}/read", null, token);
             }
             catch
             {
-                // Bỏ qua nếu endpoint đánh dấu đã đọc khác tên, UI vẫn ẩn ngay lập tức
             }
         }
     }
+
 
     private (string Status, string DateLabel) GetScheduleAbsenceState(ClinicScheduleRow schedule)
     {
@@ -1760,7 +1835,7 @@
 
         if (approvedNotice is not null)
         {
-            var d = ExtractDateFromText(approvedNotice.Message) ?? NextScheduledDate(schedule.DayOfWeek);
+            var d = ExtractDateFromText(approvedNotice.Message) ?? NextScheduledDate(schedule);
             return ("approved", d.ToString("dd/MM"));
         }
 
@@ -1804,6 +1879,13 @@ d))
     private string PendingStorageKey =>
     $"annhien_doctor_pending_absences_{Profiles?.ProfileId ?? 0}";
 
+    private string DismissedSchedulesStorageKey =>
+        $"annhien_doctor_dismissed_schedules_{Profiles?.ProfileId ?? 0}";
+
+    private string DismissedNoticesStorageKey =>
+    $"annhien_doctor_dismissed_notices_{Profiles?.ProfileId ?? 0}";
+
+
     private async Task LoadPendingAbsencesFromStorageAsync()
     {
         if (Profiles?.ProfileId is not > 0)
@@ -1830,10 +1912,46 @@ today)
                     }
                 }
             }
+
+            // THÊM ĐOẠN ĐỌC CA ĐÃ XÓA NÀY:
+            var dismissedJson = await JS.InvokeAsync<string?>("localStorage.getItem", DismissedSchedulesStorageKey);
+            if (!string.IsNullOrWhiteSpace(dismissedJson))
+            {
+                var savedDismissed = JsonSerializer.Deserialize<Dictionary<int, string>>(dismissedJson);
+                if (savedDismissed is not null)
+                {
+                    var today = DateOnly.FromDateTime(VietnamToday);
+                    DismissedSchedulesByDate.Clear();
+                    foreach (var kv in savedDismissed)
+                    {
+                        if (DateOnly.TryParseExact(kv.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                            && d >= today)
+                        {
+                            DismissedSchedulesByDate[kv.Key] = d;
+                        }
+                    }
+                }
+            }
+
+            var noticesJson = await JS.InvokeAsync<string?>("localStorage.getItem", DismissedNoticesStorageKey);
+            if (!string.IsNullOrWhiteSpace(noticesJson))
+            {
+                var noticeIds = JsonSerializer.Deserialize<List<string>>(noticesJson);
+                if (noticeIds is not null)
+                {
+                    DismissedNoticeIds.Clear();
+                    foreach (var id in noticeIds)
+                    {
+                        if (!string.IsNullOrWhiteSpace(id))
+                            DismissedNoticeIds.Add(id);
+                    }
+                }
+            }
+
+
         }
         catch
         {
-            // Bỏ qua nếu trình duyệt chặn storage
         }
     }
 
@@ -1847,15 +1965,22 @@ today)
             var dict = LocalPendingAbsences.ToDictionary(
                 kv => kv.Key,
                 kv => kv.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            await JS.InvokeVoidAsync("localStorage.setItem", PendingStorageKey, JsonSerializer.Serialize(dict));
 
-            var json = JsonSerializer.Serialize(dict);
-            await JS.InvokeVoidAsync("localStorage.setItem", PendingStorageKey, json);
+            var dismissedDict = DismissedSchedulesByDate.ToDictionary(
+                kv => kv.Key,
+                kv => kv.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+            await JS.InvokeVoidAsync("localStorage.setItem", DismissedSchedulesStorageKey, JsonSerializer.Serialize(dismissedDict));
+
+            await JS.InvokeVoidAsync("localStorage.setItem", DismissedNoticesStorageKey,
+JsonSerializer.Serialize(DismissedNoticeIds.TakeLast(100).ToList()));
+
         }
         catch
         {
-            // Bỏ qua nếu trình duyệt chặn storage
         }
     }
+
 
 
 
@@ -2165,15 +2290,16 @@ today)
                $"{schedule.EndTime:HH:mm}";
     }
 
-    private DateOnly NextScheduledDate(DayOfWeek day)
+    private DateOnly NextScheduledDate(ClinicScheduleRow schedule)
     {
-        var today = DateOnly.FromDateTime(VietnamToday);
-        var daysUntilShift =
-            ((int)day - (int)today.DayOfWeek + 7) % 7;
+        if (schedule.IsSubstitute && schedule.SubstituteDate.HasValue)
+            return schedule.SubstituteDate.Value;
 
-        return today.AddDays(
-            daysUntilShift == 0 ? 7 : daysUntilShift);
+        var today = DateOnly.FromDateTime(VietnamToday);
+        var daysUntilShift = ((int)schedule.DayOfWeek - (int)today.DayOfWeek + 7) % 7;
+        return today.AddDays(daysUntilShift);
     }
+
 
     private string AbsenceDateLabel
     {
@@ -2190,15 +2316,18 @@ today)
         }
     }
 
-    private void OpenAbsenceDialog(
-        ClinicScheduleRow schedule)
+    private void OpenAbsenceDialog(ClinicScheduleRow schedule)
     {
+        if (IsTodayShiftEnded(schedule))
+            return;
+
         AbsenceSchedule = schedule;
-        AbsenceDate = NextScheduledDate(schedule.DayOfWeek)
+        AbsenceDate = NextScheduledDate(schedule)
             .ToDateTime(TimeOnly.MinValue);
         AbsenceReason = "";
         AbsenceError = null;
     }
+
 
     private void CloseAbsenceDialog()
     {
@@ -2230,6 +2359,14 @@ today)
             AbsenceError = "Ngày xin nghỉ không thể ở trong quá khứ.";
             return;
         }
+
+        if (requestedDate == DateOnly.FromDateTime(VietnamToday) && TimeOnly.FromDateTime(VietnamNow.DateTime) >=
+AbsenceSchedule.EndTime)
+        {
+            AbsenceError = "Ca làm việc hôm nay đã kết thúc, không thể xin nghỉ.";
+            return;
+        }
+
 
         if (requestedDate.DayOfWeek != AbsenceSchedule.DayOfWeek)
         {

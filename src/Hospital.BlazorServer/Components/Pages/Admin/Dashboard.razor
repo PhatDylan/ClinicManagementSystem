@@ -15,8 +15,8 @@
 <PageTitle>Admin Dashboard – An Nhiên</PageTitle>
 
 <RealTimeRefresh
-    Events="AppointmentsChanged,PrescriptionsChanged,MedicationsChanged,StockChanged,InvoicesChanged,PaymentsChanged"
-    OnChanged="OnRealtimeChangedAsync" />
+Events="AppointmentsChanged,PrescriptionsChanged,MedicationsChanged,StockChanged,InvoicesChanged,PaymentsChanged"
+OnChanged="OnRealtimeChangedAsync" />
 
 <div class="admin-dashboard-v10">
 
@@ -80,8 +80,7 @@
                 một cách chủ động, thuận tiện.
             </p>
 
-            <a href="/admin/reports"
-               class="admin-hero-button">
+            <a href="/admin/reports" class="admin-hero-button">
 
                 Xem báo cáo chi tiết
 
@@ -95,17 +94,10 @@
 
             <div class="admin-hero-summary-icon">
 
-                <svg width="28"
-                     height="28"
-                     viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="1.8"
-                     stroke-linecap="round"
-                     stroke-linejoin="round">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                     stroke-linecap="round" stroke-linejoin="round">
 
-                    <rect x="3" y="5"
-                          width="18" height="16" rx="2" />
+                    <rect x="3" y="5" width="18" height="16" rx="2" />
 
                     <path d="M16 3v4M8 3v4M3 10h18" />
 
@@ -123,14 +115,13 @@
 
                 <strong>
 
-                    @(Loading
-                        ? "..."
-                        : Model is null
-                            ? "—"
-                            : FormatNumber(
-                                Model.Appointments.TotalAppointments))
-
+                    @(Model is not null
+                        ? FormatNumber(Model.Appointments.TotalAppointments)
+                        : Loading
+                            ? "..."
+                            : "—")
                 </strong>
+
 
                 <small>
 
@@ -154,7 +145,7 @@
        LOADING AND ERROR
        ===================================================== *@
 
-    @if (Loading)
+    @if (Loading && Model is null)
     {
         <section class="panel dashboard-loading-panel">
 
@@ -164,22 +155,25 @@
 
         </section>
     }
-    else if (!string.IsNullOrWhiteSpace(Error))
+    else if (!string.IsNullOrWhiteSpace(Error) && Model is null)
     {
         <section class="panel dashboard-loading-panel">
             <div class="error-banner">@Error</div>
-            <button type="button"
-                    class="button-outline"
-                    @onclick="LoadAsync">
+            <button type="button" class="button-outline" @onclick="LoadAsync">
                 Thử lại
             </button>
         </section>
     }
     else if (Model is not null)
     {
-        @* =====================================================
-           OVERVIEW
-           ===================================================== *@
+
+        <div class="dashboard-smooth-body @(Loading ? "is-updating" : "")">
+            @if (!string.IsNullOrWhiteSpace(Error))
+            {
+                <div class="error-banner" style="margin-bottom:16px">@Error</div>
+            }
+
+        </div>
 
         <div class="dashboard-overview-heading">
 
@@ -231,17 +225,10 @@
 
                     <span class="clinic-stat-icon">
 
-                        <svg width="20"
-                             height="20"
-                             viewBox="0 0 24 24"
-                             fill="none"
-                             stroke="currentColor"
-                             stroke-width="1.8"
-                             stroke-linecap="round"
-                             stroke-linejoin="round">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
 
-                            <rect x="3" y="5"
-                                  width="18" height="16" rx="2" />
+                            <rect x="3" y="5" width="18" height="16" rx="2" />
 
                             <path d="M16 3v4M8 3v4M3 10h18M8 14h2M14 14h2" />
 
@@ -275,14 +262,8 @@
 
                     <span class="clinic-stat-icon">
 
-                        <svg width="20"
-                             height="20"
-                             viewBox="0 0 24 24"
-                             fill="none"
-                             stroke="currentColor"
-                             stroke-width="1.8"
-                             stroke-linecap="round"
-                             stroke-linejoin="round">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
 
                             <circle cx="12" cy="12" r="9" />
 
@@ -316,14 +297,8 @@
 
                     <span class="clinic-stat-icon">
 
-                        <svg width="20"
-                             height="20"
-                             viewBox="0 0 24 24"
-                             fill="none"
-                             stroke="currentColor"
-                             stroke-width="1.8"
-                             stroke-linecap="round"
-                             stroke-linejoin="round">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
 
                             <circle cx="12" cy="12" r="9" />
 
@@ -358,17 +333,10 @@
 
                     <span class="clinic-stat-icon">
 
-                        <svg width="20"
-                             height="20"
-                             viewBox="0 0 24 24"
-                             fill="none"
-                             stroke="currentColor"
-                             stroke-width="1.8"
-                             stroke-linecap="round"
-                             stroke-linejoin="round">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                             stroke-linecap="round" stroke-linejoin="round">
 
-                            <rect x="3" y="5"
-                                  width="18" height="14" rx="2" />
+                            <rect x="3" y="5" width="18" height="14" rx="2" />
 
                             <circle cx="12" cy="12" r="3" />
 
@@ -416,8 +384,7 @@
 
                     </div>
 
-                    <a href="/admin/reports"
-                       class="plain-link">
+                    <a href="/admin/reports" class="plain-link">
                         Chi tiết →
                     </a>
 
@@ -480,8 +447,7 @@
 
                         <div class="dashboard-chart-scroll">
 
-                            <div class="dashboard-chart-content"
-                                 style="@ChartWidthStyle">
+                            <div class="dashboard-chart-content" style="@ChartWidthStyle">
 
                                 <div class="dashboard-chart-gridlines">
 
@@ -492,22 +458,17 @@
 
                                 </div>
 
-                                <div class="dashboard-chart-bars"
-                                     role="list"
-                                     aria-label="Biểu đồ tiền thực thu">
+                                <div class="dashboard-chart-bars" role="list" aria-label="Biểu đồ tiền thực thu">
 
                                     @foreach (var day in RevenueDays)
                                     {
-                                        <div class="dashboard-chart-day"
-                                             @key="day.Date"
-                                             role="listitem"
+                                        <div class="dashboard-chart-day" @key="day.Date" role="listitem"
                                              title="@($"{day.Date:dd/MM/yyyy}: {FormatMoney(day.Amount)}")"
                                              aria-label="@($"{day.Date:dd/MM/yyyy}: {FormatMoney(day.Amount)}")">
 
                                             <div class="dashboard-chart-track">
 
-                                                <div class="dashboard-chart-fill"
-                                                     style="@BarStyle(day.Amount)">
+                                                <div class="dashboard-chart-fill" style="@BarStyle(day.Amount)">
                                                 </div>
 
                                             </div>
@@ -646,8 +607,7 @@
 
                         </div>
 
-                        <a href="/admin/medication-stock"
-                           class="plain-link">
+                        <a href="/admin/medication-stock" class="plain-link">
                             Chi tiết →
                         </a>
 
@@ -671,8 +631,8 @@
                             <span>Sắp hết / dưới ngưỡng</span>
 
                             <span class="@StockBadgeClass(
-                                Model.Medications.LowStockCount,
-                                "warning")">
+                                  Model.Medications.LowStockCount,
+                                  "warning")">
 
                                 @FormatNumber(
                                     Model.Medications.LowStockCount)
@@ -686,8 +646,8 @@
                             <span>Hết tồn khả dụng</span>
 
                             <span class="@StockBadgeClass(
-                                Model.Medications.OutOfStockCount,
-                                "danger")">
+                                  Model.Medications.OutOfStockCount,
+                                  "danger")">
 
                                 @FormatNumber(
                                     Model.Medications.OutOfStockCount)
@@ -701,8 +661,8 @@
                             <span>Đã hết hàng thực tế</span>
 
                             <span class="@StockBadgeClass(
-                                Model.Medications.PhysicalOutOfStockCount,
-                                "danger")">
+                                  Model.Medications.PhysicalOutOfStockCount,
+                                  "danger")">
 
                                 @FormatNumber(
                                     Model.Medications.PhysicalOutOfStockCount)
@@ -721,8 +681,8 @@
                             </span>
 
                             <span class="@StockBadgeClass(
-                                Model.Medications.ExpiringSoonCount,
-                                "warning")">
+                                  Model.Medications.ExpiringSoonCount,
+                                  "warning")">
 
                                 @ExpiryCountText(
                                     Model.Medications.ExpiringSoonCount)
@@ -736,8 +696,8 @@
                             <span>Đã hết hạn</span>
 
                             <span class="@StockBadgeClass(
-                                Model.Medications.ExpiredCount,
-                                "danger")">
+                                  Model.Medications.ExpiredCount,
+                                  "danger")">
 
                                 @ExpiryCountText(
                                     Model.Medications.ExpiredCount)
@@ -751,8 +711,8 @@
                             <span>Chưa xác minh HSD</span>
 
                             <span class="@StockBadgeClass(
-                                Model.Medications.UnverifiedCount,
-                                "neutral")">
+                                  Model.Medications.UnverifiedCount,
+                                  "neutral")">
 
                                 @ExpiryCountText(
                                     Model.Medications.UnverifiedCount)
@@ -851,8 +811,7 @@
 
                     </div>
 
-                    <a href="/admin/reports"
-                       class="plain-link">
+                    <a href="/admin/reports" class="plain-link">
                         Chi tiết →
                     </a>
 
@@ -862,15 +821,9 @@
                 {
                     <div class="empty-table dashboard-empty-state">
 
-                        <svg width="32"
-                             height="32"
-                             viewBox="0 0 24 24"
-                             fill="none"
-                             stroke="currentColor"
-                             stroke-width="1.5">
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
 
-                            <rect x="5" y="4"
-                                  width="14" height="17" rx="2" />
+                            <rect x="5" y="4" width="14" height="17" rx="2" />
 
                             <path d="M9 9h6M9 13h6M9 17h4" />
 
@@ -890,22 +843,14 @@
 
                         @foreach (var service in TopServices)
                         {
-                            <div class="dashboard-ranking-row"
-                                 @key="service.ServiceId">
+                            <div class="dashboard-ranking-row" @key="service.ServiceId">
 
                                 <div class="dashboard-ranking-icon service-icon">
 
-                                    <svg width="19"
-                                         height="19"
-                                         viewBox="0 0 24 24"
-                                         fill="none"
-                                         stroke="currentColor"
-                                         stroke-width="1.7"
-                                         stroke-linecap="round"
-                                         stroke-linejoin="round">
+                                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
 
-                                        <rect x="5" y="4"
-                                              width="14" height="17" rx="2" />
+                                        <rect x="5" y="4" width="14" height="17" rx="2" />
 
                                         <path d="M9 9h6M9 13h6M9 17h4" />
 
@@ -938,8 +883,7 @@
                     {
                         <div class="dashboard-ranking-footer">
 
-                            <a href="/admin/reports"
-                               class="plain-link">
+                            <a href="/admin/reports" class="plain-link">
                                 Xem toàn bộ thống kê dịch vụ →
                             </a>
 
@@ -965,8 +909,7 @@
 
                     </div>
 
-                    <a href="/admin/reports"
-                       class="plain-link">
+                    <a href="/admin/reports" class="plain-link">
                         Chi tiết →
                     </a>
 
@@ -976,12 +919,7 @@
                 {
                     <div class="empty-table dashboard-empty-state">
 
-                        <svg width="32"
-                             height="32"
-                             viewBox="0 0 24 24"
-                             fill="none"
-                             stroke="currentColor"
-                             stroke-width="1.5">
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
 
                             <circle cx="12" cy="8" r="4" />
 
@@ -1003,8 +941,7 @@
 
                         @foreach (var doctor in DoctorActivities)
                         {
-                            <div class="dashboard-ranking-row"
-                                 @key="doctor.DoctorId">
+                            <div class="dashboard-ranking-row" @key="doctor.DoctorId">
 
                                 <div class="dashboard-ranking-icon doctor-icon">
                                     @DoctorInitials(doctor.DoctorName)
@@ -1061,8 +998,7 @@
                     {
                         <div class="dashboard-ranking-footer">
 
-                            <a href="/admin/reports"
-                               class="plain-link">
+                            <a href="/admin/reports" class="plain-link">
                                 Xem toàn bộ hoạt động bác sĩ →
                             </a>
 
@@ -1078,12 +1014,7 @@
 
         <div class="dashboard-bottom-note">
 
-            <svg width="15"
-                 height="15"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="currentColor"
-                 stroke-width="1.7"
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
                  stroke-linecap="round">
 
                 <circle cx="12" cy="12" r="9" />
@@ -1107,6 +1038,15 @@
 </div>
 
 <style>
+    
+    .dashboard-smooth-body {
+        transition: opacity 0.16s ease;
+    }
+
+    .dashboard-smooth-body.is-updating {
+        opacity: 0.6;
+        pointer-events: none;
+    }
 
     /* =====================================================
        DASHBOARD VARIABLES
@@ -1223,11 +1163,10 @@
 
         border-radius: 17px;
 
-        background: linear-gradient(
-            115deg,
-            #10365e 0%,
-            #155b99 58%,
-            #2181c7 100%);
+        background: linear-gradient(115deg,
+                #10365e 0%,
+                #155b99 58%,
+                #2181c7 100%);
 
         color: #ffffff;
 
@@ -1445,8 +1384,7 @@
        KPI CARDS
        ===================================================== */
 
-    .app-shell .content
-    .admin-dashboard-v10 .dashboard-kpi-grid {
+    .app-shell .content .admin-dashboard-v10 .dashboard-kpi-grid {
         display: grid;
 
         grid-template-columns:
@@ -1459,8 +1397,7 @@
         margin-bottom: 20px;
     }
 
-    .admin-dashboard-v10
-    .dashboard-kpi-grid .clinic-ui-metric {
+    .admin-dashboard-v10 .dashboard-kpi-grid .clinic-ui-metric {
         min-width: 0;
         min-height: 132px;
 
@@ -1505,8 +1442,7 @@
         line-height: 1.65;
     }
 
-    .app-shell .content .admin-dashboard-v10
-    .dashboard-kpi-grid .dashboard-money-kpi {
+    .app-shell .content .admin-dashboard-v10 .dashboard-kpi-grid .dashboard-money-kpi {
         font-size: clamp(19px, 1.8vw, 28px);
     }
 
@@ -1534,8 +1470,7 @@
         display: grid;
 
         grid-template-columns:
-            minmax(0, 3fr)
-            minmax(0, 2fr);
+            minmax(0, 3fr) minmax(0, 2fr);
 
         /* QUAN TRỌNG:
            Hai cột tự động cao bằng nhau. */
@@ -1554,8 +1489,7 @@
             minmax(0, 1fr);
 
         grid-template-rows:
-            auto
-            1fr;
+            auto 1fr;
 
         align-items: stretch;
 
@@ -1673,14 +1607,14 @@
         padding: 9px 0 25px;
     }
 
-    .dashboard-chart-summary > div:first-child {
+    .dashboard-chart-summary>div:first-child {
         display: flex;
         flex-direction: column;
 
         gap: 8px;
     }
 
-    .dashboard-chart-summary > div:first-child > span {
+    .dashboard-chart-summary>div:first-child>span {
         color: #8094aa;
         font-size: 12px;
     }
@@ -1704,7 +1638,7 @@
         font-size: 11px;
     }
 
-    .dashboard-chart-legend > span {
+    .dashboard-chart-legend>span {
         width: 10px;
         height: 10px;
 
@@ -1725,8 +1659,7 @@
         display: grid;
 
         grid-template-columns:
-            58px
-            minmax(0, 1fr);
+            58px minmax(0, 1fr);
 
         grid-template-rows:
             minmax(0, 1fr);
@@ -1809,7 +1742,7 @@
         pointer-events: none;
     }
 
-    .dashboard-chart-gridlines > div {
+    .dashboard-chart-gridlines>div {
         width: 100%;
 
         border-top: 1px dashed #e4ebf3;
@@ -1835,8 +1768,7 @@
         display: grid;
 
         grid-template-rows:
-            minmax(0, 1fr)
-            var(--chart-label-height);
+            minmax(0, 1fr) var(--chart-label-height);
 
         flex: 1;
 
@@ -1867,10 +1799,9 @@
 
         border-radius: 5px 5px 0 0;
 
-        background: linear-gradient(
-            180deg,
-            #4b9de0,
-            #2180c7);
+        background: linear-gradient(180deg,
+                #4b9de0,
+                #2180c7);
 
         transition:
             height .2s,
@@ -1931,7 +1862,7 @@
         border-top: 1px solid #e4ebf3;
     }
 
-    .dashboard-revenue-footer > div {
+    .dashboard-revenue-footer>div {
         display: flex;
         flex-direction: column;
 
@@ -1978,14 +1909,14 @@
         border-bottom: 0;
     }
 
-    .dashboard-summary-row > span:first-child {
+    .dashboard-summary-row>span:first-child {
         color: #627c95;
 
         font-size: 12px;
         line-height: 1.5;
     }
 
-    .dashboard-summary-row > strong {
+    .dashboard-summary-row>strong {
         color: #244b72;
 
         font-size: 13px;
@@ -2148,7 +2079,7 @@
         gap: 6px;
     }
 
-    .dashboard-ranking-info > strong {
+    .dashboard-ranking-info>strong {
         color: #244b72;
         font-size: 13px;
         font-weight: 650;
@@ -2158,7 +2089,7 @@
         text-overflow: ellipsis;
     }
 
-    .dashboard-ranking-info > small {
+    .dashboard-ranking-info>small {
         color: #8497aa;
         font-size: 11px;
         line-height: 1.5;
@@ -2264,8 +2195,7 @@
 
     @@media (max-width: 1200px) {
 
-        .app-shell .content
-        .admin-dashboard-v10 .dashboard-kpi-grid {
+        .app-shell .content .admin-dashboard-v10 .dashboard-kpi-grid {
 
             grid-template-columns:
                 repeat(2, minmax(0, 1fr));
@@ -2367,8 +2297,7 @@
 
     @@media (max-width: 450px) {
 
-        .app-shell .content
-        .admin-dashboard-v10 .dashboard-kpi-grid {
+        .app-shell .content .admin-dashboard-v10 .dashboard-kpi-grid {
 
             grid-template-columns:
                 minmax(0, 1fr);
@@ -2391,7 +2320,6 @@
             min-height: 230px;
         }
     }
-
 </style>
 
 @code {
@@ -2639,7 +2567,7 @@
 
         Error = null;
 
-        Model = null;
+        @* Model = null; *@
 
         try
         {

@@ -96,9 +96,9 @@ public sealed class AppointmentService(
                previous.Appointment is not null &&
                previous.Appointment.Status ==
                    AppointmentStatus.Completed &&
-               previous.Appointment.PatientId == a.PatientId &&
-               previous.Appointment.DoctorId == a.DoctorId;
+               previous.Appointment.PatientId == a.PatientId;
     }
+
 
     private static bool CanConfirm(Appointment a)
     {
@@ -274,7 +274,7 @@ public sealed class AppointmentService(
     }
 
     public async Task<ApiResponse<List<DoctorScheduleDto>>>
-        GetSchedulesAsync(int doctorId)
+    GetSchedulesAsync(int doctorId)
     {
         var doctor = await repo.GetDoctorAsync(doctorId);
 
@@ -286,12 +286,35 @@ public sealed class AppointmentService(
 
         var schedules = await repo.GetSchedulesAsync(doctorId);
 
-        return ApiResponse<List<DoctorScheduleDto>>.Ok(
-            schedules
-                .Where(s => s.IsActive)
-                .Select(Map)
-                .ToList());
+        var result = schedules
+            .Where(s => s.IsActive)
+            .Select(Map)
+            .ToList();
+
+        // Lấy thêm các ca mà bác sĩ này được Admin điều phối trực thay
+        var substitutes = await repo.GetDoctorSubstituteOverridesAsync(doctorId, Today);
+        foreach (var sub in substitutes)
+        {
+            result.Add(new DoctorScheduleDto
+            {
+                Id = sub.DoctorScheduleId,
+                DoctorId = doctorId,
+                DayOfWeek = sub.Date.DayOfWeek,
+                StartTime = sub.StartTime,
+                EndTime = sub.EndTime,
+                IsActive = true,
+                ConsultationRoomId = sub.ConsultationRoomId,
+                ClinicRoom = sub.ConsultationRoom is null
+                    ? null
+                    : ConsultationRoomService.DisplayName(sub.ConsultationRoom),
+                IsSubstitute = true,
+                SubstituteDate = sub.Date
+            });
+        }
+
+        return ApiResponse<List<DoctorScheduleDto>>.Ok(result);
     }
+
 
     // =====================================================
     // VALIDATE ROOM AND WORK SCHEDULE
@@ -631,6 +654,86 @@ public sealed class AppointmentService(
                     400);
             }
 
+            if (request.NoSubstitute)
+            {
+                var doctor = await repo.GetDoctorAsync(schedule.DoctorId);
+                if (doctor is null || !doctor.IsActive)
+                {
+                    return ApiResponse<DoctorScheduleDispatchResultDto>.Fail(
+                        "Bác sĩ không tồn tại hoặc đã ngừng hoạt động.", 409);
+                }
+
+                var roomId = schedule.ConsultationRoomId ?? 0;
+                if (roomId <= 0)
+                {
+                    return ApiResponse<DoctorScheduleDispatchResultDto>.Fail(
+                        "Ca làm việc chưa được phân phòng.", 409);
+                }
+
+                // Lưu override với StartTime == EndTime để khóa không cho đặt lịch mới vào ngày này
+                var closedEndTime = schedule.StartTime.AddMinutes(1);
+                var existingOverride = await repo.GetScheduleOverrideAsync(schedule.Id, request.Date);
+                if (existingOverride is null)
+                {
+                    await repo.AddScheduleOverrideAsync(new DoctorScheduleOverride
+                    {
+                        DoctorScheduleId = schedule.Id,
+                        Date = request.Date,
+                        DoctorId = doctor.Id,
+                        ConsultationRoomId = roomId,
+                        StartTime = schedule.StartTime,
+                        EndTime = closedEndTime,
+                        CreatedByUserId = actorUserId,
+                        CreatedAtUtc = DateTime.UtcNow
+                    });
+                }
+                else
+                {
+                    existingOverride.DoctorId = doctor.Id;
+                    existingOverride.ConsultationRoomId = roomId;
+                    existingOverride.StartTime = schedule.StartTime;
+                    existingOverride.EndTime = closedEndTime;
+                }
+
+
+                var dayStartUtc = ToVietnamOffset(
+                    request.Date.ToDateTime(TimeOnly.MinValue)).UtcDateTime;
+                var dayEndUtc = ToVietnamOffset(
+                    request.Date.AddDays(1).ToDateTime(TimeOnly.MinValue)).UtcDateTime;
+
+                var affectedAppointments = await repo.GetScheduleAppointmentsAsync(
+                    schedule.Id, dayStartUtc, dayEndUtc);
+
+                var roomDisplay = RoomName(schedule) ?? "Chưa phân phòng";
+
+                if (request.NotifyAffectedUsers)
+                {
+                    await notificationRepo.AddScheduleNoSubstituteApprovedNotificationsAsync(
+                        doctor.UserId,
+                        schedule.Id,
+                        doctor.FullName,
+                        roomDisplay,
+                        request.Date,
+                        schedule.StartTime,
+                        schedule.EndTime,
+                        affectedAppointments.Count);
+                }
+
+                await repo.SaveChangesAsync();
+
+                return ApiResponse<DoctorScheduleDispatchResultDto>.Ok(
+                    new DoctorScheduleDispatchResultDto
+                    {
+                        DoctorScheduleId = schedule.Id,
+                        Date = request.Date,
+                        UpdatedAppointmentCount = affectedAppointments.Count,
+                        UpdatedRecurringSchedule = false
+                    },
+                    "Đã duyệt cho bác sĩ nghỉ (không có người trực thay) và thông báo cho Lễ tân.");
+            }
+
+
+
             var originalDoctor =
                 await repo.GetDoctorAsync(schedule.DoctorId);
             var substituteDoctor =
@@ -850,11 +953,11 @@ public sealed class AppointmentService(
                 }
 
                 schedule.DoctorId = substituteDoctor.Id;
-                schedule.Doctor = substituteDoctor;
+                // schedule.Doctor = substituteDoctor;
                 schedule.StartTime = request.StartTime;
                 schedule.EndTime = request.EndTime;
                 schedule.ConsultationRoomId = room.Id;
-                schedule.ConsultationRoom = room;
+                // schedule.ConsultationRoom = room;
             }
             else
             {
@@ -871,9 +974,9 @@ public sealed class AppointmentService(
                             DoctorScheduleId = schedule.Id,
                             Date = request.Date,
                             DoctorId = substituteDoctor.Id,
-                            Doctor = substituteDoctor,
+                            // Doctor = substituteDoctor,
                             ConsultationRoomId = room.Id,
-                            ConsultationRoom = room,
+                            // ConsultationRoom = room,
                             StartTime = request.StartTime,
                             EndTime = request.EndTime,
                             CreatedByUserId = actorUserId,
@@ -884,10 +987,10 @@ public sealed class AppointmentService(
                 {
                     scheduleOverride.DoctorId =
                         substituteDoctor.Id;
-                    scheduleOverride.Doctor =
-                        substituteDoctor;
+                    // scheduleOverride.Doctor =
+                    //     substituteDoctor;
                     scheduleOverride.ConsultationRoomId = room.Id;
-                    scheduleOverride.ConsultationRoom = room;
+                    // scheduleOverride.ConsultationRoom = room;
                     scheduleOverride.StartTime = request.StartTime;
                     scheduleOverride.EndTime = request.EndTime;
                 }
@@ -1646,13 +1749,13 @@ public sealed class AppointmentService(
                     409);
             }
 
-            if (IsFollowUp(appointment) &&
-                appointment.DoctorId != targetDoctor.Id)
-            {
-                return ApiResponse<AppointmentDto>.Fail(
-                    "Lịch tái khám phải giữ nguyên bác sĩ đã khám.",
-                    409);
-            }
+            // if (IsFollowUp(appointment) &&
+            //     appointment.DoctorId != targetDoctor.Id)
+            // {
+            //     return ApiResponse<AppointmentDto>.Fail(
+            //         "Lịch tái khám phải giữ nguyên bác sĩ đã khám.",
+            //         409);
+            // }
 
             var schedule =
                 await repo.GetScheduleAsync(
@@ -2425,13 +2528,26 @@ public sealed class AppointmentService(
                 "Ngày tái khám không hợp lệ.", 400);
         }
 
-        var schedules = await repo.GetSchedulesAsync(
-            appointment.DoctorId);
+        var schedules = await repo.GetSchedulesAsync(appointment.DoctorId);
+
+        var overrides = await repo.GetScheduleOverridesAsync(
+            schedules.Select(s => s.Id).ToArray(),
+            selectedDate,
+            selectedDate);
+
+        var overridesBySchedule = overrides.ToDictionary(x => x.DoctorScheduleId);
+
+        var effectiveSchedules = schedules
+            .Select(s => ApplyScheduleOverride(
+                s,
+                overridesBySchedule.GetValueOrDefault(s.Id)))
+            .ToList();
 
         var slots = GenerateSlots(
-            schedules,
+            effectiveSchedules,
             selectedDate,
             appointment.DurationMinutes);
+
 
         if (slots.Count == 0)
         {
@@ -2577,20 +2693,32 @@ public sealed class AppointmentService(
                     "Thời lượng tái khám không hợp lệ.", 409);
             }
 
-            var schedules = await repo.GetSchedulesAsync(
-                appointment.DoctorId);
+            var schedules = await repo.GetSchedulesAsync(appointment.DoctorId);
+
+            var overrides = await repo.GetScheduleOverridesAsync(
+                schedules.Select(s => s.Id).ToArray(),
+                date,
+                date);
+
+            var overridesBySchedule = overrides.ToDictionary(x => x.DoctorScheduleId);
+
+            var effectiveSchedules = schedules
+                .Select(s => ApplyScheduleOverride(
+                    s,
+                    overridesBySchedule.GetValueOrDefault(s.Id)))
+                .ToList();
 
             var slot = GenerateSlots(
-                    schedules,
+                    effectiveSchedules,
                     date,
                     duration)
-
                 .FirstOrDefault(x =>
                     x.AppointmentDate.UtcDateTime == startUtc &&
                     MatchesExpectedRoom(
                         x,
                         dto.DoctorScheduleId,
                         dto.ConsultationRoomId));
+
 
             if (slot is null)
             {
@@ -2764,186 +2892,186 @@ public sealed class AppointmentService(
             switch (operation)
             {
                 case "checkin":
-                {
-                    if (!isStaff ||
-                        appointment.Status != AppointmentStatus.Booked)
                     {
-                        return ApiResponse<AppointmentDto>.Fail(
-                            "Không thể check-in lịch này.", 409);
-                    }
-
-                    if (IsFollowUp(appointment))
-                    {
-                        if (!await repo.IsActiveReceptionistAsync(
-                            actorUserId))
+                        if (!isStaff ||
+                            appointment.Status != AppointmentStatus.Booked)
                         {
                             return ApiResponse<AppointmentDto>.Fail(
-                                "Chỉ lễ tân được check-in tái khám.",
-                                403);
+                                "Không thể check-in lịch này.", 409);
                         }
 
-                        if (!appointment.FollowUpConfirmedAt.HasValue ||
-                            !PreviousRecordCompleted(appointment))
+                        if (IsFollowUp(appointment))
+                        {
+                            if (!await repo.IsActiveReceptionistAsync(
+                                actorUserId))
+                            {
+                                return ApiResponse<AppointmentDto>.Fail(
+                                    "Chỉ lễ tân được check-in tái khám.",
+                                    403);
+                            }
+
+                            if (!appointment.FollowUpConfirmedAt.HasValue ||
+                                !PreviousRecordCompleted(appointment))
+                            {
+                                return ApiResponse<AppointmentDto>.Fail(
+                                    "Lịch tái khám chưa được xác nhận.",
+                                    409);
+                            }
+                        }
+
+                        if (ToVietnamTime(
+                            appointment.AppointmentDate).Date
+                            != VietnamToday)
                         {
                             return ApiResponse<AppointmentDto>.Fail(
-                                "Lịch tái khám chưa được xác nhận.",
+                                "Chỉ được check-in vào đúng ngày khám.",
                                 409);
                         }
+
+                        appointment.CheckedInAt = DateTime.UtcNow;
+
+                        newStatus = AppointmentStatus.Waiting;
+
+                        break;
                     }
-
-                    if (ToVietnamTime(
-                        appointment.AppointmentDate).Date
-                        != VietnamToday)
-                    {
-                        return ApiResponse<AppointmentDto>.Fail(
-                            "Chỉ được check-in vào đúng ngày khám.",
-                            409);
-                    }
-
-                    appointment.CheckedInAt = DateTime.UtcNow;
-
-                    newStatus = AppointmentStatus.Waiting;
-
-                    break;
-                }
 
                 case "start":
-                {
-                    var doctor =
-                        await repo.GetDoctorByUserAsync(actorUserId);
-
-                    if (doctor is null ||
-                        doctor.Id != appointment.DoctorId)
                     {
-                        return ApiResponse<AppointmentDto>.Fail(
-                            "Bạn không phải bác sĩ được phân công.",
-                            403);
+                        var doctor =
+                            await repo.GetDoctorByUserAsync(actorUserId);
+
+                        if (doctor is null ||
+                            doctor.Id != appointment.DoctorId)
+                        {
+                            return ApiResponse<AppointmentDto>.Fail(
+                                "Bạn không phải bác sĩ được phân công.",
+                                403);
+                        }
+
+                        if (appointment.Status != AppointmentStatus.Waiting)
+                        {
+                            return ApiResponse<AppointmentDto>.Fail(
+                                "Bệnh nhân chưa được check-in.", 409);
+                        }
+
+                        if (IsFollowUp(appointment) &&
+                            !appointment.CheckedInAt.HasValue)
+                        {
+                            return ApiResponse<AppointmentDto>.Fail(
+                                "Bệnh nhân chưa có thời điểm check-in.",
+                                409);
+                        }
+
+                        if (ToVietnamTime(
+                            appointment.AppointmentDate).Date
+                            != VietnamToday)
+                        {
+                            return ApiResponse<AppointmentDto>.Fail(
+                                "Chỉ được khám vào đúng ngày hẹn.", 409);
+                        }
+
+                        newStatus = AppointmentStatus.InProgress;
+
+                        break;
                     }
-
-                    if (appointment.Status != AppointmentStatus.Waiting)
-                    {
-                        return ApiResponse<AppointmentDto>.Fail(
-                            "Bệnh nhân chưa được check-in.", 409);
-                    }
-
-                    if (IsFollowUp(appointment) &&
-                        !appointment.CheckedInAt.HasValue)
-                    {
-                        return ApiResponse<AppointmentDto>.Fail(
-                            "Bệnh nhân chưa có thời điểm check-in.",
-                            409);
-                    }
-
-                    if (ToVietnamTime(
-                        appointment.AppointmentDate).Date
-                        != VietnamToday)
-                    {
-                        return ApiResponse<AppointmentDto>.Fail(
-                            "Chỉ được khám vào đúng ngày hẹn.", 409);
-                    }
-
-                    newStatus = AppointmentStatus.InProgress;
-
-                    break;
-                }
 
                 case "cancel":
-                {
-                    if (IsFollowUp(appointment))
                     {
-                        if (!await CanManageFollowUpAsync(
-                            appointment,
-                            actorUserId,
-                            isStaff))
+                        if (IsFollowUp(appointment))
+                        {
+                            if (!await CanManageFollowUpAsync(
+                                appointment,
+                                actorUserId,
+                                isStaff))
+                            {
+                                return ApiResponse<AppointmentDto>.Fail(
+                                    "Bạn không có quyền hủy tái khám.",
+                                    403);
+                            }
+                        }
+                        else if (!isStaff)
+                        {
+                            var patient =
+                                await repo.GetPatientByUserAsync(
+                                    actorUserId);
+
+                            if (patient is null ||
+                                patient.Id != appointment.PatientId)
+                            {
+                                return ApiResponse<AppointmentDto>.Fail(
+                                    "Không được hủy lịch của người khác.",
+                                    403);
+                            }
+                        }
+
+                        var cancellableStatus = isStaff
+                            ? CanReceptionistManage(appointment.Status) ||
+                              appointment.Status ==
+                                  AppointmentStatus.PendingFollowUp
+                            : appointment.Status ==
+                                  AppointmentStatus.Booked ||
+                              appointment.Status ==
+                                  AppointmentStatus.PendingFollowUp;
+
+                        if (!cancellableStatus)
                         {
                             return ApiResponse<AppointmentDto>.Fail(
-                                "Bạn không có quyền hủy tái khám.",
-                                403);
+                                "Lịch hẹn không còn ở trạng thái có thể hủy.",
+                                409);
                         }
-                    }
-                    else if (!isStaff)
-                    {
-                        var patient =
-                            await repo.GetPatientByUserAsync(
-                                actorUserId);
 
-                        if (patient is null ||
-                            patient.Id != appointment.PatientId)
+                        if (!isStaff &&
+                            appointment.Status ==
+                                AppointmentStatus.Booked &&
+                            appointment.AppointmentDate <= DateTime.UtcNow)
                         {
                             return ApiResponse<AppointmentDto>.Fail(
-                                "Không được hủy lịch của người khác.",
-                                403);
+                                "Chỉ được hủy lịch đã đặt trước giờ khám.",
+                                409);
                         }
+
+                        appointment.CancellationReason = isStaff
+
+                            ? "Lễ tân hủy lịch."
+
+                            : "Bệnh nhân hủy lịch.";
+
+                        newStatus = AppointmentStatus.Cancelled;
+
+                        var appointmentTime =
+                            ToVietnamTime(appointment.AppointmentDate);
+                        var cancellationMessage =
+                            $"Lịch hẹn #{appointment.Id} ngày " +
+                            $"{appointmentTime:dd/MM/yyyy lúc HH:mm} " +
+                            (isStaff
+                                ? "đã được lễ tân hủy."
+                                : "đã được bệnh nhân hủy.");
+
+                        if (isStaff)
+                        {
+                            await notificationRepo
+                                .AddAppointmentChangeNotificationAsync(
+                                    appointment.Patient.UserId,
+                                    appointment.Id,
+                                    "appointment-cancelled-by-receptionist",
+                                    "Lịch hẹn của bạn đã bị hủy",
+                                    cancellationMessage);
+                        }
+                        else
+                        {
+                            await notificationRepo
+                                .AddReceptionistAppointmentChangeNotificationsAsync(
+                                    appointment.Id,
+                                    "appointment-cancelled-by-patient",
+                                    "Bệnh nhân vừa hủy lịch hẹn",
+                                    $"{appointment.Patient.FullName}: " +
+                                    cancellationMessage);
+                        }
+
+                        // Không xóa thông tin phòng và lịch sử.
+
+                        break;
                     }
-
-                    var cancellableStatus = isStaff
-                        ? CanReceptionistManage(appointment.Status) ||
-                          appointment.Status ==
-                              AppointmentStatus.PendingFollowUp
-                        : appointment.Status ==
-                              AppointmentStatus.Booked ||
-                          appointment.Status ==
-                              AppointmentStatus.PendingFollowUp;
-
-                    if (!cancellableStatus)
-                    {
-                        return ApiResponse<AppointmentDto>.Fail(
-                            "Lịch hẹn không còn ở trạng thái có thể hủy.",
-                            409);
-                    }
-
-                    if (!isStaff &&
-                        appointment.Status ==
-                            AppointmentStatus.Booked &&
-                        appointment.AppointmentDate <= DateTime.UtcNow)
-                    {
-                        return ApiResponse<AppointmentDto>.Fail(
-                            "Chỉ được hủy lịch đã đặt trước giờ khám.",
-                            409);
-                    }
-
-                    appointment.CancellationReason = isStaff
-
-                        ? "Lễ tân hủy lịch."
-
-                        : "Bệnh nhân hủy lịch.";
-
-                    newStatus = AppointmentStatus.Cancelled;
-
-                    var appointmentTime =
-                        ToVietnamTime(appointment.AppointmentDate);
-                    var cancellationMessage =
-                        $"Lịch hẹn #{appointment.Id} ngày " +
-                        $"{appointmentTime:dd/MM/yyyy lúc HH:mm} " +
-                        (isStaff
-                            ? "đã được lễ tân hủy."
-                            : "đã được bệnh nhân hủy.");
-
-                    if (isStaff)
-                    {
-                        await notificationRepo
-                            .AddAppointmentChangeNotificationAsync(
-                                appointment.Patient.UserId,
-                                appointment.Id,
-                                "appointment-cancelled-by-receptionist",
-                                "Lịch hẹn của bạn đã bị hủy",
-                                cancellationMessage);
-                    }
-                    else
-                    {
-                        await notificationRepo
-                            .AddReceptionistAppointmentChangeNotificationsAsync(
-                                appointment.Id,
-                                "appointment-cancelled-by-patient",
-                                "Bệnh nhân vừa hủy lịch hẹn",
-                                $"{appointment.Patient.FullName}: " +
-                                cancellationMessage);
-                    }
-
-                    // Không xóa thông tin phòng và lịch sử.
-
-                    break;
-                }
 
                 case "complete":
 

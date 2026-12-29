@@ -11,6 +11,9 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -46,121 +49,25 @@ builder.Services.AddHttpContextAccessor();
 
 // ==================== COOKIE AUTHENTICATION ====================
 
-builder.Services
-    .AddAuthentication(
-        CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
-    {
-        options.LoginPath = "/signin";
+// ==================== TAB-SCOPED AUTHENTICATION ====================
 
-        options.AccessDeniedPath = "/access-denied";
+builder.Services.AddScoped<TabAuthStateProvider>();
 
-        options.Cookie.Name = "Hospital.Blazor.Auth";
+builder.Services.AddScoped<AuthenticationStateProvider>(sp =>
+    sp.GetRequiredService<TabAuthStateProvider>());
 
-        options.Cookie.HttpOnly = true;
+// builder.Services.AddAuthentication(
+//     CookieAuthenticationDefaults.AuthenticationScheme)
+//     .AddCookie(options =>
+//     {
+//         options.LoginPath = "/signin";
+//         options.AccessDeniedPath = "/access-denied";
+//     });
 
-        options.Cookie.SameSite = SameSiteMode.Lax;
+builder.Services.AddAuthorizationCore();
 
-        options.Cookie.SecurePolicy =
-            CookieSecurePolicy.SameAsRequest;
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, BlazorPassThroughAuthorizationHandler>();
 
-        options.Cookie.IsEssential = true;
-
-        options.ExpireTimeSpan = sessionLifetime;
-
-        options.SlidingExpiration = false;
-
-        // ==================== VALIDATE COOKIE ====================
-
-        options.Events.OnValidatePrincipal = async context =>
-        {
-            var principal = context.Principal;
-
-            var expireValue = principal?
-                .FindFirst("jwt_expires_at")?.Value;
-
-            var token = principal?
-                .FindFirst("access_token")?.Value;
-
-            // Kiểm tra thời hạn và dữ liệu JWT.
-
-            if (string.IsNullOrWhiteSpace(token) ||
-
-                !DateTimeOffset.TryParse(
-                    expireValue,
-                    out var expiresAt) ||
-
-                expiresAt <= DateTimeOffset.UtcNow)
-            {
-                context.RejectPrincipal();
-
-                await context.HttpContext.SignOutAsync(
-                    CookieAuthenticationDefaults
-                        .AuthenticationScheme);
-
-                return;
-            }
-
-            // Kiểm tra TokenVersion thông qua Backend.
-            // Thực hiện trên HTTP request, không xóa Cookie
-            // trực tiếp bên trong Blazor circuit.
-
-            try
-            {
-                var factory = context.HttpContext
-                    .RequestServices
-                    .GetRequiredService<IHttpClientFactory>();
-
-                using var client =
-                    factory.CreateClient("SessionValidationApi");
-
-                using var request = new HttpRequestMessage(
-                    HttpMethod.Get,
-                    "api/auth/recovery-email/status");
-
-                request.Headers.Authorization =
-                    new AuthenticationHeaderValue(
-                        "Bearer",
-                        token);
-
-                using var response = await client.SendAsync(
-                    request,
-                    context.HttpContext.RequestAborted);
-
-                if (response.StatusCode is
-                    HttpStatusCode.Unauthorized or
-                    HttpStatusCode.Forbidden)
-                {
-                    context.RejectPrincipal();
-
-                    await context.HttpContext.SignOutAsync(
-                        CookieAuthenticationDefaults
-                            .AuthenticationScheme);
-
-                    return;
-                }
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    // Không cấp quyền truy cập khi chưa
-                    // xác minh được phiên đăng nhập.
-                    // Không xóa Cookie do lỗi Backend tạm thời.
-
-                    // context.RejectPrincipal();
-                }
-            }
-            catch (HttpRequestException)
-            {
-                // context.RejectPrincipal();
-            }
-            catch (OperationCanceledException)
-            {
-                // context.RejectPrincipal();
-            }
-        };
-    });
-
-builder.Services.AddAuthorization();
 
 // ==================== HTTP CLIENT ====================
 
@@ -181,6 +88,13 @@ builder.Services.AddHttpClient<HospitalApiClient>(client =>
     client.BaseAddress = new Uri(baseUrl);
 
     client.Timeout = TimeSpan.FromSeconds(20);
+
+    client.DefaultRequestHeaders.CacheControl =
+        new CacheControlHeaderValue
+        {
+            NoCache = true,
+            NoStore = true
+        };
 });
 
 // ==================== ACCOUNT RECOVERY API ====================
@@ -232,9 +146,9 @@ app.UseHttpsRedirection();
 
 app.UseStaticFiles();
 
-app.UseAuthentication();
+// app.UseAuthentication();
 
-app.UseAuthorization();
+// app.UseAuthorization();
 
 app.UseAntiforgery();
 
@@ -243,190 +157,217 @@ app.MapRazorComponents<App>()
 
 // ==================== SIGN IN ====================
 
-app.MapPost(
-    "/account/signin",
-    async (
-        HttpContext context,
-        AuthApiClient api,
-        IAntiforgery antiforgery) =>
-    {
-        await antiforgery.ValidateRequestAsync(context);
+// app.MapPost(
+//     "/account/signin",
+//     async (
+//         HttpContext context,
+//         AuthApiClient api,
+//         IAntiforgery antiforgery) =>
+//     {
+//         try
+//         {
+//             await antiforgery.ValidateRequestAsync(context);
+//         }
+//         catch (AntiforgeryValidationException)
+//         {
+//             return Results.Redirect(
+//                 "/signin?error=" +
+//                 Uri.EscapeDataString(
+//                     "Phiên trang đã thay đổi do đăng nhập ở tab khác. Vui lòng thử đăng nhập lại."));
+//         }
 
-        var form = await context.Request.ReadFormAsync();
+//         var form = await context.Request.ReadFormAsync();
 
-        string username =
-            form["username"].ToString().Trim();
+//         string username =
+//             form["username"].ToString().Trim();
 
-        string password =
-            form["password"].ToString();
+//         string password =
+//             form["password"].ToString();
 
-        if (string.IsNullOrWhiteSpace(username) ||
-            string.IsNullOrWhiteSpace(password))
-        {
-            return Results.Redirect(
-                "/signin?error=" +
-                Uri.EscapeDataString(
-                    "Vui lòng nhập username và password."));
-        }
+//         if (string.IsNullOrWhiteSpace(username) ||
+//             string.IsNullOrWhiteSpace(password))
+//         {
+//             return Results.Redirect(
+//                 "/signin?error=" +
+//                 Uri.EscapeDataString(
+//                     "Vui lòng nhập username và password."));
+//         }
 
-        try
-        {
-            // ==================== AUTHENTICATION ====================
+//         try
+//         {
+//             // ==================== AUTHENTICATION ====================
 
-            var auth = await api.LoginAsync(
-                username,
-                password);
+//             var auth = await api.LoginAsync(
+//                 username,
+//                 password);
 
-            // ==================== CHECK ROLE ====================
+//             // ==================== CHECK ROLE ====================
 
-            var actor = NavigationCatalog.Actors
-                .FirstOrDefault(a =>
-                    auth.Roles.Contains(
-                        a.Role,
-                        StringComparer.OrdinalIgnoreCase));
+//             var actor = NavigationCatalog.Actors
+//                 .FirstOrDefault(a =>
+//                     auth.Roles.Contains(
+//                         a.Role,
+//                         StringComparer.OrdinalIgnoreCase));
 
-            if (actor is null)
-            {
-                return Results.Redirect(
-                    "/signin?error=" +
-                    Uri.EscapeDataString(
-                        "Tài khoản chưa được cấp Role phù hợp."));
-            }
+//             if (actor is null)
+//             {
+//                 return Results.Redirect(
+//                     "/signin?error=" +
+//                     Uri.EscapeDataString(
+//                         "Tài khoản chưa được cấp Role phù hợp."));
+//             }
 
-            // ==================== CHECK JWT EXPIRATION ====================
+//             // ==================== CHECK JWT EXPIRATION ====================
 
-            var now = DateTimeOffset.UtcNow;
+//             var now = DateTimeOffset.UtcNow;
 
-            if (auth.ExpiresAtUtc <= now)
-            {
-                return Results.Redirect(
-                    "/signin?error=" +
-                    Uri.EscapeDataString(
-                        "Token đăng nhập đã hết hạn."));
-            }
+//             if (auth.ExpiresAtUtc <= now)
+//             {
+//                 return Results.Redirect(
+//                     "/signin?error=" +
+//                     Uri.EscapeDataString(
+//                         "Token đăng nhập đã hết hạn."));
+//             }
 
-            // ==================== CLAIMS ====================
+//             // ==================== CLAIMS ====================
 
-            var claims = new List<Claim>
-            {
-                new(
-                    ClaimTypes.NameIdentifier,
-                    auth.UserId.ToString()),
+//             var claims = new List<Claim>
+//             {
+//                 new(
+//                     ClaimTypes.NameIdentifier,
+//                     auth.UserId.ToString()),
 
-                new(
-                    ClaimTypes.Name,
-                    auth.UserName),
+//                 new(
+//                     ClaimTypes.Name,
+//                     auth.UserName),
 
-                new(
-                    "access_token",
-                    auth.Token),
+//                 new(
+//                     "access_token",
+//                     auth.Token),
 
-                new(
-                    "jwt_expires_at",
-                    auth.ExpiresAtUtc.ToString("O"))
-            };
+//                 new(
+//                     "jwt_expires_at",
+//                     auth.ExpiresAtUtc.ToString("O"))
+//             };
 
-            foreach (var role in auth.Roles)
-            {
-                claims.Add(
-                    new Claim(
-                        ClaimTypes.Role,
-                        role));
-            }
+//             foreach (var role in auth.Roles)
+//             {
+//                 claims.Add(
+//                     new Claim(
+//                         ClaimTypes.Role,
+//                         role));
+//             }
 
-            foreach (var permission in auth.Permissions)
-            {
-                claims.Add(
-                    new Claim(
-                        "permission",
-                        permission));
-            }
+//             foreach (var permission in auth.Permissions)
+//             {
+//                 claims.Add(
+//                     new Claim(
+//                         "permission",
+//                         permission));
+//             }
 
-            // ==================== PRINCIPAL ====================
+//             // ==================== PRINCIPAL ====================
 
-            var identity = new ClaimsIdentity(
-                claims,
-                CookieAuthenticationDefaults
-                    .AuthenticationScheme);
+//             var identity = new ClaimsIdentity(
+//                 claims,
+//                 CookieAuthenticationDefaults
+//                     .AuthenticationScheme);
 
-            var principal = new ClaimsPrincipal(identity);
+//             var principal = new ClaimsPrincipal(identity);
 
-            // ==================== COOKIE EXPIRATION ====================
+//             // ==================== COOKIE EXPIRATION ====================
 
-            var maximumCookieExpiresAt =
-                now.Add(sessionLifetime);
+//             var maximumCookieExpiresAt =
+//                 now.Add(sessionLifetime);
 
-            var cookieExpiresAt =
-                auth.ExpiresAtUtc < maximumCookieExpiresAt
+//             var cookieExpiresAt =
+//                 auth.ExpiresAtUtc < maximumCookieExpiresAt
 
-                    ? auth.ExpiresAtUtc
+//                     ? auth.ExpiresAtUtc
 
-                    : maximumCookieExpiresAt;
+//                     : maximumCookieExpiresAt;
 
-            // ==================== SIGN IN COOKIE ====================
+//             // ==================== SIGN IN COOKIE ====================
 
-            await context.SignInAsync(
-                CookieAuthenticationDefaults
-                    .AuthenticationScheme,
+//             await context.SignInAsync(
+//                 CookieAuthenticationDefaults
+//                     .AuthenticationScheme,
 
-                principal,
+//                 principal,
 
-                new AuthenticationProperties
-                {
-                    IsPersistent = true,
+//                 new AuthenticationProperties
+//                 {
+//                     IsPersistent = true,
 
-                    ExpiresUtc = cookieExpiresAt,
+//                     ExpiresUtc = cookieExpiresAt,
 
-                    AllowRefresh = true
-                });
+//                     AllowRefresh = true
+//                 });
 
-            return Results.Redirect(actor.Home);
-        }
-        catch (ApiException ex)
-        {
-            return Results.Redirect(
-                "/signin?error=" +
-                Uri.EscapeDataString(ex.Message));
-        }
-        catch (HttpRequestException)
-        {
-            return Results.Redirect(
-                "/signin?error=" +
-                Uri.EscapeDataString(
-                    "Không kết nối được Hospital.Api."));
-        }
-        catch (TaskCanceledException)
-        {
-            return Results.Redirect(
-                "/signin?error=" +
-                Uri.EscapeDataString(
-                    "Backend phản hồi quá chậm."));
-        }
-    });
+//             return Results.Redirect(actor.Home);
+//         }
+//         catch (ApiException ex)
+//         {
+//             return Results.Redirect(
+//                 "/signin?error=" +
+//                 Uri.EscapeDataString(ex.Message));
+//         }
+//         catch (HttpRequestException)
+//         {
+//             return Results.Redirect(
+//                 "/signin?error=" +
+//                 Uri.EscapeDataString(
+//                     "Không kết nối được Hospital.Api."));
+//         }
+//         catch (TaskCanceledException)
+//         {
+//             return Results.Redirect(
+//                 "/signin?error=" +
+//                 Uri.EscapeDataString(
+//                     "Backend phản hồi quá chậm."));
+//         }
+//     });
 
 // ==================== SIGN OUT ====================
 
-app.MapPost(
-    "/account/signout",
-    async (
-        HttpContext context,
-        IAntiforgery antiforgery) =>
-    {
-        // Phiên đã bị thu hồi thì Cookie Authentication
-        // đã xử lý trước khi chạy tới endpoint này.
+// app.MapPost(
+//     "/account/signout",
+//     async (
+//         HttpContext context,
+//         IAntiforgery antiforgery) =>
+//     {
+//         if (context.User.Identity?.IsAuthenticated != true)
+//         {
+//             return Results.Redirect("/signin");
+//         }
 
-        if (context.User.Identity?.IsAuthenticated != true)
-        {
-            return Results.Redirect("/signin");
-        }
+//         try
+//         {
+//             await antiforgery.ValidateRequestAsync(context);
+//         }
+//         catch (AntiforgeryValidationException)
+//         {
+//             // Nếu token lệch do đã thao tác ở tab khác, vẫn cho đăng xuất sạch sẽ
+//         }
 
-        await antiforgery.ValidateRequestAsync(context);
+//         await context.SignOutAsync(
+//             CookieAuthenticationDefaults
+//                 .AuthenticationScheme);
 
-        await context.SignOutAsync(
-            CookieAuthenticationDefaults
-                .AuthenticationScheme);
+//         return Results.Redirect("/signin");
+//     });
 
-        return Results.Redirect("/signin");
-    });
 
 app.Run();
+
+file sealed class BlazorPassThroughAuthorizationHandler : IAuthorizationMiddlewareResultHandler
+{
+    public Task HandleAsync(
+        RequestDelegate next,
+        HttpContext context,
+        AuthorizationPolicy policy,
+        PolicyAuthorizationResult authorizeResult)
+    {
+        return next(context);
+    }
+}

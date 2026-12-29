@@ -13,9 +13,7 @@
 
 <PageTitle>Nhập xuất kho – An Nhiên</PageTitle>
 
-<SectionHeader
-    Title="Nhập / xuất kho thuốc"
-    Subtitle="Quản lý chứng từ, tồn kho theo lô và hạn sử dụng thuốc" />
+<SectionHeader Title="Nhập / xuất kho thuốc" Subtitle="Quản lý chứng từ, tồn kho theo lô và hạn sử dụng thuốc" />
 
 <div class="admin-toolbar">
     <div class="doctor-actions">
@@ -23,17 +21,11 @@
             Danh mục thuốc
         </a>
 
-        <button type="button"
-                class="button-outline"
-                disabled="@(Busy || ShowStockForm)"
-                @onclick="LoadAsync">
+        <button type="button" class="button-outline" disabled="@(Busy || ShowStockForm)" @onclick="LoadAsync">
             Làm mới
         </button>
 
-        <button type="button"
-                class="button-primary"
-                disabled="@(Busy || !Loaded)"
-                @onclick="OpenStockForm">
+        <button type="button" class="button-primary" disabled="@(Busy || !Loaded)" @onclick="OpenStockForm">
             + Lập phiếu nhập / xuất
         </button>
     </div>
@@ -71,9 +63,7 @@
 
 <div class="stock-expiry-grid">
 
-    <button type="button"
-            class="stock-expiry-card stock-warning"
-            @onclick='() => AlertFilter = "expiring"'>
+    <button type="button" class="stock-expiry-card stock-warning" @onclick='() => AlertFilter = "expiring"'>
         <span>Sắp hết hạn (30 ngày)</span>
         <strong>
             @MetricValue(Alerts.Count(x => x.ExpiringSoonBatchCount > 0))
@@ -81,9 +71,7 @@
         <small>Loại thuốc cần theo dõi</small>
     </button>
 
-    <button type="button"
-            class="stock-expiry-card stock-danger"
-            @onclick='() => AlertFilter = "expired"'>
+    <button type="button" class="stock-expiry-card stock-danger" @onclick='() => AlertFilter = "expired"'>
         <span>Đã hết hạn</span>
         <strong>
             @MetricValue(Alerts.Count(x => x.ExpiredBatchCount > 0))
@@ -91,9 +79,7 @@
         <small>Không được cấp phát</small>
     </button>
 
-    <button type="button"
-            class="stock-expiry-card stock-neutral"
-            @onclick='() => AlertFilter = "unverified"'>
+    <button type="button" class="stock-expiry-card stock-neutral" @onclick='() => AlertFilter = "unverified"'>
         <span>Chưa xác minh</span>
         <strong>
             @MetricValue(Alerts.Count(x => x.UnverifiedBatchCount > 0))
@@ -107,13 +93,8 @@
 
 @if (ShowStockForm)
 {
-    <ClinicDetailModal
-        Title="Lập phiếu nhập / xuất"
-        OnClose="CloseStockForm"
-        CanClose="@(!Busy)"
-        ErrorMessage="@Error"
-        SuccessMessage="@Success"
-        ShowCloseButton="true">
+    <ClinicDetailModal Title="Lập phiếu nhập / xuất" OnClose="CloseStockForm" CanClose="@(!Busy)" ErrorMessage="@Error"
+                       SuccessMessage="@Success" ShowCloseButton="true">
 
         <section class="panel">
 
@@ -127,17 +108,14 @@
                 </div>
             </div>
 
-            <fieldset disabled="@Busy"
-                      style="border:0;padding:0;min-width:0">
+            <fieldset disabled="@Busy" style="border:0;padding:0;min-width:0">
 
                 <div class="admin-form-grid">
 
                     <label>
                         Loại phiếu
 
-                        <select class="admin-input"
-                                value="@Form.Type"
-                                @onchange="ChangeDocumentType">
+                        <select class="admin-input" value="@Form.Type" @onchange="ChangeDocumentType">
 
                             <option value="1">Nhập kho</option>
                             <option value="2">Xuất kho thủ công</option>
@@ -148,9 +126,7 @@
                     <label>
                         Ngày ghi sổ
 
-                        <input class="admin-input"
-                               value="@Today.ToString("dd/MM/yyyy")"
-                               readonly />
+                        <input class="admin-input" value="@Today.ToString("dd/MM/yyyy")" readonly />
                     </label>
 
                     <label class="admin-form-full">
@@ -158,10 +134,7 @@
                             ? "Ghi chú"
                             : "Lý do xuất kho *")
 
-                        <textarea class="admin-input"
-                                  rows="3"
-                                  maxlength="500"
-                                  @bind="Form.Notes">
+                        <textarea class="admin-input" rows="3" maxlength="500" @bind="Form.Notes">
                         </textarea>
                     </label>
 
@@ -191,9 +164,7 @@
                         <p>@Lines.Count dòng thuốc</p>
                     </div>
 
-                    <button type="button"
-                            class="button-outline"
-                            @onclick="AddLine">
+                    <button type="button" class="button-outline" @onclick="AddLine">
                         + Thêm dòng
                     </button>
                 </div>
@@ -205,9 +176,7 @@
                         <div class="stock-line-header">
                             <strong>Dòng thuốc @(Lines.IndexOf(line) + 1)</strong>
 
-                            <button type="button"
-                                    class="button-outline"
-                                    disabled="@(Lines.Count <= 1)"
+                            <button type="button" class="button-outline" disabled="@(Lines.Count <= 1)"
                                     @onclick="() => RemoveLine(line)">
                                 Xóa
                             </button>
@@ -218,8 +187,7 @@
                             <label class="admin-form-full">
                                 Chọn thuốc *
 
-                                <select class="admin-input"
-                                        @bind="line.MedicationId"
+                                <select class="admin-input" @bind="line.MedicationId"
                                         @bind:after="() => OnMedicationChangedAsync(line)">
 
                                     <option value="0">
@@ -268,39 +236,27 @@
                                 <label>
                                     Mã lô *
 
-                                    <input class="admin-input"
-                                           maxlength="100"
-                                           placeholder="Nhập mã lô thực tế"
+                                    <input class="admin-input" maxlength="100" placeholder="Nhập mã lô thực tế"
                                            @bind="line.BatchNumber" />
                                 </label>
 
                                 <label>
                                     Hạn sử dụng *
 
-                                    <input type="date"
-                                           class="admin-input"
-                                           min="@Today.ToString("yyyy-MM-dd")"
+                                    <input type="date" class="admin-input" min="@Today.ToString("yyyy-MM-dd")"
                                            @bind="line.ExpiryDate" />
                                 </label>
 
                                 <label>
                                     Số lượng *
 
-                                    <input type="number"
-                                           class="admin-input"
-                                           min="1"
-                                           step="1"
-                                           @bind="line.Quantity" />
+                                    <input type="number" class="admin-input" min="1" step="1" @bind="line.Quantity" />
                                 </label>
 
                                 <label>
                                     Giá nhập / đơn vị
 
-                                    <input type="number"
-                                           class="admin-input"
-                                           min="0"
-                                           step="0.01"
-                                           @bind="line.UnitCost" />
+                                    <input type="number" class="admin-input" min="0" step="0.01" @bind="line.UnitCost" />
                                 </label>
                             }
 
@@ -338,9 +294,7 @@
                                     <small>Chọn số lượng xuất của từng lô.</small>
                                 </div>
 
-                                <button type="button"
-                                        class="button-outline"
-                                        @onclick="() => OnMedicationChangedAsync(line)">
+                                <button type="button" class="button-outline" @onclick="() => OnMedicationChangedAsync(line)">
                                     Tải lại lô
                                 </button>
                             </div>
@@ -397,12 +351,8 @@
                                                     </td>
 
                                                     <td>
-                                                        <input type="number"
-                                                               class="admin-input stock-quantity-input"
-                                                               min="0"
-                                                               max="@batch.Stock"
-                                                               step="1"
-                                                               @bind="batch.SelectedQuantity" />
+                                                        <input type="number" class="admin-input stock-quantity-input" min="0"
+                                                               max="@batch.Stock" step="1" @bind="batch.SelectedQuantity" />
                                                     </td>
 
                                                 </tr>
@@ -432,8 +382,7 @@
 
                     <div class="doctor-actions">
 
-                        <button type="button"
-                                class="button-primary"
+                        <button type="button" class="button-primary"
                                 disabled="@(Busy || !Loaded || !string.IsNullOrWhiteSpace(Success))"
                                 @onclick="PostDocumentAsync">
                             @(Saving
@@ -443,15 +392,11 @@
                                     : "Xác nhận xuất kho")
                         </button>
 
-                        <button type="button"
-                                class="button-outline"
-                                @onclick="ResetForm">
+                        <button type="button" class="button-outline" @onclick="ResetForm">
                             Làm lại phiếu
                         </button>
 
-                        <button type="button"
-                                class="button-outline"
-                                @onclick="CloseStockForm">
+                        <button type="button" class="button-outline" @onclick="CloseStockForm">
                             Đóng
                         </button>
 
@@ -492,9 +437,7 @@
                 <small>Một loại thuốc có thể có nhiều cảnh báo.</small>
             </div>
 
-            <button type="button"
-                    class="button-outline"
-                    @onclick='() => AlertFilter = "all"'>
+            <button type="button" class="button-outline" @onclick='() => AlertFilter = "all"'>
                 Đặt lại
             </button>
         </div>
@@ -503,8 +446,7 @@
 
             @foreach (var filter in AlertFilters)
             {
-                <button type="button"
-                        class="clinic-ui-filter-option @(AlertFilter == filter.Key ? "active" : "")"
+                <button type="button" class="clinic-ui-filter-option @(AlertFilter == filter.Key ? "active" : "")"
                         @onclick="() => AlertFilter = filter.Key">
 
                     @filter.Label
@@ -639,19 +581,14 @@
                             </td>
 
                             <td>
-                                <button type="button"
-                                        class="button-outline"
-                                        disabled="@Busy"
-                                        @onclick="() => ViewBatchesAsync(
+                                <button type="button" class="button-outline" disabled="@Busy" @onclick="() => ViewBatchesAsync(
                                             alert.MedicationId,
                                             alert.MedicationName)">
-                                    Xem lô
-                                </button>
+Xem lô
+</button>
                                 @if (alert.UnverifiedBatchCount > 0)
                                 {
-                                    <button type="button"
-                                            class="button-primary"
-                                            disabled="@Busy"
+                                    <button type="button" class="button-primary" disabled="@Busy"
                                             @onclick="() => OpenStocktakeAsync(alert)">
                                         Kiểm kê lô
                                     </button>
@@ -686,9 +623,7 @@
         <label>
             Chọn thuốc
 
-            <select class="admin-input"
-                    @bind="LookupMedicationId"
-                    disabled="@Busy">
+            <select class="admin-input" @bind="LookupMedicationId" disabled="@Busy">
 
                 <option value="0">-- Chọn thuốc --</option>
 
@@ -703,9 +638,7 @@
         </label>
 
         <div style="align-self:end">
-            <button type="button"
-                    class="button-primary"
-                    disabled="@(Busy || LookupMedicationId <= 0)"
+            <button type="button" class="button-primary" disabled="@(Busy || LookupMedicationId <= 0)"
                     @onclick="LookupBatchesAsync">
                 Xem danh sách lô
             </button>
@@ -719,12 +652,8 @@
 
 @if (ShowBatchDetail)
 {
-    <ClinicDetailModal
-        Title="Chi tiết lô thuốc"
-        OnClose="CloseBatchDetail"
-        CanClose="@(!Busy)"
-        ErrorMessage="@Error"
-        ShowCloseButton="true">
+    <ClinicDetailModal Title="Chi tiết lô thuốc" OnClose="CloseBatchDetail" CanClose="@(!Busy)" ErrorMessage="@Error"
+                       ShowCloseButton="true">
 
         <section class="panel">
 
@@ -819,9 +748,7 @@
                 <small>Lọc theo loại phiếu, ngày ghi sổ và nội dung.</small>
             </div>
 
-            <button type="button"
-                    class="button-outline"
-                    @onclick="ResetHistoryFilters">
+            <button type="button" class="button-outline" @onclick="ResetHistoryFilters">
                 Đặt lại bộ lọc
             </button>
         </div>
@@ -830,8 +757,7 @@
 
             @foreach (var type in new[] { "", "Import", "Export" })
             {
-                <button type="button"
-                        class="clinic-ui-filter-option @(HistoryType == type ? "active" : "")"
+                <button type="button" class="clinic-ui-filter-option @(HistoryType == type ? "active" : "")"
                         @onclick="() => HistoryType = type">
 
                     @HistoryTypeLabel(type)
@@ -850,24 +776,18 @@
             <label>
                 Tìm kiếm
 
-                <input class="admin-input"
-                       placeholder="Mã phiếu, tên thuốc, mã lô..."
-                       @bind="HistorySearch"
+                <input class="admin-input" placeholder="Mã phiếu, tên thuốc, mã lô..." @bind="HistorySearch"
                        @bind:event="oninput" />
             </label>
 
             <label>
                 Từ ngày
-                <input type="date"
-                       class="admin-input"
-                       @bind="HistoryFrom" />
+                <input type="date" class="admin-input" @bind="HistoryFrom" />
             </label>
 
             <label>
                 Đến ngày
-                <input type="date"
-                       class="admin-input"
-                       @bind="HistoryTo" />
+                <input type="date" class="admin-input" @bind="HistoryTo" />
             </label>
 
         </div>
@@ -907,11 +827,19 @@
 
                 <tbody>
 
-                    @foreach (var doc in FilteredDocuments)
+                    @foreach (var doc in NewItemHighlightHelper.PinNewFirst(FilteredDocuments, x => x.Id, NewlyCreatedDocumentId))
                     {
-                        <tr @key="doc.Id">
+                        var isNew = NewlyCreatedDocumentId.HasValue && doc.Id == NewlyCreatedDocumentId.Value;
 
-                            <td>#@doc.Id</td>
+                        <tr @key="doc.Id" class="@(isNew ? "clinic-row-new" : "")">
+
+                            <td>
+                                #@doc.Id
+                                @if (isNew)
+                                {
+                                    <span class="clinic-badge-new">Mới</span>
+                                }
+                            </td>
 
                             <td>
                                 <span class="admin-tag @(doc.Type == "Import" ? "success" : "warning")">
@@ -945,9 +873,7 @@
                             <td>@(doc.Notes ?? "—")</td>
 
                             <td>
-                                <button type="button"
-                                        class="button-outline"
-                                        @onclick="() => StockDetail = doc">
+                                <button type="button" class="button-outline" @onclick="() => StockDetail = doc">
                                     Chi tiết
                                 </button>
                             </td>
@@ -968,10 +894,7 @@
 
 @if (StockDetail is not null)
 {
-    <ClinicDetailModal
-        Title="Chi tiết phiếu kho"
-        OnClose="() => StockDetail = null"
-        ShowCloseButton="true">
+    <ClinicDetailModal Title="Chi tiết phiếu kho" OnClose="() => StockDetail = null" ShowCloseButton="true">
 
         <section class="panel">
 
@@ -1079,12 +1002,8 @@
 
 @if (ShowStocktakeModal)
 {
-    <ClinicDetailModal
-        Title="Kiểm kê và xác minh lô thuốc"
-        OnClose="CloseStocktakeModal"
-        CanClose="@(!Busy)"
-        ErrorMessage="@Error"
-        ShowCloseButton="true">
+    <ClinicDetailModal Title="Kiểm kê và xác minh lô thuốc" OnClose="CloseStocktakeModal" CanClose="@(!Busy)"
+                       ErrorMessage="@Error" ShowCloseButton="true">
 
         <section class="panel">
 
@@ -1097,10 +1016,7 @@
                     </p>
                 </div>
 
-                <button type="button"
-                        class="button-outline"
-                        disabled="@Busy"
-                        @onclick="ReloadStocktakeAsync">
+                <button type="button" class="button-outline" disabled="@Busy" @onclick="ReloadStocktakeAsync">
                     Làm mới
                 </button>
             </div>
@@ -1126,9 +1042,7 @@
                     <label>
                         Lô nguồn chưa xác minh *
 
-                        <select class="admin-input"
-                                @bind="SelectedSourceBatchId"
-                                @bind:after="OnStocktakeSourceChanged"
+                        <select class="admin-input" @bind="SelectedSourceBatchId" @bind:after="OnStocktakeSourceChanged"
                                 disabled="@Busy">
                             @foreach (var batch in StocktakeSources)
                             {
@@ -1165,22 +1079,14 @@
                             <label>
                                 Số lượng kiểm đếm thực tế *
 
-                                <input class="admin-input"
-                                       type="number"
-                                       min="0"
-                                       step="1"
-                                       @bind="ActualQuantity"
-                                       @bind:after="OnActualQuantityChanged"
-                                       disabled="@Busy" />
+                                <input class="admin-input" type="number" min="0" step="1" @bind="ActualQuantity"
+                                       @bind:after="OnActualQuantityChanged" disabled="@Busy" />
                             </label>
 
                             <label class="admin-form-full">
                                 Ghi chú kiểm kê
 
-                                <textarea class="admin-input"
-                                          rows="2"
-                                          maxlength="500"
-                                          @bind="StocktakeNotes"
+                                <textarea class="admin-input" rows="2" maxlength="500" @bind="StocktakeNotes"
                                           disabled="@Busy"></textarea>
                             </label>
                         </div>
@@ -1195,10 +1101,7 @@
                                     </small>
                                 </div>
 
-                                <button type="button"
-                                        class="button-outline"
-                                        @onclick="AddVerifiedBatch"
-                                        disabled="@Busy">
+                                <button type="button" class="button-outline" @onclick="AddVerifiedBatch" disabled="@Busy">
                                     + Thêm lô
                                 </button>
                             </div>
@@ -1210,38 +1113,26 @@
                                         <label>
                                             Mã lô *
 
-                                            <input class="admin-input"
-                                                   maxlength="100"
-                                                   placeholder="Ví dụ: LH002"
-                                                   @bind="batch.BatchNumber"
+                                            <input class="admin-input" maxlength="100" placeholder="Ví dụ: LH002" @bind="batch.BatchNumber"
                                                    disabled="@Busy" />
                                         </label>
 
                                         <label>
                                             Hạn sử dụng *
 
-                                            <input class="admin-input"
-                                                   type="date"
-                                                   min="@Today.AddDays(1).ToString("yyyy-MM-dd")"
-                                                   @bind="batch.ExpiryDate"
-                                                   disabled="@Busy" />
+                                            <input class="admin-input" type="date" min="@Today.AddDays(1).ToString("yyyy-MM-dd")"
+                                                   @bind="batch.ExpiryDate" disabled="@Busy" />
                                         </label>
 
                                         <label>
                                             Số lượng *
 
-                                            <input class="admin-input"
-                                                   type="number"
-                                                   min="1"
-                                                   step="1"
-                                                   @bind="batch.Quantity"
+                                            <input class="admin-input" type="number" min="1" step="1" @bind="batch.Quantity"
                                                    disabled="@Busy" />
                                         </label>
 
                                         <div style="align-self:end">
-                                            <button type="button"
-                                                    class="button-outline"
-                                                    @onclick="() => RemoveVerifiedBatch(batch)"
+                                            <button type="button" class="button-outline" @onclick="() => RemoveVerifiedBatch(batch)"
                                                     disabled="@(Busy || VerifiedBatchForms.Count <= 1)">
                                                 Xóa dòng
                                             </button>
@@ -1257,10 +1148,7 @@
                                 tồn của lô nguồn sẽ được ghi giảm và lưu lịch sử.
                             </div>
 
-                            <button type="button"
-                                    class="button-outline"
-                                    @onclick="AddVerifiedBatch"
-                                    disabled="@Busy">
+                            <button type="button" class="button-outline" @onclick="AddVerifiedBatch" disabled="@Busy">
                                 + Thêm lô thực tế
                             </button>
                         }
@@ -1279,15 +1167,10 @@
                                 số lượng các lô bằng số đã kiểm đếm.
                             </small>
                             <div class="stocktake-action-buttons">
-                                <button type="button"
-                                        class="button-outline"
-                                        disabled="@Busy"
-                                        @onclick="CloseStocktakeModal">
+                                <button type="button" class="button-outline" disabled="@Busy" @onclick="CloseStocktakeModal">
                                     Đóng
                                 </button>
-                                <button type="button"
-                                        class="button-primary"
-                                        disabled="@(!CanVerifyStocktake)"
+                                <button type="button" class="button-primary" disabled="@(!CanVerifyStocktake)"
                                         @onclick="VerifyStocktakeAsync">
                                     @(StocktakeSaving ? "Đang xác minh..." : "Xác nhận kiểm kê")
                                 </button>
@@ -1388,7 +1271,6 @@
 }
 
 <style>
-
     .stock-metric-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
@@ -1637,7 +1519,6 @@
             justify-content: flex-end;
         }
     }
-
 </style>
 
 @code {
@@ -1710,6 +1591,9 @@
     private Guid? PendingStocktakeRequestId;
 
     private bool StocktakeHasMismatch;
+
+    private int? NewlyCreatedDocumentId;
+
 
     private bool Busy =>
         Loading ||
@@ -2020,11 +1904,13 @@
         if (Busy || !Loaded)
             return;
 
+        NewlyCreatedDocumentId = null;
         Error = null;
         Success = null;
 
         ShowStockForm = true;
     }
+
 
     private void CloseStockForm()
     {
@@ -2707,6 +2593,10 @@
             }
 
             var documentId = saved.Id;
+
+            NewlyCreatedDocumentId = documentId;
+            ShowStockForm = false;
+            ResetHistoryFilters();
 
             // Chỉ tạo RequestId mới sau khi xác nhận
             // yêu cầu hiện tại đã ghi sổ thành công.

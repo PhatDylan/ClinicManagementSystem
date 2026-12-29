@@ -214,8 +214,8 @@
                             <td>
                                 <button class="button-outline" disabled="@Busy" @onclick='() => OpenDetailAsync(
                                             Int(record, "id"))'>
-Xem chi tiết →
-</button>
+                                    Xem chi tiết →
+                                </button>
                             </td>
 
                         </tr>
@@ -252,17 +252,6 @@ Xem chi tiết →
     <ClinicDetailModal Title="Chi tiết hồ sơ khám" OnClose="CloseDetail" CanClose="@(!Busy)" ErrorMessage="@Error">
 
         <div class="clinic-modal-stack">
-            <div class="doctor-actions" style="margin-bottom:18px">
-
-                <button class="button-outline" disabled="@Busy" @onclick="CloseDetail">
-                    Đóng
-                </button>
-
-                <button class="button-outline" disabled="@Busy" @onclick="LoadAsync">
-                    Làm mới
-                </button>
-
-            </div>
 
             @if (Busy && Int(Detail, "id") <= 0)
             {
@@ -667,6 +656,18 @@ Xem chi tiết →
 
                     </section>
                 }
+
+                <div class="doctor-actions" style="margin-bottom:18px">
+
+                <button class="button-outline" disabled="@Busy" @onclick="CloseDetail">
+                    Đóng
+                </button>
+
+                <button class="button-outline" disabled="@Busy" @onclick="LoadAsync">
+                    Làm mới
+                </button>
+
+            </div>
             }
             else
             {

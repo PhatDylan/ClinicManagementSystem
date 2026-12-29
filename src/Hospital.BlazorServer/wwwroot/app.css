@@ -7301,3 +7301,34 @@
     color: #475569 !important;
 }
 
+/* Tô nền xanh nhạt và viền trái xanh lá cho dòng vừa tạo mới */
+tr.clinic-row-new,
+.clinic-card-new {
+    background-color: #eafaf1 !important;
+    transition: background-color 0.35s ease;
+}
+
+tr.clinic-row-new td:first-child {
+    border-left: 4px solid #1e8449;
+}
+
+.clinic-card-new {
+    border: 1.5px solid #27ae60 !important;
+}
+
+/* Nhãn "Mới" nhỏ gọn bên cạnh tên/mã bản ghi */
+.clinic-badge-new {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #1e8449;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
+    vertical-align: middle;
+}
+
+

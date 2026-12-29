@@ -2,6 +2,13 @@
 @attribute [AllowAnonymous]
 @layout Hospital.BlazorServer.Components.Layout.AuthLayout
 
+@using Hospital.BlazorServer.Models
+@using Hospital.BlazorServer.Services
+
+@inject TabAuthStateProvider TabAuth
+@inject AuthApiClient AuthApi
+@inject NavigationManager Navigation
+
 <PageTitle>Đăng nhập – An Nhiên</PageTitle>
 
 <div class="login-card signin-card">
@@ -19,9 +26,7 @@
 
     @* ==================== LOGIN FORM ==================== *@
 
-    <form method="post" action="/account/signin" class="signin-form">
-
-        <AntiforgeryToken />
+    <form @onsubmit="HandleSignInAsync" @onsubmit:preventDefault="true" class="signin-form">
 
         @* USERNAME *@
 
@@ -42,8 +47,8 @@
 
                 </svg>
 
-                <input id="username" name="username" class="signin-input" placeholder="Nhập tên đăng nhập"
-                       autocomplete="username" required />
+                <input id="username" class="signin-input" placeholder="Nhập tên đăng nhập"
+                       autocomplete="username" disabled="@SigningIn" @bind="Username" required />
 
             </div>
         </div>
@@ -69,12 +74,11 @@
 
                 </svg>
 
-                <input id="password" name="password" type="password" class="signin-input" placeholder="Nhập mật khẩu"
-                       autocomplete="current-password" required />
+                <input id="password" type="password" class="signin-input" placeholder="Nhập mật khẩu"
+                       autocomplete="current-password" disabled="@SigningIn" @bind="Password" required />
 
             </div>
         </div>
-        
 
         <div class="signin-forgot-password">
 
@@ -88,16 +92,19 @@
 
         @* ==================== SUBMIT ==================== *@
 
-        <button class="button-primary submit-button signin-submit" type="submit">
+        <button class="button-primary submit-button signin-submit" type="submit" disabled="@SigningIn">
 
-            <span>Đăng nhập</span>
+            <span>@(SigningIn ? "Đang đăng nhập..." : "Đăng nhập")</span>
 
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            @if (!SigningIn)
+            {
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 
-                <path d="M5 12h14M13 6l6 6-6 6" />
+                    <path d="M5 12h14M13 6l6 6-6 6" />
 
-            </svg>
+                </svg>
+            }
 
         </button>
 
@@ -538,4 +545,74 @@
     [SupplyParameterFromQuery(Name = "error")]
     public string? Error { get; set; }
 
+    private string Username = "";
+    private string Password = "";
+    private bool SigningIn;
+
+    private async Task HandleSignInAsync()
+    {
+        if (SigningIn)
+            return;
+
+        Error = null;
+
+        var username = Username.Trim();
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(Password))
+        {
+            Error = "Vui lòng nhập username và password.";
+            return;
+        }
+
+        SigningIn = true;
+
+        try
+        {
+            var auth = await AuthApi.LoginAsync(username, Password);
+
+            var actor = NavigationCatalog.Actors.FirstOrDefault(a =>
+                auth.Roles.Contains(a.Role, StringComparer.OrdinalIgnoreCase));
+
+            if (actor is null)
+            {
+                Error = "Tài khoản chưa được cấp Role phù hợp.";
+                return;
+            }
+
+            if (auth.ExpiresAtUtc <= DateTimeOffset.UtcNow)
+            {
+                Error = "Token đăng nhập đã hết hạn.";
+                return;
+            }
+
+            await TabAuth.SignInAsync(
+                auth.UserId,
+                auth.UserName,
+                auth.Token,
+                auth.ExpiresAtUtc,
+                auth.Roles,
+                auth.Permissions);
+
+            Navigation.NavigateTo(actor.Home);
+        }
+        catch (ApiException ex)
+        {
+            Error = ex.Message;
+        }
+        catch (HttpRequestException)
+        {
+            Error = "Không kết nối được Hospital.Api.";
+        }
+        catch (TaskCanceledException)
+        {
+            Error = "Backend phản hồi quá chậm.";
+        }
+        catch (Exception ex)
+        {
+            Error = ex.Message;
+        }
+        finally
+        {
+            SigningIn = false;
+        }
+    }
 }

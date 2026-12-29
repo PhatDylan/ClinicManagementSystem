@@ -415,10 +415,19 @@
                 </thead>
 
                 <tbody>
+                    
                     @foreach (var item in PagedServices)
                     {
-                        <tr @key="item.Id">
-                            <td>#@item.Id</td>
+                        var isNew = NewlyCreatedId.HasValue && item.Id == NewlyCreatedId.Value;
+
+                        <tr @key="item.Id" class="@(isNew ? "clinic-row-new" : "")">
+                            <td>
+                                #@item.Id
+                                @if (isNew)
+                                {
+                                    <span class="clinic-badge-new">Mới</span>
+                                }
+                            </td>
 
                             <td>
                                 <strong>@item.Name</strong>
@@ -469,7 +478,8 @@
 
                                     <button type="button" class="@(item.IsActive
                                                 ? "button-outline clinic-action-danger"
-                                                : "button-outline clinic-action-success")" disabled="@Saving" @onclick="() => OpenStatus(item)">
+                                                : "button-outline clinic-action-success")" disabled="@Saving"
+                                            @onclick="() => OpenStatus(item)">
 
                                         @(item.IsActive
                                             ? "Ngừng hoạt động"
@@ -695,6 +705,8 @@
 
     private int PageSize = 10;
     private int CurrentPage = 1;
+    private int? NewlyCreatedId;
+
 
     private readonly SemaphoreSlim _loadGate = new(1, 1);
 
@@ -764,9 +776,11 @@
             FilteredServices.Count / (double)PageSize));
 
     private IEnumerable<ServiceRow> PagedServices =>
-        FilteredServices
-            .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
-            .Take(PageSize);
+    NewItemHighlightHelper
+        .PinNewFirst(FilteredServices, x => x.Id, NewlyCreatedId)
+        .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+        .Take(PageSize);
+
 
     private void ResetPage() => CurrentPage = 1;
 
@@ -862,6 +876,8 @@
 
     private void OpenCreate()
     {
+        NewlyCreatedId = null;
+
         if (Saving)
             return;
 
@@ -967,22 +983,27 @@
             }
             else
             {
-                await Api.PostAsync<ServiceRow>(
+                var created = await Api.PostAsync<ServiceRow>(
                     "api/Services",
                     payload,
                     token);
 
+                NewlyCreatedId = created?.Id;
                 Success = "Tạo dịch vụ thành công.";
             }
 
             if (creating)
             {
+                ShowForm = false;
+                EditingId = null;
+                Form = new();
                 ClearFilters();
                 TypeFilter = category;
                 SortBy = "newest";
             }
 
             await LoadAsync();
+
         }
         catch (Exception ex)
         {

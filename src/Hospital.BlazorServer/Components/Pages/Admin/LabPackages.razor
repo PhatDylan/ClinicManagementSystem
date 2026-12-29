@@ -10,167 +10,151 @@
 
 <PageTitle>Quản lý gói xét nghiệm – An Nhiên</PageTitle>
 
-<SectionHeader
-    Title="Quản lý gói xét nghiệm"
-    Subtitle="Tạo gói từ các xét nghiệm thuộc nhóm Laboratory" />
+<SectionHeader Title="Quản lý gói xét nghiệm" Subtitle="Tạo gói từ các xét nghiệm thuộc nhóm Laboratory" />
 
 <div class="admin-toolbar">
     <div class="doctor-actions">
-        <button type="button"
-                class="button-outline"
-                disabled="@(Loading || Saving)"
-                @onclick="LoadAsync">
+        <button type="button" class="button-outline" disabled="@(Loading || Saving)" @onclick="LoadAsync">
             Làm mới
         </button>
-<button type="button"
-        class="button-primary"
-        disabled="@Saving"
-        @onclick="OpenPackageForm">
-    + Tạo gói xét nghiệm
-</button>
+        <button type="button" class="button-primary" disabled="@Saving" @onclick="OpenPackageForm">
+            + Tạo gói xét nghiệm
+        </button>
     </div>
 </div>
 
 <div class="metric-grid">
     <div class="metric-card clinic-ui-metric clinic-ui-tone-green">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-Gói đang hoạt động
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Gói đang hoạt động
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10"/></svg>
-        </span>
-    </span>
 
-<b>@Packages.Count</b>
+        <b>@Packages.Count</b>
 
-<small class="clinic-stat-description">Gói xét nghiệm đang sử dụng</small>
-</div>
+        <small class="clinic-stat-description">Gói xét nghiệm đang sử dụng</small>
+    </div>
 
     <div class="metric-card clinic-ui-metric clinic-ui-tone-purple">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-Danh mục xét nghiệm
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Danh mục xét nghiệm
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10"/></svg>
-        </span>
-    </span>
 
-<b>@LabServices.Count</b>
+        <b>@LabServices.Count</b>
 
-<small class="clinic-stat-description">Dịch vụ xét nghiệm hiện có</small>
-</div>
+        <small class="clinic-stat-description">Dịch vụ xét nghiệm hiện có</small>
+    </div>
 </div>
 
 @* ==================== CREATE PACKAGE ==================== *@
 
 @if (ShowPackageForm)
 {
-<ClinicDetailModal
-    Title="Tạo gói xét nghiệm"
-    OnClose="() => ShowPackageForm = false"
-    CanClose="@(!Saving)"
-    ErrorMessage="@Error"
-    SuccessMessage="@Success"
-    ShowCloseButton="true">
-<section class="panel">
-    <div class="panel-head">
-        <div>
-            <h2>Tạo gói xét nghiệm</h2>
-            <p>
-                Chỉ chọn các dịch vụ thuộc nhóm Laboratory.
-                Dịch vụ khám chuyên khoa và chẩn đoán hình ảnh
-                không được đưa vào gói này.
-            </p>
-        </div>
-    </div>
+    <ClinicDetailModal Title="Tạo gói xét nghiệm" OnClose="() => ShowPackageForm = false" CanClose="@(!Saving)"
+                       ErrorMessage="@Error" SuccessMessage="@Success" ShowCloseButton="true">
+        <section class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Tạo gói xét nghiệm</h2>
+                    <p>
+                        Chỉ chọn các dịch vụ thuộc nhóm Laboratory.
+                        Dịch vụ khám chuyên khoa và chẩn đoán hình ảnh
+                        không được đưa vào gói này.
+                    </p>
+                </div>
+            </div>
 
-    <div class="admin-form-grid">
-        <label>
-            Tên gói *
+            <div class="admin-form-grid">
+                <label>
+                    Tên gói *
 
-            <input class="admin-input"
-                   maxlength="150"
-                   @bind="PackageName"
-                   disabled="@Saving" />
-        </label>
+                    <input class="admin-input" maxlength="150" @bind="PackageName" disabled="@Saving" />
+                </label>
 
-        <label class="admin-form-full">
-            Mô tả
+                <label class="admin-form-full">
+                    Mô tả
 
-            <textarea class="admin-input"
-                      rows="3"
-                      maxlength="500"
-                      @bind="PackageDescription"
-                      disabled="@Saving"></textarea>
-        </label>
-    </div>
+                    <textarea class="admin-input" rows="3" maxlength="500" @bind="PackageDescription"
+                              disabled="@Saving"></textarea>
+                </label>
+            </div>
 
-    <div class="panel-head" style="margin-top:20px">
-        <div>
-            <h3>Danh sách xét nghiệm trong gói</h3>
-            <p>Chọn ít nhất một xét nghiệm.</p>
-        </div>
-    </div>
+            <div class="panel-head" style="margin-top:20px">
+                <div>
+                    <h3>Danh sách xét nghiệm trong gói</h3>
+                    <p>Chọn ít nhất một xét nghiệm.</p>
+                </div>
+            </div>
 
-    @if (Loading)
-    {
-        <div class="skeleton-line">
-            Đang tải danh mục xét nghiệm...
-        </div>
-    }
-    else if (LabServices.Count == 0)
-    {
-        <div class="empty-table">
-            Chưa có dịch vụ thuộc nhóm Laboratory
-            đang hoạt động.
-            Vui lòng tạo dịch vụ tại mục
-            Quản lý dịch vụ phòng khám.
-        </div>
-    }
-    else
-    {
-        @foreach (var item in LabServices)
-        {
-            <label class="lab-package-option" @key="item.Id">
-                <input type="checkbox"
-                       checked="@SelectedServiceIds.Contains(item.Id)"
-                       disabled="@Saving"
-                       @onchange="e => ToggleService(
-                           item.Id,
-                           e.Value is bool selected && selected)" />
+            @if (Loading)
+            {
+                <div class="skeleton-line">
+                    Đang tải danh mục xét nghiệm...
+                </div>
+            }
+            else if (LabServices.Count == 0)
+            {
+                <div class="empty-table">
+                    Chưa có dịch vụ thuộc nhóm Laboratory
+                    đang hoạt động.
+                    Vui lòng tạo dịch vụ tại mục
+                    Quản lý dịch vụ phòng khám.
+                </div>
+            }
+            else
+            {
+                @foreach (var item in LabServices)
+                {
+                    <label class="lab-package-option" @key="item.Id">
+                        <input type="checkbox" checked="@SelectedServiceIds.Contains(item.Id)" disabled="@Saving" @onchange="e => ToggleService(
+                                   item.Id,
+                                   e.Value is bool selected && selected)" />
 
-                <span>
-                    <strong>@item.Name</strong>
+<span>
+                            <strong>@item.Name</strong>
 
-                    <span class="small-muted">
-                        @Money(item.Price)
-                    </span>
-                </span>
-            </label>
-        }
+                            <span class="small-muted">
+                                @Money(item.Price)
+                            </span>
+                        </span>
+                    </label>
+                }
 
-        <p class="small-muted" style="margin-top:14px">
-            Đã chọn @SelectedServiceIds.Count xét nghiệm.
-            Tổng giá tham khảo: @Money(SelectedTotal).
-        </p>
+                <p class="small-muted" style="margin-top:14px">
+                    Đã chọn @SelectedServiceIds.Count xét nghiệm.
+                    Tổng giá tham khảo: @Money(SelectedTotal).
+                </p>
 
-        <div class="doctor-actions"
-             style="margin-top:20px">
-            <button type="button"
-                    class="button-primary"
-                    disabled="@(Saving || Success is not null || SelectedServiceIds.Count == 0)"
-                    @onclick="CreatePackageAsync">
+                <div class="doctor-actions" style="margin-top:20px">
+                    <button type="button" class="button-primary"
+                            disabled="@(Saving || Success is not null || SelectedServiceIds.Count == 0)"
+                            @onclick="CreatePackageAsync">
 
-                @(Saving
-                    ? "Đang lưu..."
-                    : "Tạo gói xét nghiệm")
-            </button>
-        </div>
-    }
-</section>
-</ClinicDetailModal>
+                        @(Saving
+                            ? "Đang lưu..."
+                            : "Tạo gói xét nghiệm")
+                    </button>
+                </div>
+            }
+        </section>
+    </ClinicDetailModal>
 }
 
 @* ==================== ACTIVE PACKAGES ==================== *@
@@ -189,66 +173,61 @@ Danh mục xét nghiệm
 
     <section class="clinic-ui-filter">
 
-    <div class="clinic-ui-filter-header">
-        <div>
-            <strong>Bộ lọc gói xét nghiệm</strong>
-            <small>
-                Tìm kiếm trong danh sách gói đang sử dụng
-            </small>
+        <div class="clinic-ui-filter-header">
+            <div>
+                <strong>Bộ lọc gói xét nghiệm</strong>
+                <small>
+                    Tìm kiếm trong danh sách gói đang sử dụng
+                </small>
+            </div>
+
+            <button type="button" class="button-outline" @onclick="ResetPackageFilters">
+                Đặt lại bộ lọc
+            </button>
         </div>
 
-        <button type="button"
-                class="button-outline"
-                @onclick="ResetPackageFilters">
-            Đặt lại bộ lọc
-        </button>
-    </div>
+        <div class="clinic-ui-filter-grid">
 
-    <div class="clinic-ui-filter-grid">
+            <label>
+                Tìm kiếm
 
-        <label>
-            Tìm kiếm
+                <input class="admin-input" placeholder="Tên, mã gói hoặc xét nghiệm..." @bind="PackageSearch"
+                       @bind:event="oninput" />
+            </label>
 
-            <input class="admin-input"
-                   placeholder="Tên, mã gói hoặc xét nghiệm..."
-                   @bind="PackageSearch"
-                   @bind:event="oninput" />
-        </label>
+            <label>
+                Sắp xếp
 
-        <label>
-            Sắp xếp
+                <select class="admin-input" @bind="PackageSort">
 
-            <select class="admin-input"
-                    @bind="PackageSort">
+                    <option value="default">
+                        Thứ tự mặc định
+                    </option>
 
-                <option value="default">
-                    Thứ tự mặc định
-                </option>
+                    <option value="name">
+                        Tên A-Z
+                    </option>
 
-                <option value="name">
-                    Tên A-Z
-                </option>
+                    <option value="newest">
+                        ID giảm dần
+                    </option>
 
-                <option value="newest">
-                    ID giảm dần
-                </option>
+                    <option value="priceAsc">
+                        Giá tăng dần
+                    </option>
 
-                <option value="priceAsc">
-                    Giá tăng dần
-                </option>
+                    <option value="priceDesc">
+                        Giá giảm dần
+                    </option>
 
-                <option value="priceDesc">
-                    Giá giảm dần
-                </option>
+                </select>
+            </label>
 
-            </select>
-        </label>
+        </div>
 
-    </div>
+    </section>
 
-</section>
-
-@if (FilteredPackages.Count == 0)
+    @if (FilteredPackages.Count == 0)
     {
         <div class="empty-table">
             Không tìm thấy gói xét nghiệm phù hợp,
@@ -270,10 +249,22 @@ Danh mục xét nghiệm
                 </thead>
 
                 <tbody>
-                    @foreach (var package in FilteredPackages)
+                    @foreach (var package in NewItemHighlightHelper.PinNewFirst(FilteredPackages, x => x.Id, NewlyCreatedId))
                     {
-                        <tr @key="package.Id">
-                            <td>#@package.Id</td>
+                        var isNew = NewlyCreatedId.HasValue && package.Id == NewlyCreatedId.Value;
+
+                        <tr @key="package.Id" class="@(isNew ? "clinic-row-new" : "")">
+
+                            <td>
+                                #@package.Id
+
+                                @if (isNew)
+                                {
+                                    <span class="clinic-badge-new">Mới</span>
+                                }
+                            </td>
+
+                            
 
                             <td>
                                 <strong>@package.Name</strong>
@@ -295,18 +286,13 @@ Danh mục xét nghiệm
                             <td>
                                 @Money(package.ReferenceTotal)
                             </td>
-
                             <td>
-<button type="button"
-        class="button-outline"
-        disabled="@(Saving || Success is not null)"
-        @onclick="() => PackageDetail = package">
-    Chi tiết
-</button>
-                                <button type="button"
-                                        class="button-outline"
-                                        disabled="@Saving"
-@onclick="() => { Error = null; PackageToDisable = package; }">
+                                <button type="button" class="button-outline" disabled="@(Saving || Success is not null)"
+                                        @onclick="() => PackageDetail = package">
+                                    Chi tiết
+                                </button>
+                                <button type="button" class="button-outline" disabled="@Saving"
+                                        @onclick="() => { Error = null; PackageToDisable = package; }">
                                     Ngừng sử dụng
                                 </button>
                             </td>
@@ -319,10 +305,7 @@ Danh mục xét nghiệm
 </section>
 @if (PackageDetail is not null)
 {
-    <ClinicDetailModal
-        Title="Chi tiết gói xét nghiệm"
-        OnClose="() => PackageDetail = null"
-        ShowCloseButton="true">
+    <ClinicDetailModal Title="Chi tiết gói xét nghiệm" OnClose="() => PackageDetail = null" ShowCloseButton="true">
 
         <section class="panel">
 
@@ -362,13 +345,8 @@ Danh mục xét nghiệm
 
 @if (PackageToDisable is not null)
 {
-    <ClinicDetailModal
-        Title="Xác nhận ngừng sử dụng"
-        OnClose="() => PackageToDisable = null"
-        CanClose="@(!Saving)"
-        ErrorMessage="@Error"
-        SuccessMessage="@Success"
-        ShowCloseButton="true">
+    <ClinicDetailModal Title="Xác nhận ngừng sử dụng" OnClose="() => PackageToDisable = null" CanClose="@(!Saving)"
+                       ErrorMessage="@Error" SuccessMessage="@Success" ShowCloseButton="true">
 
         <section class="panel">
 
@@ -379,16 +357,11 @@ Danh mục xét nghiệm
 
             <div class="doctor-actions">
 
-                <button type="button"
-                        class="button-outline"
-                        disabled="@Saving"
-                        @onclick="() => PackageToDisable = null">
+                <button type="button" class="button-outline" disabled="@Saving" @onclick="() => PackageToDisable = null">
                     Hủy
                 </button>
 
-                <button type="button"
-                        class="button-primary"
-                        disabled="@(Saving || Success is not null)"
+                <button type="button" class="button-primary" disabled="@(Saving || Success is not null)"
                         @onclick="() => DisablePackageAsync(PackageToDisable.Id)">
                     Xác nhận
                 </button>
@@ -414,7 +387,7 @@ Danh mục xét nghiệm
         margin-top: 4px;
     }
 
-    .lab-package-option > span {
+    .lab-package-option>span {
         display: flex;
         flex-direction: column;
         gap: 5px;
@@ -422,17 +395,22 @@ Danh mục xét nghiệm
 </style>
 
 @code {
-private bool ShowPackageForm;
+    private bool ShowPackageForm;
 
-private LabPackageRow? PackageDetail;
+    private LabPackageRow? PackageDetail;
 
-private LabPackageRow? PackageToDisable;
+    private LabPackageRow? PackageToDisable;
 
-private void OpenPackageForm()
-{
-    Error = null;
-    ShowPackageForm = true;
-}
+    private int? NewlyCreatedId;
+
+    private void OpenPackageForm()
+    {
+        NewlyCreatedId = null;
+        Error = null;
+        Success = null;
+        ShowPackageForm = true;
+    }
+
 
     private string PackageSearch = "";
 
@@ -508,6 +486,7 @@ private void OpenPackageForm()
 
     private bool Loading;
     private bool Saving;
+
 
     private decimal SelectedTotal =>
         LabServices
@@ -648,25 +627,25 @@ private void OpenPackageForm()
         {
             var token = await TokenAsync();
 
-            await Api.PostAsync<JsonElement>(
-                "api/lab-packages",
-                new
-                {
-                    name = PackageName.Trim(),
+            var created = await Api.PostAsync<JsonElement>(
+    "api/lab-packages",
+    new
+    {
+        name = PackageName.Trim(),
+        description = string.IsNullOrWhiteSpace(PackageDescription)
+            ? null
+            : PackageDescription.Trim(),
+        serviceIds = SelectedServiceIds.OrderBy(id => id).ToList()
+    },
+    token);
 
-                    description =
-                        string.IsNullOrWhiteSpace(
-                            PackageDescription)
-                            ? null
-                            : PackageDescription.Trim(),
-
-                    serviceIds = SelectedServiceIds
-                        .OrderBy(id => id)
-                        .ToList()
-                },
-                token);
-
+            NewlyCreatedId = NewItemHighlightHelper.ExtractCreatedId(created);
+            ShowPackageForm = false;
+            PackageName = "";
+            PackageDescription = "";
+            SelectedServiceIds.Clear();
             Success = "Tạo gói xét nghiệm thành công.";
+
         }
         catch (ApiException ex)
         {

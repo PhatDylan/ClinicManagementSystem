@@ -77,6 +77,12 @@ public sealed class ClinicScheduleRow
     public int? ConsultationRoomId { get; set; }
 
     public string? ClinicRoom { get; set; }
+
+    // public DateOnly? EffectiveFrom { get; set; }
+
+    public bool IsSubstitute { get; set; }
+    public DateOnly? SubstituteDate { get; set; }
+
 }
 
 // ==================== APPOINTMENT SLOT ====================

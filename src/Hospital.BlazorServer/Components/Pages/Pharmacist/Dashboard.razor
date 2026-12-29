@@ -13,6 +13,9 @@
 
 <PageTitle>Tổng quan Dược sĩ – An Nhiên</PageTitle>
 
+<RealTimeRefresh Events="PrescriptionsChanged,MedicalRecordsChanged,AppointmentsChanged,StockChanged,MedicationsChanged"
+                 OnChanged="LoadDashboardAsync" />
+
 <div class="phd-dashboard">
 
     
@@ -1590,6 +1593,8 @@
         {
             Loading = false;
             IsLoadingInProgress = false;
+
+            await InvokeAsync(StateHasChanged);
         }
     }
 

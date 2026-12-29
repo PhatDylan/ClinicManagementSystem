@@ -158,6 +158,12 @@
         <div class="error-banner">@Error</div>
     }
 
+    @if (SelectedOrder is null && !string.IsNullOrWhiteSpace(Success))
+    {
+        <div class="success-banner">@Success</div>
+    }
+
+
 </section>
 
 @* ==================== THÔNG TIN BÁC SĨ CHỈ ĐỊNH ==================== *@
@@ -288,7 +294,7 @@
                             Thông tin mẫu xét nghiệm
 
                             <input class="admin-input" maxlength="200" placeholder="Thông tin mẫu theo phiếu tiếp nhận"
-                                   @bind="SampleInformation" disabled="@Busy" />
+                                   @bind="SampleInformation" @bind:event="oninput" disabled="@Busy" />
                         </label>
 
                     </div>
@@ -326,23 +332,23 @@
                                         </td>
 
                                         <td>
-                                            <input class="admin-input" maxlength="150" placeholder="Tên chỉ tiêu" @bind="item.TestName"
+                                            <input class="admin-input" maxlength="150" placeholder="Tên chỉ tiêu" @bind="item.TestName" @bind:event="oninput"
                                                    disabled="@Busy" />
                                         </td>
 
                                         <td>
-                                            <input class="admin-input" maxlength="100" placeholder="Kết quả đo" @bind="item.Value"
+                                            <input class="admin-input" maxlength="100" placeholder="Kết quả đo" @bind="item.Value" @bind:event="oninput"
                                                    disabled="@Busy" />
                                         </td>
 
                                         <td>
-                                            <input class="admin-input" maxlength="50" placeholder="Đơn vị" @bind="item.Unit"
+                                            <input class="admin-input" maxlength="50" placeholder="Đơn vị" @bind="item.Unit" @bind:event="oninput"
                                                    disabled="@Busy" />
                                         </td>
 
                                         <td>
                                             <input class="admin-input" maxlength="100" placeholder="Theo phòng xét nghiệm"
-                                                   @bind="item.ReferenceRange" disabled="@Busy" />
+                                                   @bind="item.ReferenceRange" @bind:event="oninput" disabled="@Busy" />
                                         </td>
 
                                         <td>
@@ -370,7 +376,7 @@
                     </div>
 
                     <textarea class="admin-input lab-notes-input" rows="4" maxlength="1000"
-                              placeholder="Thông tin bổ sung từ quá trình thực hiện xét nghiệm..." @bind="TechnicianNotes"
+                              placeholder="Thông tin bổ sung từ quá trình thực hiện xét nghiệm..." @bind="TechnicianNotes" @bind:event="oninput"
                               disabled="@Busy"></textarea>
 
                     @* ==================== PREVIEW ==================== *@
@@ -437,21 +443,90 @@
                             <h3>Cập nhật nội dung phiếu</h3>
 
                             <p>
-                                Có thể chỉnh sửa nội dung đã lưu
-                                trước khi xác nhận chính thức.
+                                Chỉnh sửa trực tiếp thông tin mẫu, các chỉ tiêu hoặc ghi chú bên dưới trước khi xác nhận chính thức.
                             </p>
                         </div>
 
-                        <textarea class="admin-input lab-notes-input" rows="14" maxlength="4000" @bind="EditResultText"
-                                  disabled="@Busy"></textarea>
+                        <div class="lab-form-grid">
+                            <label class="lab-form-full">
+                                Thông tin mẫu xét nghiệm
+                                <input class="admin-input" maxlength="200" placeholder="Thông tin mẫu theo phiếu tiếp nhận"
+                                       @bind="SampleInformation" @bind:event="oninput" disabled="@Busy" />
+                            </label>
+                        </div>
+
+                        <div class="table-scroll" style="margin-top:16px">
+                            <table class="data-table lab-result-table">
+                                <thead>
+                                    <tr>
+                                        <th>STT</th>
+                                        <th>Chỉ tiêu xét nghiệm</th>
+                                        <th>Kết quả</th>
+                                        <th>Đơn vị</th>
+                                        <th>Khoảng tham chiếu</th>
+                                        <th>Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in TestItems)
+                                    {
+                                        <tr @key="item.Key">
+                                            <td>@(TestItems.IndexOf(item) + 1)</td>
+                                            <td>
+                                                <input class="admin-input" maxlength="150" placeholder="Tên chỉ tiêu"
+                                                       @bind="item.TestName" @bind:event="oninput" disabled="@Busy" />
+                                            </td>
+                                            <td>
+                                                <input class="admin-input" maxlength="100" placeholder="Kết quả đo"
+                                                       @bind="item.Value" @bind:event="oninput" disabled="@Busy" />
+                                            </td>
+                                            <td>
+                                                <input class="admin-input" maxlength="50" placeholder="Đơn vị"
+                                                       @bind="item.Unit" @bind:event="oninput" disabled="@Busy" />
+                                            </td>
+                                            <td>
+                                                <input class="admin-input" maxlength="100" placeholder="Theo phòng xét nghiệm"
+                                                       @bind="item.ReferenceRange" @bind:event="oninput" disabled="@Busy" />
+                                            </td>
+                                            <td>
+                                                <button type="button" class="button-outline" disabled="@(Busy || TestItems.Count <= 1)"
+                                                        @onclick="() => RemoveTest(item)">
+                                                    Xóa
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="doctor-actions" style="margin-top:14px">
+                            <button type="button" class="button-outline" disabled="@Busy" @onclick="AddTest">
+                                + Thêm chỉ tiêu xét nghiệm
+                            </button>
+                        </div>
+
+                        <div class="lab-form-heading">
+                            <h3>Ghi chú kết quả</h3>
+                        </div>
+
+                        <textarea class="admin-input lab-notes-input" rows="3" maxlength="1000"
+                                  placeholder="Thông tin bổ sung từ quá trình thực hiện xét nghiệm..."
+                                  @bind="TechnicianNotes" @bind:event="oninput" disabled="@Busy"></textarea>
+
+                        <div class="lab-form-heading">
+                            <h3>Bản xem trước phiếu kết quả</h3>
+                        </div>
+
+                        <LabResultSheet ResultText="@BuildResultText()" />
 
                         <div class="technician-count">
-                            @EditResultText.Length / 4000 ký tự
+                            @BuildResultText().Length / 4000 ký tự
                         </div>
 
                         <div class="doctor-actions" style="margin-top:18px">
 
-                            <button type="button" class="button-primary" disabled="@Busy" @onclick="UpdateAsync">
+                            <button type="button" class="button-primary" disabled="@(Busy || !HasUnsavedChanges)" @onclick="UpdateAsync">
                                 Cập nhật phiếu
                             </button>
 
@@ -461,6 +536,7 @@
 
                         </div>
                     }
+
                     else
                     {
                         <div class="lab-form-heading">
@@ -469,10 +545,8 @@
 
                         <LabResultSheet ResultText="@CurrentResult.ResultText" />
 
-
                         <div class="success-banner" style="margin-top:16px">
-                            Kết quả đã được xác nhận và không thể
-                            chỉnh sửa phiếu xét nghiệm.
+                            Kết quả đã được xác nhận và không thể chỉnh sửa phiếu xét nghiệm.
                         </div>
                     }
                 }
@@ -482,10 +556,11 @@
                     <div class="error-banner">@Error</div>
                 }
 
-                @if (!string.IsNullOrWhiteSpace(Success))
+                @if ((CurrentResult is null || IsDraft(CurrentResult.Status)) && !string.IsNullOrWhiteSpace(Success))
                 {
                     <div class="success-banner">@Success</div>
                 }
+
 
             </section>
         }
@@ -556,9 +631,7 @@
                 <small>Nhập từ khóa/mã chỉ định hoặc chọn ngày xét nghiệm để tìm kiếm</small>
             </div>
 
-            <button type="button"
-                    class="button-outline"
-                    disabled="@(Busy || !HasActiveSessionFilter)"
+            <button type="button" class="button-outline" disabled="@(Busy || !HasActiveSessionFilter)"
                     @onclick="ResetSessionHistoryFilter">
                 Đặt lại bộ lọc
             </button>
@@ -567,26 +640,17 @@
         <div class="lab-lookup-row">
             <label class="lab-lookup-field">
                 Mã / Tên phiếu:
-                <input class="admin-input"
-                       placeholder="Nhập mã chỉ định, mã kết quả, tên xét nghiệm..."
-                       @bind="SessionHistorySearch"
-                       @bind:event="oninput"
-                       @onkeydown="OnLookupKeyDown"
-                       disabled="@Busy" />
+                <input class="admin-input" placeholder="Nhập mã chỉ định, mã kết quả, tên xét nghiệm..."
+                       @bind="SessionHistorySearch" @bind:event="oninput" @onkeydown="OnLookupKeyDown" disabled="@Busy" />
             </label>
 
             <label class="lab-lookup-field">
                 Ngày xét nghiệm:
-                <input type="date"
-                       class="admin-input"
-                       @bind="SessionHistoryDateInput"
-                       disabled="@Busy" />
+                <input type="date" class="admin-input" @bind="SessionHistoryDateInput" disabled="@Busy" />
             </label>
 
             <div class="lab-lookup-action">
-                <button type="button"
-                        class="button-primary lab-lookup-btn"
-                        disabled="@(Busy || !CanSearchHistory)"
+                <button type="button" class="button-primary lab-lookup-btn" disabled="@(Busy || !CanSearchHistory)"
                         @onclick="SearchHistoryAsync">
                     <svg xmlns="http://w3.org" width="16" height="16" viewBox="0 0 24 24" fill="none"
                          stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
@@ -608,7 +672,8 @@
     @if (SessionConfirmedResults.Count == 0)
     {
         <div class="empty-table">
-            Chưa có phiếu xét nghiệm nào trong danh sách. Nhập <strong>Mã chỉ định</strong> hoặc chọn <strong>Ngày xét nghiệm</strong> rồi bấm <strong>Tìm kiếm</strong> để tra cứu.
+            Chưa có phiếu xét nghiệm nào trong danh sách. Nhập <strong>Mã chỉ định</strong> hoặc chọn <strong>Ngày xét
+            nghiệm</strong> rồi bấm <strong>Tìm kiếm</strong> để tra cứu.
         </div>
     }
     else if (FilteredSessionResults.Count == 0)
@@ -617,293 +682,323 @@
             Không tìm thấy phiếu phù hợp trong danh sách với bộ lọc hiện tại.
             @if (LookupServiceOrderId > 0)
             {
-                <span> Bạn có thể bấm nút <strong>Tìm kiếm</strong> ở trên để tra cứu chỉ định <strong>#@LookupServiceOrderId</strong> từ hệ thống.</span>
-            }
-        </div>
-    }
+                <span> Bạn có thể bấm nút <strong>Tìm kiếm</strong> ở trên để tra cứu chỉ định
+                    <strong>#@LookupServiceOrderId</strong> từ hệ thống.</span>
+                }
+            </div>
+        }
     else
-    {
-        <div class="table-scroll">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Mã kết quả</th>
-                        <th>Mã chỉ định</th>
-                        <th>Hồ sơ khám</th>
-                        <th>Dịch vụ xét nghiệm</th>
-                        <th>Thời gian xác nhận</th>
-                        <th>Trạng thái</th>
-                        <th>Thao tác</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var item in FilteredSessionResults)
-                    {
-                        <tr @key="item.Id">
-                            <td><strong>#@item.Id</strong></td>
-                            <td>#@item.ServiceOrderId</td>
-                            <td>#@item.MedicalRecordId</td>
-                            <td><strong>@item.ServiceName</strong></td>
-                            <td>@FormatDate(item.ConfirmedAt)</td>
-                            <td>
-                                <StatusPill Text="@StatusLabel(item.Status)" />
-                            </td>
-                            <td>
-                                <button type="button"
-                                        class="button-outline"
-                                        disabled="@Busy"
-                                        @onclick="() => HistoryPreviewResult = item">
-                                    Xem lại phiếu
-                                </button>
-                            </td>
+        {
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Mã kết quả</th>
+                            <th>Mã chỉ định</th>
+                            <th>Hồ sơ khám</th>
+                            <th>Dịch vụ xét nghiệm</th>
+                            <th>Thời gian xác nhận</th>
+                            <th>Trạng thái</th>
+                            <th>Thao tác</th>
                         </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
+                    </thead>
+                    <tbody>
+                        @foreach (var item in FilteredSessionResults)
+                        {
+                            var isNew = NewlyConfirmedResultId.HasValue && item.Id == NewlyConfirmedResultId.Value;
 
-</section>
+                            <tr @key="item.Id" class="@(isNew ? "clinic-row-new" : "")">
+                                <td>
+                                    <strong>#@item.Id</strong>
+                                    @if (isNew)
+                                    {
+                                        <span class="clinic-badge-new">Mới</span>
+                                    }
+                                </td>
+                                <td>#@item.ServiceOrderId</td>
+                                <td>#@item.MedicalRecordId</td>
+                                <td><strong>@item.ServiceName</strong></td>
+                                <td>@FormatDate(item.ConfirmedAt)</td>
+                                <td>
+                                    <StatusPill Text="@StatusLabel(item.Status)" />
+                                </td>
+                                <td>
+                                    <button type="button" class="button-outline" disabled="@Busy"
+                                            @onclick="() => HistoryPreviewResult = item">
+                                        Xem lại phiếu
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+
+                    </tbody>
+                </table>
+            </div>
+        }
+
+    </section>
 
 
 
 
-@* ==================== HISTORY PREVIEW MODAL ==================== *@
+    @* ==================== HISTORY PREVIEW MODAL ==================== *@
 
-@if (HistoryPreviewResult is not null)
-{
-    <ClinicDetailModal Title="@($"Phiếu kết quả xét nghiệm #{HistoryPreviewResult.Id}")"
-                       OnClose="() => HistoryPreviewResult = null" ShowCloseButton="true">
+    @if (HistoryPreviewResult is not null)
+    {
+        <ClinicDetailModal Title="@($"Phiếu kết quả xét nghiệm #{HistoryPreviewResult.Id}")"
+                           OnClose="() => HistoryPreviewResult = null" ShowCloseButton="true">
 
-        <section class="panel">
-            <div class="panel-head">
-                <div>
-                    <h2>@HistoryPreviewResult.ServiceName</h2>
-                    <p>
-                        Chỉ định #@HistoryPreviewResult.ServiceOrderId
-                        · Hồ sơ #@HistoryPreviewResult.MedicalRecordId
-                        · Xác nhận lúc @FormatDate(HistoryPreviewResult.ConfirmedAt)
-                    </p>
+            <section class="panel">
+                <div class="panel-head">
+                    <div>
+                        <h2>@HistoryPreviewResult.ServiceName</h2>
+                        <p>
+                            Chỉ định #@HistoryPreviewResult.ServiceOrderId
+                            · Hồ sơ #@HistoryPreviewResult.MedicalRecordId
+                            · Xác nhận lúc @FormatDate(HistoryPreviewResult.ConfirmedAt)
+                        </p>
+                    </div>
+
+                    <StatusPill Text="Đã xác nhận" />
                 </div>
 
-                <StatusPill Text="Đã xác nhận" />
-            </div>
+                <LabResultSheet ResultText="@HistoryPreviewResult.ResultText" />
 
-            <LabResultSheet ResultText="@HistoryPreviewResult.ResultText" />
+                <div class="doctor-actions" style="justify-content:flex-end; margin-top:18px">
+                    <button type="button" class="button-outline" @onclick="() => HistoryPreviewResult = null">
+                        Đóng
+                    </button>
+                </div>
+            </section>
 
-            <div class="doctor-actions" style="justify-content:flex-end; margin-top:18px">
-                <button type="button" class="button-outline" @onclick="() => HistoryPreviewResult = null">
-                    Đóng
-                </button>
-            </div>
-        </section>
-
-    </ClinicDetailModal>
-}
+        </ClinicDetailModal>
+    }
 
 
-<style>
+    <style>
         .lab-lookup-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
-        gap: 14px;
-        align-items: end;
-    }
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto;
+            gap: 14px;
+            align-items: end;
+        }
 
-    .lab-lookup-field {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        margin: 0;
-        font-size: 13px;
-        font-weight: 600;
-        color: #1e3a5f;
-    }
+        .lab-lookup-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin: 0;
+            font-size: 13px;
+            font-weight: 600;
+            color: #1e3a5f;
+        }
 
-    .lab-lookup-field .admin-input {
-        height: 42px;
-        box-sizing: border-box;
-    }
+        .lab-lookup-field .admin-input {
+            height: 42px;
+            box-sizing: border-box;
+        }
 
-    .lab-lookup-action {
-        display: flex;
-        align-items: flex-end;
-    }
-
-    .lab-lookup-btn {
-        height: 42px;
-        padding: 0 22px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        white-space: nowrap;
-    }
-
-    @@media (max-width: 900px) {
-        .lab-lookup-row {
-            grid-template-columns: 1fr;
+        .lab-lookup-action {
+            display: flex;
+            align-items: flex-end;
         }
 
         .lab-lookup-btn {
-            width: 100%;
+            height: 42px;
+            padding: 0 22px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            white-space: nowrap;
         }
-    }
 
-    .lab-order-detail-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 16px;
-        margin-top: 20px;
-    }
+        @@media (max-width: 900px) {
+            .lab-lookup-row {
+                grid-template-columns: 1fr;
+            }
 
-    .lab-order-detail-item {
-        padding: 16px;
-        border: 1px solid #dfe9f4;
-        border-radius: 12px;
-        background: #f8fbff;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-    }
+            .lab-lookup-btn {
+                width: 100%;
+            }
+        }
 
-    .lab-order-detail-item span {
-        color: #7187a0;
-        font-size: 12px;
-    }
+        .lab-order-detail-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+            margin-top: 20px;
+        }
 
-    .lab-order-detail-item strong {
-        color: #153c63;
-        font-size: 15px;
-        overflow-wrap: anywhere;
-    }
+        .lab-order-detail-item {
+            padding: 16px;
+            border: 1px solid #dfe9f4;
+            border-radius: 12px;
+            background: #f8fbff;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
 
-    .lab-doctor-notes {
-        margin-top: 22px;
-        padding: 20px;
-        border: 1px solid #dce8f5;
-        border-radius: 12px;
-    }
+        .lab-order-detail-item span {
+            color: #7187a0;
+            font-size: 12px;
+        }
 
-    .lab-doctor-notes h3 {
-        margin: 0 0 12px;
-        font-size: 16px;
-        color: #14395f;
-    }
+        .lab-order-detail-item strong {
+            color: #153c63;
+            font-size: 15px;
+            overflow-wrap: anywhere;
+        }
 
-    .lab-doctor-notes p {
-        margin: 0;
-        color: #526e88;
-        line-height: 1.8;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-    }
+        .lab-doctor-notes {
+            margin-top: 22px;
+            padding: 20px;
+            border: 1px solid #dce8f5;
+            border-radius: 12px;
+        }
 
-    .lab-readonly-message {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        margin-top: 20px;
-        padding: 15px;
-        background: #edf5ff;
-        border: 1px solid #d8e7f8;
-        border-radius: 12px;
-        color: #456580;
-        line-height: 1.6;
-        font-size: 13px;
-    }
+        .lab-doctor-notes h3 {
+            margin: 0 0 12px;
+            font-size: 16px;
+            color: #14395f;
+        }
 
-    .lab-form-heading {
-        margin: 25px 0 15px;
-    }
+        .lab-doctor-notes p {
+            margin: 0;
+            color: #526e88;
+            line-height: 1.8;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
 
-    .lab-form-heading h3 {
-        margin: 0 0 7px;
-        color: #183e65;
-        font-size: 18px;
-    }
+        .lab-readonly-message {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 20px;
+            padding: 15px;
+            background: #edf5ff;
+            border: 1px solid #d8e7f8;
+            border-radius: 12px;
+            color: #456580;
+            line-height: 1.6;
+            font-size: 13px;
+        }
 
-    .lab-form-heading p {
-        margin: 0;
-        color: #7488a0;
-        font-size: 13px;
-        line-height: 1.7;
-    }
+        .lab-form-heading {
+            margin: 25px 0 15px;
+        }
 
-    .lab-form-grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 16px;
-    }
+        .lab-form-heading h3 {
+            margin: 0 0 7px;
+            color: #183e65;
+            font-size: 18px;
+        }
 
-    .lab-form-grid label {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        color: #385575;
-        font-size: 14px;
-        font-weight: 600;
-    }
+        .lab-form-heading p {
+            margin: 0;
+            color: #7488a0;
+            font-size: 13px;
+            line-height: 1.7;
+        }
 
-    .lab-form-full {
-        grid-column: 1 / -1;
-    }
-
-    .lab-form-grid input[readonly] {
-        background: #f2f5f9;
-        color: #50677f;
-        cursor: not-allowed;
-    }
-
-    .lab-result-table {
-        min-width: 850px;
-    }
-
-    .lab-result-table input {
-        min-width: 100px;
-        width: 100%;
-        box-sizing: border-box;
-    }
-
-    .lab-notes-input {
-        display: block;
-        width: 100%;
-        box-sizing: border-box;
-    }
-
-    .lab-result-preview {
-        margin-top: 14px;
-        padding: 20px;
-        background: #f7fbff;
-        border: 1px solid #dce9f6;
-        border-radius: 12px;
-        color: #385a77;
-        line-height: 1.8;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        font-family: inherit;
-        font-size: 14px;
-    }
-
-    .technician-count {
-        margin-top: 8px;
-        text-align: right;
-        font-size: 12px;
-        color: #798da3;
-    }
-
-    @@media (max-width: 900px) {
-
-        .lab-order-detail-grid,
         .lab-form-grid {
-            grid-template-columns: 1fr;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .lab-form-grid label {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            color: #385575;
+            font-size: 14px;
+            font-weight: 600;
         }
 
         .lab-form-full {
-            grid-column: auto;
+            grid-column: 1 / -1;
         }
-    }
-</style>
+
+        .lab-form-grid input[readonly] {
+            background: #f2f5f9;
+            color: #50677f;
+            cursor: not-allowed;
+        }
+
+        .lab-result-table {
+            min-width: 850px;
+        }
+
+        .lab-result-table input {
+            min-width: 100px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .lab-notes-input {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .lab-result-preview {
+            margin-top: 14px;
+            padding: 20px;
+            background: #f7fbff;
+            border: 1px solid #dce9f6;
+            border-radius: 12px;
+            color: #385a77;
+            line-height: 1.8;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            font-family: inherit;
+            font-size: 14px;
+        }
+
+        .technician-count {
+            margin-top: 8px;
+            text-align: right;
+            font-size: 12px;
+            color: #798da3;
+        }
+
+        @@media (max-width: 900px) {
+
+            .lab-order-detail-grid,
+            .lab-form-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .lab-form-full {
+                grid-column: auto;
+            }
+        }
+
+        .lab-draft-editor {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 16px 18px;
+            border: 1px solid #cbd9e8;
+            border-radius: 12px;
+            background: #f8fbff;
+            color: #163b60;
+            font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+            font-size: 13.5px;
+            line-height: 1.75;
+            resize: vertical;
+        }
+
+        .lab-draft-editor:focus {
+            background: #ffffff;
+            border-color: #176db5;
+            outline: none;
+        }
+
+    </style>
 
 @code {
 
@@ -918,6 +1013,8 @@
 
     private LabResultRow? HistoryPreviewResult;
     private List<LabResultRow> SessionConfirmedResults = [];
+    private int? NewlyConfirmedResultId;
+
 
     private string SessionHistorySearch = "";
     private DateTime? SessionHistoryDateInput = null;
@@ -1121,7 +1218,58 @@
 
     private bool HasUnsavedChanges =>
         CurrentResult is not null &&
-        EditResultText.Trim() != CurrentResult.ResultText.Trim();
+        IsDraft(CurrentResult.Status) &&
+        BuildResultText().Trim() != CurrentResult.ResultText.Trim();
+
+    private void PopulateFormFromResultText(string resultText)
+    {
+        SampleInformation = "";
+        TechnicianNotes = "";
+        var parsedItems = new List<TestItem>();
+        TestItem? current = null;
+        var inNotes = false;
+        var notesLines = new List<string>();
+
+        foreach (var rawLine in resultText.Replace("\r\n", "\n").Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.StartsWith("Thông tin mẫu:", StringComparison.OrdinalIgnoreCase))
+            {
+                SampleInformation = line["Thông tin mẫu:".Length..].Trim();
+            }
+            else if (line.Equals("GHI CHÚ KỸ THUẬT VIÊN", StringComparison.OrdinalIgnoreCase))
+            {
+                inNotes = true;
+                current = null;
+            }
+            else if (inNotes)
+            {
+                notesLines.Add(rawLine);
+            }
+            else if (line.StartsWith("- "))
+            {
+                current = new TestItem { TestName = line[2..].Trim() };
+                parsedItems.Add(current);
+            }
+            else if (current is not null && line.StartsWith("Kết quả:", StringComparison.OrdinalIgnoreCase))
+            {
+                current.Value = line["Kết quả:".Length..].Trim();
+            }
+            else if (current is not null && line.StartsWith("Đơn vị:", StringComparison.OrdinalIgnoreCase))
+            {
+                current.Unit = line["Đơn vị:".Length..].Trim();
+            }
+            else if (current is not null && line.StartsWith("Khoảng tham chiếu:", StringComparison.OrdinalIgnoreCase))
+            {
+                current.ReferenceRange = line["Khoảng tham chiếu:".Length..].Trim();
+            }
+        }
+
+        TechnicianNotes = string.Join("\n", notesLines).Trim();
+        TestItems = parsedItems.Count > 0 ? parsedItems : [new()];
+    }
+
+
 
     // ==================== INITIALIZATION ====================
 
@@ -1454,7 +1602,22 @@
             !IsDraft(CurrentResult.Status))
             return;
 
-        var text = EditResultText.Trim();
+        if (!HasUnsavedChanges)
+        {
+            Error = "Bạn chưa thay đổi thông tin nào để cập nhật.";
+            return;
+        }
+
+        foreach (var item in TestItems)
+        {
+            if (string.IsNullOrWhiteSpace(item.TestName) || string.IsNullOrWhiteSpace(item.Value))
+            {
+                Error = "Vui lòng nhập đầy đủ tên chỉ tiêu và kết quả đo.";
+                return;
+            }
+        }
+
+        var text = BuildResultText().Trim();
 
         if (text.Length is < 1 or > 4000)
         {
@@ -1483,9 +1646,10 @@
 
             CurrentResult = result;
             EditResultText = result.ResultText;
+            PopulateFormFromResultText(result.ResultText);
             ShowConfirm = false;
 
-            Success = "Cập nhật phiếu Draft thành công.";
+            Success = "Cập nhật phiếu thành công.";
         }
         catch (Exception ex)
         {
@@ -1496,6 +1660,7 @@
             Busy = false;
         }
     }
+
 
     // ==================== CONFIRM ====================
 
@@ -1554,10 +1719,20 @@
             EditResultText = result.ResultText;
             ShowConfirm = false;
 
+            NewlyConfirmedResultId = result.Id;
             SessionConfirmedResults.RemoveAll(x => x.Id == result.Id);
             SessionConfirmedResults.Insert(0, result);
 
-            Success = "Đã xác nhận kết quả xét nghiệm.";
+            // Đóng gọn khu vực nhập liệu, đưa phiếu vừa xác nhận xuống danh sách bên dưới
+            SelectedOrderId = 0;
+            SelectedOrder = null;
+            CurrentResult = null;
+            ShowConfirm = false;
+            ClearTestForm();
+
+            Success = $"Đã xác nhận kết quả xét nghiệm #{result.Id}.";
+
+
         }
         catch (Exception ex)
         {

@@ -54,6 +54,8 @@ public sealed class ClinicRealtimeClient : IAsyncDisposable
     public event Func<string, Task>? DataChanged;
 
     public event Func<Task>? ConnectionStateChanged;
+    public event Func<Task>? DoctorsChanged;
+
 
     // ==================== CONSTRUCTOR ====================
 
@@ -197,6 +199,10 @@ public sealed class ClinicRealtimeClient : IAsyncDisposable
         Register(connection,
             "ChatChanged", () => ChatChanged);
 
+        Register(connection,
+            "DoctorsChanged", () => DoctorsChanged);
+
+
         // ==================== RECONNECTING ====================
 
         connection.Reconnecting += async error =>
@@ -284,7 +290,7 @@ public sealed class ClinicRealtimeClient : IAsyncDisposable
         // vì Chatbox, Shared Inbox và Badge là
         // các component độc lập cần đồng bộ với nhau.
 
-        if (isOwnSession && eventName != "ChatChanged")
+        if (isOwnSession && eventName is not ("ChatChanged" or "UsersChanged" or "DoctorsChanged"))
         {
             _logger.LogDebug(
                 "Realtime SKIP own session: {EventName}",
@@ -292,6 +298,7 @@ public sealed class ClinicRealtimeClient : IAsyncDisposable
 
             return;
         }
+
 
         _logger.LogInformation(
             "Realtime RECEIVE: {EventName}",
@@ -378,7 +385,8 @@ public sealed class ClinicRealtimeClient : IAsyncDisposable
             PaymentsChanged,
             InvoicesChanged,
             ServicesChanged,
-            ChatChanged
+            ChatChanged,
+            DoctorsChanged
         };
 
         var uniqueHandlers = allHandlers

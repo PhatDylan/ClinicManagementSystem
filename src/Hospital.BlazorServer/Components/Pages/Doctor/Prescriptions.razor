@@ -434,7 +434,15 @@
                 <div class="panel-head">
 
                     <div>
-                        <h2>Đơn thuốc #@Int(ViewedPrescription, "id")</h2>
+                        <h2>
+                            Đơn thuốc #@Int(ViewedPrescription, "id")
+                            @if (NewlyCreatedPrescriptionId.HasValue && Int(ViewedPrescription, "id") ==
+                                                NewlyCreatedPrescriptionId.Value)
+                            {
+                                <span class="clinic-badge-new">Mới</span>
+                            }
+                        </h2>
+
 
                         <p>
                             Hồ sơ #@Int(ViewedPrescription, "medicalRecordId")
@@ -801,6 +809,7 @@
     private string? CreateSuccess;
     private string? ConfirmSuccess;
     private string? LoadError;
+    private int? NewlyCreatedPrescriptionId;
 
     private List<JsonElement> AvailableRecords =>
         Records.Where(CanCreatePrescription).ToList();

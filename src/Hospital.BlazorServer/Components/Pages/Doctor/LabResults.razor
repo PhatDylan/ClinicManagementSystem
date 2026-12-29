@@ -1,4 +1,5 @@
 @using Hospital.BlazorServer.Components.Shared
+@using Microsoft.JSInterop
 @page "/doctor/lab-results"
 @attribute [Authorize(Roles = "Doctor")]
 
@@ -11,9 +12,11 @@
 @inject AuthenticationStateProvider Authentication
 @inject NavigationManager Navigation
 
+@inject IJSRuntime JS
+
 <PageTitle>Chỉ định xét nghiệm – An Nhiên</PageTitle>
 
-<RealtimeRefresh Events="LabRequestsChanged,LabResultsChanged,AppointmentsChanged,PrescriptionsChanged"
+<RealTimeRefresh Events="LabRequestsChanged,LabResultsChanged,AppointmentsChanged,PrescriptionsChanged"
                  OnChanged="LoadAsync" />
 
 <SectionHeader Title="Chỉ định xét nghiệm và chẩn đoán"
@@ -22,68 +25,86 @@
 <div class="metric-grid">
 
     <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-blue">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-Hồ sơ phụ trách
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Hồ sơ phụ trách
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                    <path d="M14 3v6h6M8 13h8M8 17h6" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
-        </span>
-    </span>
 
-<b>@Records.Count</b>
+        <b>@Records.Count</b>
 
-<small class="clinic-stat-description">Hồ sơ bác sĩ đang phụ trách</small>
-</div>
+        <small class="clinic-stat-description">Hồ sơ bác sĩ đang phụ trách</small>
+    </div>
 
     <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-orange">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-Chưa chỉ định xét nghiệm
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Chưa chỉ định xét nghiệm
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10"/></svg>
-        </span>
-    </span>
 
-<b>@AvailableRecords.Count</b>
+        <b>@AvailableRecords.Count</b>
 
-<small class="clinic-stat-description">Hồ sơ có thể tạo chỉ định</small>
-</div>
+        <small class="clinic-stat-description">Hồ sơ có thể tạo chỉ định</small>
+    </div>
 
     <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-green">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-Kết quả đã xác nhận
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Kết quả đã xác nhận
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="m8 12 3 3 5-6" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-        </span>
-    </span>
 
-<b>@Results.Count(IsConfirmed)</b>
+        <b>@Results.Count(IsConfirmed)</b>
 
-<small class="clinic-stat-description">Kết quả xét nghiệm đã xác nhận</small>
-</div>
+        <small class="clinic-stat-description">Kết quả xét nghiệm đã xác nhận</small>
+    </div>
 
     <div class="metric-card clinic-ui-metric clinic-ui-workflow-metric clinic-ui-tone-purple">
-    <span class="clinic-stat-heading">
-        <span class="clinic-stat-label">
-Danh mục xét nghiệm
+        <span class="clinic-stat-heading">
+            <span class="clinic-stat-label">
+                Danh mục xét nghiệm
+            </span>
+            <span class="clinic-stat-icon" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                     aria-hidden="true" focusable="false">
+                    <path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10" />
+                </svg>
+            </span>
         </span>
-        <span class="clinic-stat-icon" aria-hidden="true">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v7L4 19a1.3 1.3 0 0 0 1 2h14a1.3 1.3 0 0 0 1-2l-6-9V3M7 15h10"/></svg>
-        </span>
-    </span>
 
-<b>@LabServices.Count</b>
+        <b>@LabServices.Count</b>
 
-<small class="clinic-stat-description">Dịch vụ xét nghiệm hiện có</small>
+        <small class="clinic-stat-description">Dịch vụ xét nghiệm hiện có</small>
+    </div>
+
 </div>
 
-</div>
-
-<section class="panel">
+<section id="doctor-create-lab-section" class="panel">
 
     <div class="panel-head">
         <div>
@@ -91,9 +112,7 @@ Danh mục xét nghiệm
             <p>Chỉ hiển thị hồ sơ đang khám và chưa có chỉ định.</p>
         </div>
 
-        <button class="button-outline"
-                disabled="@Busy"
-                @onclick="LoadAsync">
+        <button class="button-outline" disabled="@Busy" @onclick="LoadAsync">
             Làm mới
         </button>
     </div>
@@ -130,9 +149,7 @@ Danh mục xét nghiệm
 
                 Hồ sơ khám bệnh
 
-                <select class="admin-input"
-                        disabled="@(Busy || Confirming)"
-                        @bind="SelectedRecordId"
+                <select class="admin-input" disabled="@(Busy || Confirming)" @bind="SelectedRecordId"
                         @bind:after="OnCreateRecordChanged">
 
                     <option value="0">-- Chọn hồ sơ khám --</option>
@@ -169,10 +186,7 @@ Danh mục xét nghiệm
 
                 Gói xét nghiệm
 
-                <select class="admin-input"
-                        disabled="@(!CanCreate)"
-                        @bind="PackageId"
-                        @bind:after="OnPackageChanged">
+                <select class="admin-input" disabled="@(!CanCreate)" @bind="PackageId" @bind:after="OnPackageChanged">
 
                     <option value="0">-- Không chọn gói --</option>
 
@@ -208,10 +222,7 @@ Danh mục xét nghiệm
 
                 Xét nghiệm / Chẩn đoán riêng lẻ
 
-                <select class="admin-input"
-                        disabled="@(!CanCreate)"
-                        @bind="ServiceId"
-                        @bind:after="OnServiceChanged">
+                <select class="admin-input" disabled="@(!CanCreate)" @bind="ServiceId" @bind:after="OnServiceChanged">
 
                     <option value="0">-- Chọn dịch vụ --</option>
 
@@ -246,11 +257,7 @@ Danh mục xét nghiệm
 
                 Ghi chú chỉ định
 
-                <textarea class="admin-input"
-                          rows="3"
-                          maxlength="500"
-                          disabled="@(!CanCreate)"
-                          @bind="Notes"
+                <textarea class="admin-input" rows="3" maxlength="500" disabled="@(!CanCreate)" @bind="Notes"
                           @bind:event="oninput"></textarea>
 
             </label>
@@ -259,17 +266,13 @@ Danh mục xét nghiệm
 
         <div class="doctor-actions" style="margin-top:18px">
 
-            <button class="button-primary"
-                    disabled="@(!CanCreate ||
-                        Int(SelectedService, "id") <= 0)"
-                    @onclick="() => CreateAsync(false)">
+            <button class="button-primary" disabled="@(!CanCreate ||
+                        Int(SelectedService, "id") <= 0)" @onclick="() => CreateAsync(false)">
                 Tạo phiếu xét nghiệm riêng
             </button>
 
-            <button class="button-primary"
-                    disabled="@(!CanCreate ||
-                        Int(SelectedPackage, "id") <= 0)"
-                    @onclick="() => CreateAsync(true)">
+            <button class="button-primary" disabled="@(!CanCreate ||
+                        Int(SelectedPackage, "id") <= 0)" @onclick="() => CreateAsync(true)">
                 Tạo phiếu từ gói
             </button>
 
@@ -281,12 +284,78 @@ Danh mục xét nghiệm
         <div class="error-banner">@Error</div>
     }
 
-    @if (!string.IsNullOrWhiteSpace(Success))
+    @if (!string.IsNullOrWhiteSpace(Success) && !NewlyCreatedRequestId.HasValue)
     {
         <div class="success-banner">@Success</div>
     }
 
 </section>
+
+@if (NewlyCreatedRequestId.HasValue && Requests.Count > 0)
+{
+    <section class="panel" style="margin-top:20px; border-color:#b8d8f5; background:#f8fbff;">
+        <div class="panel-head">
+            <div>
+                <h2>Phiếu xét nghiệm vừa tạo (#@NewlyCreatedRequestId.Value)</h2>
+                <p>Hồ sơ #@HistoryRecordId – @PatientName(HistoryRecord)</p>
+            </div>
+
+            <a class="button-outline" href="@RecordUrl(HistoryRecord)">
+                ← Quay lại hồ sơ khám
+            </a>
+        </div>
+
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mã phiếu</th>
+                        <th>Hình thức</th>
+                        <th>Xét nghiệm</th>
+                        <th>Trạng thái</th>
+                        <th>Ngày lập</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var request in Requests.Where(r => Int(r, "id") == NewlyCreatedRequestId.Value))
+                    {
+                        @foreach (var item in Children(request, "items"))
+                        {
+                            var matchedOrder = Orders.FirstOrDefault(o =>
+                                Int(o, "id") == Int(item, "serviceOrderId") ||
+                                Int(o, "serviceId") == Int(item, "serviceId"));
+                            var statusSource = Int(matchedOrder, "id") > 0 ? matchedOrder : item;
+
+                            <tr class="clinic-row-new">
+                                <td>
+                                    #@Int(request, "id")
+                                    <span class="clinic-badge-new">Mới</span>
+                                </td>
+                                <td>
+                                    @(string.IsNullOrWhiteSpace(Str(request, "labPackageName"))
+                                        ? "Chỉ định riêng"
+                                        : Str(request, "labPackageName"))
+                                </td>
+                                <td>@Str(item, "serviceName")</td>
+                                <td>
+                                    <StatusPill Text="@OrderLabel(statusSource)" />
+                                </td>
+                                <td>@DateText(request, "requestedAt")</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+
+                @if (!string.IsNullOrWhiteSpace(Success))
+                {
+                    <div class="success-banner" style="margin-top:16px">@Success</div>
+                }
+
+            </table>
+        </div>
+    </section>
+}
+
 
 
 @* ==================== LAB RESULTS ==================== *@
@@ -299,9 +368,7 @@ Danh mục xét nghiệm
             <p>@VisibleResults.Count kết quả phù hợp</p>
         </div>
 
-        <button class="button-outline"
-                disabled="@Busy"
-                @onclick="LoadAsync">
+        <button class="button-outline" disabled="@Busy" @onclick="LoadAsync">
             Làm mới kết quả
         </button>
     </div>
@@ -352,8 +419,8 @@ Danh mục xét nghiệm
 
                             <td>
                                 <span class="lab-tag @(IsConfirmed(result)
-                                    ? "lab-green"
-                                    : "lab-orange")">
+                                      ? "lab-green"
+                                      : "lab-orange")">
                                     @(IsConfirmed(result)
                                         ? "Đã xác nhận"
                                         : "Chờ xác nhận")
@@ -363,8 +430,7 @@ Danh mục xét nghiệm
                             <td>@DateText(result, "createdAt")</td>
 
                             <td>
-                                <button class="button-outline"
-                                        disabled="@(Busy || Confirming)"
+                                <button class="button-outline" disabled="@(Busy || Confirming)"
                                         @onclick="() => OpenResultAsync(id)">
                                     Xem kết quả
                                 </button>
@@ -382,168 +448,155 @@ Danh mục xét nghiệm
 
     @if (Int(SelectedResult, "id") > 0)
     {
-<ClinicDetailModal
-    Title="Chi tiết kết quả xét nghiệm"
-    OnClose="CloseResult"
-    CanClose="@(!Busy)"
-    ErrorMessage="@Error">
-        <div class="lab-detail">
+        <ClinicDetailModal Title="Chi tiết kết quả xét nghiệm" OnClose="CloseResult" CanClose="@(!Busy)"
+                           ErrorMessage="@Error">
+            <div class="lab-detail">
 
-            <div class="panel-head">
+                <div class="panel-head">
 
-                <div>
-                    <h2>Kết quả #@SelectedResultId</h2>
-                    <p>@Str(SelectedResult, "serviceName")</p>
+                    <div>
+                        <h2>Kết quả #@SelectedResultId</h2>
+                        <p>@Str(SelectedResult, "serviceName")</p>
+                    </div>
+
+                    <button class="button-outline" disabled="@Busy" @onclick="CloseResult">
+                        Đóng
+                    </button>
+
                 </div>
 
-                <button class="button-outline"
-                        disabled="@Busy"
-                        @onclick="CloseResult">
-                    Đóng
-                </button>
-
-            </div>
-
-            @if (Int(ResultRecord, "id") > 0)
-            {
-                <div class="lab-context">
-                    <strong>@PatientName(ResultRecord)</strong>
-                    <p>Hồ sơ #@Int(ResultRecord, "id")</p>
-                </div>
-            }
-
-            @if (IsConfirmed(SelectedResult))
-            {
-                <LabResultSheet ResultText="@Str(SelectedResult, "resultText")" />
-
-                @if (IsCompleted(ResultRecord))
+                @if (Int(ResultRecord, "id") > 0)
                 {
-                    <div class="lab-locked">
-                        ✓ Hồ sơ đã hoàn thành. Kết quả chỉ được xem lại.
+                    <div class="lab-context">
+                        <strong>@PatientName(ResultRecord)</strong>
+                        <p>Hồ sơ #@Int(ResultRecord, "id")</p>
                     </div>
                 }
-                else if (Int(ResultRecord, "id") > 0)
+
+                @if (IsConfirmed(SelectedResult))
                 {
-                    <div class="lab-workflow-head">
-                        <span>QUY TRÌNH KHÁM BỆNH</span>
-                        <h3>Tiếp tục quy trình khám</h3>
-                    </div>
+                    <LabResultSheet ResultText="@Str(SelectedResult, "resultText")" />
 
-                    <div class="lab-workflow">
-
-                        <div class="lab-option">
-
-                            <div class="lab-card">
-
-                                <div class="lab-icon">✎</div>
-
-                                <h4>Kê đơn thuốc</h4>
-
-                                <p>
-                                    Chuyển đến trang kê đơn với hồ sơ
-                                    bệnh nhân đã được chọn sẵn.
-                                </p>
-
-                            </div>
-
-                            <button class="lab-button lab-blue-button"
-                                    disabled="@(Busy || Confirming ||
-                                        !Ready ||
-                                        !CanCreatePrescription(ResultRecord))"
-                                    @onclick="GoPrescription">
-
-                                @(Bool(ResultRecord, "hasPrescription")
-                                    ? "✓ Đã kê đơn"
-                                    : "Kê đơn thuốc →")
-
-                            </button>
-
-                        </div>
-
-                        <div class="lab-option">
-
-                            <div class="lab-card">
-
-                                <div class="lab-icon lab-icon-green">✓</div>
-
-                                <h4>Hoàn thành hồ sơ khám</h4>
-
-                                <p>
-                                    Hoàn tất nếu không còn chỉ định
-                                    hoặc đơn thuốc chưa xử lý.
-                                </p>
-
-                            </div>
-
-                            @if (!CanFinish(ResultRecord))
-                            {
-                                <div class="lab-warning">
-                                    @CompletionWarning
-                                </div>
-                            }
-
-                            <button class="lab-button lab-green-button"
-                                    disabled="@(Busy || Confirming ||
-                                        !Ready ||
-                                        !CanFinish(ResultRecord))"
-                                    @onclick="() => Confirming = true">
-                                Hoàn thành hồ sơ ✓
-                            </button>
-
-                        </div>
-
-                    </div>
-
-                    @if (Confirming)
+                    @if (IsCompleted(ResultRecord))
                     {
-                        <div class="lab-context" style="margin-top:20px">
+                        <div class="lab-locked">
+                            ✓ Hồ sơ đã hoàn thành. Kết quả chỉ được xem lại.
+                        </div>
+                    }
+                    else if (Int(ResultRecord, "id") > 0)
+                    {
+                        <div class="lab-workflow-head">
+                            <span>QUY TRÌNH KHÁM BỆNH</span>
+                            <h3>Tiếp tục quy trình khám</h3>
+                        </div>
 
-                            <h3>Xác nhận hoàn thành hồ sơ</h3>
+                        <div class="lab-workflow">
 
-                            <p>
-                                Hồ sơ #@Int(ResultRecord, "id")
-                                sẽ được khóa chỉnh sửa.
-                            </p>
+                            <div class="lab-option">
 
-                            <div class="doctor-actions">
+                                <div class="lab-card">
 
-                                <button class="button-primary"
-                                        disabled="@(Busy ||
-                                            !CanFinish(ResultRecord))"
-                                        @onclick="CompleteAsync">
-                                    Xác nhận hoàn thành
-                                </button>
+                                    <div class="lab-icon">✎</div>
 
-                                <button class="button-outline"
-                                        disabled="@Busy"
-                                        @onclick="() => Confirming = false">
-                                    Quay lại
+                                    <h4>Kê đơn thuốc</h4>
+
+                                    <p>
+                                        Chuyển đến trang kê đơn với hồ sơ
+                                        bệnh nhân đã được chọn sẵn.
+                                    </p>
+
+                                </div>
+
+                                <button class="lab-button lab-blue-button" disabled="@(Busy || Confirming ||
+                                            !Ready ||
+                                            !CanCreatePrescription(ResultRecord))" @onclick="GoPrescription">
+
+                                    @(Bool(ResultRecord, "hasPrescription")
+                                        ? "✓ Đã kê đơn"
+                                        : "Kê đơn thuốc →")
+
                                 </button>
 
                             </div>
 
+                            <div class="lab-option">
+
+                                <div class="lab-card">
+
+                                    <div class="lab-icon lab-icon-green">✓</div>
+
+                                    <h4>Hoàn thành hồ sơ khám</h4>
+
+                                    <p>
+                                        Hoàn tất nếu không còn chỉ định
+                                        hoặc đơn thuốc chưa xử lý.
+                                    </p>
+
+                                </div>
+
+                                @if (!CanFinish(ResultRecord))
+                                {
+                                    <div class="lab-warning">
+                                        @CompletionWarning
+                                    </div>
+                                }
+
+                                <button class="lab-button lab-green-button" disabled="@(Busy || Confirming ||
+                                            !Ready ||
+                                            !CanFinish(ResultRecord))" @onclick="() => Confirming = true">
+                                    Hoàn thành hồ sơ ✓
+                                </button>
+
+                            </div>
+
+                        </div>
+
+                        @if (Confirming)
+                        {
+                            <div class="lab-context" style="margin-top:20px">
+
+                                <h3>Xác nhận hoàn thành hồ sơ</h3>
+
+                                <p>
+                                    Hồ sơ #@Int(ResultRecord, "id")
+                                    sẽ được khóa chỉnh sửa.
+                                </p>
+
+                                <div class="doctor-actions">
+
+                                    <button class="button-primary" disabled="@(Busy ||
+                                                !CanFinish(ResultRecord))" @onclick="CompleteAsync">
+                                        Xác nhận hoàn thành
+                                    </button>
+
+                                    <button class="button-outline" disabled="@Busy" @onclick="() => Confirming = false">
+                                        Quay lại
+                                    </button>
+
+                                </div>
+
+                            </div>
+                        }
+                    }
+
+                    @if (Int(ResultRecord, "appointmentId") > 0)
+                    {
+                        <div class="lab-back">
+                            <a href="@RecordUrl(ResultRecord)">
+                                ← Quay lại hồ sơ khám
+                            </a>
                         </div>
                     }
                 }
-
-                @if (Int(ResultRecord, "appointmentId") > 0)
+                else
                 {
-                    <div class="lab-back">
-                        <a href="@RecordUrl(ResultRecord)">
-                            ← Quay lại hồ sơ khám
-                        </a>
+                    <div class="lab-warning">
+                        Kết quả chưa được kỹ thuật viên xác nhận.
                     </div>
                 }
-            }
-            else
-            {
-                <div class="lab-warning">
-                    Kết quả chưa được kỹ thuật viên xác nhận.
-                </div>
-            }
 
-        </div>
-</ClinicDetailModal>
+            </div>
+        </ClinicDetailModal>
     }
 
 </section>
@@ -561,63 +614,58 @@ Danh mục xét nghiệm
 
     </div>
 
-<section class="clinic-ui-filter clinic-ui-workflow">
+    <section class="clinic-ui-filter clinic-ui-workflow">
 
-    <div class="clinic-ui-filter-header">
+        <div class="clinic-ui-filter-header">
 
-        <div>
-            <strong>Bộ lọc kết quả xét nghiệm</strong>
-            <small>Tra cứu lịch sử chỉ định và kết quả của hồ sơ khám</small>
+            <div>
+                <strong>Bộ lọc kết quả xét nghiệm</strong>
+                <small>Tra cứu lịch sử chỉ định và kết quả của hồ sơ khám</small>
+            </div>
+
+            <button type="button" class="button-outline" disabled="@(Busy || Confirming)"
+                    @onclick="ResetLabHistoryAsync">
+                Đặt lại bộ lọc
+            </button>
+
         </div>
 
-        <button type="button"
-                class="button-outline"
-                disabled="@(Busy || Confirming)"
-                @onclick="ResetLabHistoryAsync">
-            Đặt lại bộ lọc
-        </button>
+        <div class="clinic-ui-filter-grid">
 
-    </div>
+            <label>
+                Hồ sơ khám
 
-<div class="clinic-ui-filter-grid">
+                <select class="admin-input" disabled="@(Busy || Confirming)" @bind="HistoryRecordId"
+                        @bind:after="OnHistoryChanged">
 
-    <label>
-        Hồ sơ khám
+                    <option value="0">Tất cả kết quả</option>
 
-        <select class="admin-input"
-                disabled="@(Busy || Confirming)"
-                @bind="HistoryRecordId"
-                @bind:after="OnHistoryChanged">
+                    @foreach (var record in Records)
+                    {
+                        <option value="@Int(record, "id")">
+                            Hồ sơ #@Int(record, "id")
+                            – @PatientName(record)
+                            – @RecordLabel(record)
+                        </option>
+                    }
 
-            <option value="0">Tất cả kết quả</option>
+                </select>
+            </label>
 
-            @foreach (var record in Records)
+            @if (Int(HistoryRecord, "appointmentId") > 0)
             {
-                <option value="@Int(record, "id")">
-                    Hồ sơ #@Int(record, "id")
-                    – @PatientName(record)
-                    – @RecordLabel(record)
-                </option>
+                <div class="clinic-ui-filter-action">
+
+                    <a class="button-outline" href="@RecordUrl(HistoryRecord)">
+                        ← Quay lại hồ sơ khám
+                    </a>
+
+                </div>
             }
 
-        </select>
-    </label>
-
-    @if (Int(HistoryRecord, "appointmentId") > 0)
-    {
-        <div class="clinic-ui-filter-action">
-
-            <a class="button-outline"
-               href="@RecordUrl(HistoryRecord)">
-                ← Quay lại hồ sơ khám
-            </a>
-
         </div>
-    }
 
-</div>
-
-</section>
+    </section>
 
     @if (HistoryRecordId > 0)
     {
@@ -647,11 +695,25 @@ Danh mục xét nghiệm
 
                         @foreach (var request in Requests)
                         {
+                            var reqId = Int(request, "id");
+                            var isNew = NewlyCreatedRequestId.HasValue && reqId == NewlyCreatedRequestId.Value;
+
                             @foreach (var item in Children(request, "items"))
                             {
-                                <tr>
+                                var matchedOrder = Orders.FirstOrDefault(o =>
+                                    Int(o, "id") == Int(item, "serviceOrderId") ||
+                                    Int(o, "serviceId") == Int(item, "serviceId"));
+                                var statusSource = Int(matchedOrder, "id") > 0 ? matchedOrder : item;
 
-                                    <td>#@Int(request, "id")</td>
+                                <tr class="@(isNew ? "clinic-row-new" : "")">
+
+                                    <td>
+                                        #@reqId
+                                        @if (isNew)
+                                        {
+                                            <span class="clinic-badge-new">Mới</span>
+                                        }
+                                    </td>
 
                                     <td>
                                         @(string.IsNullOrWhiteSpace(
@@ -662,13 +724,16 @@ Danh mục xét nghiệm
 
                                     <td>@Str(item, "serviceName")</td>
 
-                                    <td><StatusPill Text="@OrderLabel(item)" /></td>
+                                    <td>
+                                        <StatusPill Text="@OrderLabel(statusSource)" />
+                                    </td>
 
                                     <td>@DateText(request, "requestedAt")</td>
 
                                 </tr>
                             }
                         }
+
 
                     </tbody>
 
@@ -705,7 +770,9 @@ Danh mục xét nghiệm
                                 <td>#@Int(order, "id")</td>
                                 <td>@Str(order, "serviceName")</td>
                                 <td>@Money(Dec(order, "unitPrice"))</td>
-                                <td><StatusPill Text="@OrderLabel(order)" /></td>
+                                <td>
+                                    <StatusPill Text="@OrderLabel(order)" />
+                                </td>
 
                             </tr>
                         }
@@ -720,7 +787,6 @@ Danh mục xét nghiệm
 </section>
 
 <style>
-
     .lab-context,
     .lab-card,
     .lab-detail {
@@ -752,7 +818,7 @@ Danh mục xét nghiệm
         line-height: 1.8;
     }
 
-    .lab-selected > td {
+    .lab-selected>td {
         background: #eaf4ff !important;
     }
 
@@ -896,7 +962,6 @@ Danh mục xét nghiệm
             grid-template-columns: 1fr;
         }
     }
-
 </style>
 
 @code {
@@ -933,6 +998,8 @@ Danh mục xét nghiệm
     private int SelectedResultId;
     private int ServiceId;
     private int PackageId;
+    private int? NewlyCreatedRequestId;
+
 
     private string Notes = "";
 
@@ -940,7 +1007,7 @@ Danh mục xét nghiệm
 
     private bool Busy;
     private bool Ready;
-    private bool InitialLoadStarted; 
+    private bool InitialLoadStarted;
     private bool AppliedQuery;
     private bool Confirming;
     private bool RefreshPending;
@@ -948,6 +1015,23 @@ Danh mục xét nghiệm
     private string? Error;
     private string? LoadError;
     private string? Success;
+
+    private int? _lastHandledRecordQueryId;
+
+    private bool ScrollToCreateSection;
+
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (InitialLoadStarted &&
+            RequestedMedicalRecordId is > 0 &&
+            _lastHandledRecordQueryId != RequestedMedicalRecordId)
+        {
+            AppliedQuery = false;
+            await LoadAsync();
+        }
+    }
+
 
     private List<JsonElement> AvailableRecords =>
         Records.Where(CanCreateLab).ToList();
@@ -1004,6 +1088,24 @@ Danh mục xét nghiệm
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (ScrollToCreateSection)
+        {
+            ScrollToCreateSection = false;
+            try
+            {
+                var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/clinic-scroll.js");
+                try
+                {
+                    await module.InvokeVoidAsync("scrollToElement", "doctor-create-lab-section");
+                }
+                finally
+                {
+                    await module.DisposeAsync();
+                }
+            }
+            catch { }
+        }
+
         if (!firstRender)
             return;
 
@@ -1011,6 +1113,7 @@ Danh mục xét nghiệm
 
         await InvokeAsync(StateHasChanged);
     }
+
 
     private JsonElement FindRecord(int id)
         => Records.FirstOrDefault(x => Int(x, "id") == id);
@@ -1107,11 +1210,12 @@ Danh mục xét nghiệm
         }
     }
 
-    private void ApplyQuery()
+        private void ApplyQuery()
     {
         if (RequestedMedicalRecordId is not > 0)
             return;
 
+        _lastHandledRecordQueryId = RequestedMedicalRecordId;
         var record = FindRecord(RequestedMedicalRecordId.Value);
 
         if (Int(record, "id") <= 0
@@ -1125,12 +1229,30 @@ Danh mục xét nghiệm
 
         HistoryRecordId = Int(record, "id");
 
-        // Chỉ chọn vào dropdown tạo mới nếu chưa chỉ định.
+        if (CanCreateLab(record))
+        {
+            SelectedRecordId = Int(record, "id");
+            ScrollToCreateSection = true;
+        }
+        else
+        {
+            SelectedRecordId = 0;
+        }
+        // ====================
 
-        SelectedRecordId = CanCreateLab(record)
-            ? Int(record, "id")
-            : 0;
+        // Tự động mở chi tiết kết quả xét nghiệm mới nhất của hồ sơ này
+        var latestResult = Results
+            .Where(x => Int(x, "medicalRecordId") == HistoryRecordId)
+            .OrderByDescending(x => ReadTime(x, "createdAt"))
+            .FirstOrDefault();
+
+        if (Int(latestResult, "id") > 0)
+        {
+            SelectedResultId = Int(latestResult, "id");
+        }
     }
+
+
 
     private void ResetRequestForm()
     {
@@ -1142,6 +1264,7 @@ Danh mục xét nghiệm
 
     private void OnCreateRecordChanged()
     {
+        NewlyCreatedRequestId = null;
         ResetRequestForm();
     }
 
@@ -1244,13 +1367,14 @@ Danh mục xét nghiệm
                     "Chưa nhận được mã phiếu. Hãy kiểm tra lịch sử.");
             }
 
+            NewlyCreatedRequestId = requestId;
             HistoryRecordId = recordId;
-
             SelectedRecordId = 0;
 
             ResetRequestForm();
 
             Success = $"Đã tạo phiếu xét nghiệm #{requestId}.";
+
         });
     }
 

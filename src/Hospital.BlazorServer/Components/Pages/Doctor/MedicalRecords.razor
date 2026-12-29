@@ -85,7 +85,7 @@
             </span>
 
             <b>@Records.Count(x => !string.IsNullOrWhiteSpace(
-                                                                                                                                                                                                Str(x, "diagnosis")))</b>
+                                                                                                                                                                                                                                                                Str(x, "diagnosis")))</b>
 
                 <small class="clinic-stat-description">Hồ sơ đã ghi nhận chẩn đoán</small>
             </div>
@@ -219,9 +219,18 @@
 
                             @foreach (var item in PagedRecords)
                             {
-                                <tr>
+                                var recId = Int(item, "id");
+                                var isNew = NewlyCreatedRecordId.HasValue && recId == NewlyCreatedRecordId.Value;
 
-                                    <td>#@Int(item, "id")</td>
+                                <tr class="@(isNew ? "clinic-row-new" : "")">
+
+                                    <td>
+                                        #@recId
+                                        @if (isNew)
+                                        {
+                                            <span class="clinic-badge-new">Mới</span>
+                                        }
+                                    </td>
 
                                     <td>
                                         <strong>@PatientName(item)</strong>
@@ -514,7 +523,8 @@ else
                                                             ? "Đã chỉ định"
                                                             : !SummaryReady(Record)
                                                             ? "Chưa xác minh"
-                                                            : "Chưa chỉ định")" Tone="@(exists ? "green" : !SummaryReady(Record) ? "neutral" : "amber")" />
+                                                            : "Chưa chỉ định")"
+                                                            Tone="@(exists ? "green" : !SummaryReady(Record) ? "neutral" : "amber")" />
                                             </td>
 
 
@@ -629,10 +639,17 @@ Chỉ định
                                         {
                                             var orderId = Int(order, "id");
                                             var isLab = Bool(order, "requiresLabResult");
+                                            var isNewOrder = NewlyCreatedOrderId.HasValue && orderId == NewlyCreatedOrderId.Value;
 
-                                            <tr>
+                                            <tr class="@(isNewOrder ? "clinic-row-new" : "")">
 
-                                                <td>@Str(order, "serviceName")</td>
+                                                <td>
+                                                    @Str(order, "serviceName")
+                                                    @if (isNewOrder)
+                                                    {
+                                                        <span class="clinic-badge-new">Mới</span>
+                                                    }
+                                                </td>
 
                                                 <td>
                                                     @(isLab
@@ -665,10 +682,9 @@ Chỉ định
 
                                                         @if (Status(order) is "ordered" or "0")
                                                         {
-                                                            <button class="button-outline"
-                                                                    disabled="@Busy"
+                                                            <button class="button-outline" disabled="@Busy"
                                                                     @onclick='() => ChangeOrderAsync(orderId, "cancel")'>
-                                                                 Hủy chỉ định
+                                                                Hủy chỉ định
                                                             </button>
                                                         }
                                                     }
@@ -1064,6 +1080,26 @@ Chỉ định
 
                                 @if (Form.RequiresFollowUp)
                                 {
+                                    @if (UpcomingShiftSuggestions.Count > 0 && !Completed && !FollowUpLocked)
+                                    {
+                                        <div class="followup-shift-hints">
+                                            <span class="followup-shift-label">Lịch trực sắp tới của bác sĩ (bấm để chọn nhanh):</span>
+                                            <div class="followup-shift-chips">
+                                                @foreach (var shift in UpcomingShiftSuggestions)
+                                                {
+                                                    var isSelected = Form.FollowUpDate.HasValue && Form.FollowUpDate.Value.Date == shift.Date.Date;
+                                                    <button type="button"
+                                                            class="followup-shift-chip @(isSelected ? "active" : "")"
+                                                            disabled="@Busy"
+                                                            @onclick="() => SelectFollowUpShift(shift)">
+                                                        <strong>@shift.DayLabel · @shift.Date.ToString("dd/MM/yyyy")</strong>
+                                                        <span>@shift.TimeText</span>
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+
                                     <div class="followup-info-grid followup-grid-3">
                                         <label>
                                             Ngày dự kiến tái khám
@@ -1107,8 +1143,8 @@ Chỉ định
                                         </label>
                                     </div>
 
-                                    <label style="display: block; margin-top: 35px;">
-                                        Ghi chú dặn dò
+                                    <label style="display: flex; flex-direction: column; gap: 8px; margin-top: 18px;">
+                                        <span>Ghi chú dặn dò</span>
                                         <textarea class="admin-input" rows="3" maxlength="420" @bind="Form.FollowUpNotes"
                                                   readonly="@(Completed || Busy || FollowUpLocked)"
                                                   placeholder="Nội dung dặn dò trước lần tái khám (ví dụ: Nhịn ăn sáng lấy máu, nhớ ăn sáng đầy đủ...)"></textarea>
@@ -1126,6 +1162,7 @@ Chỉ định
                                         </p>
                                     }
                                 }
+
 
                                 @if (FollowUpLocked)
                                 {
@@ -1707,8 +1744,8 @@ Chỉ định
         }
 
         /* =====================================================
-                                           PRESCRIPTION CARD
-                                           ===================================================== */
+                                                           PRESCRIPTION CARD
+                                                           ===================================================== */
 
         .app-shell .content .mr-rx-card {
 
@@ -1862,8 +1899,8 @@ Chỉ định
         }
 
         /* =====================================================
-                                           SUMMARY CARDS
-                                           ===================================================== */
+                                                           SUMMARY CARDS
+                                                           ===================================================== */
 
         .mr-rx-card .mr-rx-summary {
 
@@ -1972,8 +2009,8 @@ Chỉ định
         }
 
         /* =====================================================
-                                           MEDICATION TABLE
-                                           ===================================================== */
+                                                           MEDICATION TABLE
+                                                           ===================================================== */
 
         .mr-rx-card .mr-rx-table-wrap {
 
@@ -2099,8 +2136,8 @@ Chỉ định
         }
 
         /* =====================================================
-                                           PRESCRIPTION NOTES
-                                           ===================================================== */
+                                                           PRESCRIPTION NOTES
+                                                           ===================================================== */
 
         .mr-rx-card .mr-rx-notes {
 
@@ -2140,8 +2177,8 @@ Chỉ định
         }
 
         /* =====================================================
-                                           TOTAL AMOUNT
-                                           ===================================================== */
+                                                           TOTAL AMOUNT
+                                                           ===================================================== */
 
         .mr-rx-card .mr-rx-total {
 
@@ -2208,8 +2245,8 @@ Chỉ định
         }
 
         /* =====================================================
-                                           READ ONLY
-                                           ===================================================== */
+                                                           READ ONLY
+                                                           ===================================================== */
 
         .mr-rx-card .mr-rx-readonly {
 
@@ -2260,8 +2297,8 @@ Chỉ định
         }
 
         /* =====================================================
-                                           NO PRESCRIPTION
-                                           ===================================================== */
+                                                           NO PRESCRIPTION
+                                                           ===================================================== */
 
         .app-shell .content .mr-rx-empty {
 
@@ -2323,8 +2360,8 @@ Chỉ định
         }
 
         /* =====================================================
-                                           RESPONSIVE
-                                           ===================================================== */
+                                                           RESPONSIVE
+                                                           ===================================================== */
 
         @@media (max-width: 700px) {
 
@@ -2353,6 +2390,64 @@ Chỉ định
                 font-size: 19px;
             }
         }
+
+        .followup-shift-hints {
+            margin: 14px 0 6px;
+            padding: 12px 14px;
+            background: #f4f9ff;
+            border: 1px solid #d4e5f7;
+            border-radius: 10px;
+        }
+
+        .followup-shift-label {
+            display: block;
+            font-size: 12px;
+            font-weight: 700;
+            color: #2b547e;
+            margin-bottom: 8px;
+        }
+
+        .followup-shift-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .followup-shift-chip {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 2px;
+            padding: 7px 12px;
+            border: 1px solid #bfd7f0;
+            border-radius: 8px;
+            background: #ffffff;
+            color: #163b60;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .followup-shift-chip span {
+            font-size: 11px;
+            color: #5b7594;
+        }
+
+        .followup-shift-chip:hover {
+            border-color: #176db5;
+            background: #ebf4ff;
+        }
+
+        .followup-shift-chip.active {
+            border-color: #176db5;
+            background: #176db5;
+            color: #ffffff;
+        }
+
+        .followup-shift-chip.active span {
+            color: #dceeff;
+        }
+
     </style>
 
 @code {
@@ -2418,6 +2513,8 @@ Chỉ định
 
     private int? LoadedAppointmentId;
     private int NewServiceId;
+    private int? NewlyCreatedRecordId;
+    private int? NewlyCreatedOrderId;
 
     private string? Error;
     private string? LoadError;
@@ -2731,14 +2828,129 @@ Chỉ định
                 token);
 
             Services = Rows(json);
+
+            var doctorId = Int(Appointment, "doctorId");
+            if (doctorId > 0)
+            {
+                try
+                {
+                    var schedJson = await Api.GetAsync<JsonElement>(
+                        $"api/doctorschedules/{doctorId}",
+                        token);
+                    BuildUpcomingShiftSuggestions(Rows(schedJson));
+                }
+                catch
+                {
+                    UpcomingShiftSuggestions = [];
+                }
+            }
         }
         else
         {
             Services = [];
+            UpcomingShiftSuggestions = [];
         }
+
 
         DetailReady = true;
     }
+
+    private void BuildUpcomingShiftSuggestions(List<JsonElement> schedules)
+    {
+        var vnToday = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;
+        var results = new List<ShiftSuggestion>();
+
+        // Quét 14 ngày tới (bắt đầu từ ngày mai) để liệt kê các buổi trực gần nhất của bác sĩ
+        for (int offset = 1; offset <= 14; offset++)
+        {
+            var candidateDate = vnToday.AddDays(offset);
+            var candidateDateOnly = DateOnly.FromDateTime(candidateDate);
+
+            foreach (var s in schedules)
+            {
+                if (!Bool(s, "isActive"))
+                    continue;
+
+                var isSubstitute = Bool(s, "isSubstitute");
+                var subDateStr = Str(s, "substituteDate");
+
+                bool matchesDay;
+                if (isSubstitute && DateOnly.TryParse(subDateStr, out var subDate))
+                {
+                    matchesDay = subDate == candidateDateOnly;
+                }
+                else if (!isSubstitute)
+                {
+                    var dowStr = Str(s, "dayOfWeek");
+                    matchesDay = Enum.TryParse<DayOfWeek>(dowStr, true, out var dow)
+                        ? dow == candidateDate.DayOfWeek
+                        : int.TryParse(dowStr, out var dowInt) && dowInt == (int)candidateDate.DayOfWeek;
+                }
+                else
+                {
+                    matchesDay = false;
+                }
+
+                if (!matchesDay)
+                    continue;
+
+                var startStr = Str(s, "startTime");
+                var endStr = Str(s, "endTime");
+                if (startStr.Length >= 5) startStr = startStr[..5];
+                if (endStr.Length >= 5) endStr = endStr[..5];
+
+                var dayLabel = candidateDate.DayOfWeek switch
+                {
+                    DayOfWeek.Monday => "Thứ Hai",
+                    DayOfWeek.Tuesday => "Thứ Ba",
+                    DayOfWeek.Wednesday => "Thứ Tư",
+                    DayOfWeek.Thursday => "Thứ Năm",
+                    DayOfWeek.Friday => "Thứ Sáu",
+                    DayOfWeek.Saturday => "Thứ Bảy",
+                    DayOfWeek.Sunday => "Chủ Nhật",
+                    _ => ""
+                };
+
+                var defaultSlot = "";
+                if (TimeOnly.TryParse(startStr, out var st) && TimeOnly.TryParse(endStr, out var et))
+                {
+                    var slotEnd = st.AddMinutes(30);
+                    if (slotEnd <= et)
+                    {
+                        var period = st.Hour < 12 ? "Ca sáng" : "Ca chiều";
+                        defaultSlot = $"{st:HH:mm} - {slotEnd:HH:mm} ({period})";
+                    }
+                }
+
+                results.Add(new ShiftSuggestion(
+                    candidateDate,
+                    dayLabel,
+                    $"{startStr} - {endStr}",
+                    defaultSlot));
+            }
+
+            if (results.Count >= 4)
+                break;
+        }
+
+        UpcomingShiftSuggestions = results
+            .DistinctBy(x => (x.Date, x.TimeText))
+            .Take(4)
+            .ToList();
+    }
+
+    private void SelectFollowUpShift(ShiftSuggestion shift)
+    {
+        if (Busy || Completed || FollowUpLocked)
+            return;
+
+        Form.FollowUpDate = shift.Date;
+        if (!string.IsNullOrWhiteSpace(shift.DefaultSlot))
+        {
+            Form.FollowUpTimeSlot = shift.DefaultSlot;
+        }
+    }
+
 
     // ==================== NAVIGATION ====================
 
@@ -2986,6 +3198,10 @@ Chỉ định
                         payload.IsFreeFollowUp
                     },
                     token);
+
+                var createdId = Int(Unwrap(result), "id");
+                if (createdId > 0)
+                    NewlyCreatedRecordId = createdId;
             }
 
             Editing = false;
@@ -3041,8 +3257,7 @@ Chỉ định
 
         await ExecuteAsync(async token =>
         {
-            await Api.PostAsync<JsonElement>(
-                "api/ServiceOrders",
+            var orderJson = await Api.PostAsync<JsonElement>("api/ServiceOrders",
                 new
                 {
                     medicalRecordId = RecordId,
@@ -3051,8 +3266,13 @@ Chỉ định
                 },
                 token);
 
+            var createdOrderId = Int(Unwrap(orderJson), "id");
+            if (createdOrderId > 0)
+                NewlyCreatedOrderId = createdOrderId;
+
             NewServiceId = 0;
             Success = "Chỉ định dịch vụ thành công.";
+
         });
     }
 
@@ -3239,6 +3459,15 @@ Chỉ định
                 : "Đã cập nhật trạng thái không cần tái khám.";
         });
     }
+
+    private List<ShiftSuggestion> UpcomingShiftSuggestions = [];
+
+    private sealed record ShiftSuggestion(
+        DateTime Date,
+        string DayLabel,
+        string TimeText,
+        string DefaultSlot);
+
 
 
     private sealed class ClinicalForm

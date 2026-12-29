@@ -312,9 +312,9 @@
 
                                         Check-in:
 
-                                        @item.CheckedInAt.Value
+                                        @(item.CheckedInAt.Value
                                             .ToOffset(ClinicRoomUi.VietnamOffset)
-                                            .ToString("HH:mm")
+                                            .ToString("HH:mm"))
 
                                     </div>
                                 }
@@ -826,6 +826,7 @@
             .ThenBy(x => x.Id)
 
             .ToList();
+
 
 
     private static int SortPriority(AppointmentWorkflowRow item)

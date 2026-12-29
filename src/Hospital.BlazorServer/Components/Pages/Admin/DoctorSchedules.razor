@@ -10,6 +10,7 @@
 @using Hospital.BlazorServer.Models
 @using Hospital.BlazorServer.Services
 @using Hospital.BlazorServer.Components.Shared
+@using System.Text.RegularExpressions
 
 @inject HospitalApiClient Api
 @inject AuthenticationStateProvider Authentication
@@ -105,6 +106,12 @@ else if (ScheduleAbsenceNotices.Count > 0)
                                 Điều phối ngay →
                             </button>
                         }
+
+                        <button type="button" class="button-outline" disabled="@Saving" title="Ẩn thông báo này"
+                                @onclick="() => DismissAbsenceNoticeAsync(notice)">
+                            Ẩn
+                        </button>
+
                     </div>
 
 
@@ -168,7 +175,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
                     (@dispatchSchedule.StartTime.ToString("HH:mm") -
                     @dispatchSchedule.EndTime.ToString("HH:mm"))
                     · @ClinicRoomUi.DisplayScheduleRoom(
-                                                                dispatchSchedule.ClinicRoom)
+                                                                                                                                                                                                                                                                                                                                                                                                dispatchSchedule.ClinicRoom)
                 </strong>
                 <p>
                     Trạng thái báo bận:
@@ -189,104 +196,119 @@ else if (ScheduleAbsenceNotices.Count > 0)
 
             <fieldset disabled="@(Saving || LoadingDispatchContext)" class="ds-dispatch-fields">
 
-                <div class="ds-dispatch-grid">
+                <label class="ds-dispatch-notify"
+                       style="margin-top:0;margin-bottom:16px;padding:12px;border-radius:8px;background:#fff8ed;border:1px solid #f1e2c9;color:#8a5d13;">
+                    <input type="checkbox" @bind="DispatchForm.NoSubstitute" @bind:after="ClearDispatchFeedback" />
 
-                    <label>
-                        Bác sĩ phụ trách mới *
-                        <select class="admin-input" @bind="DispatchForm.SubstituteDoctorId">
-                            <option value="0">-- Chọn bác sĩ --</option>
-                            @foreach (var doctor in SubstituteDoctors)
-                            {
-                                <option value="@doctor.Id">
-                                    BS. @doctor.FullName — @doctor.Specialty
-                                </option>
-                            }
-                        </select>
-                    </label>
+                    <span>
+                        <strong>Duyệt cho nghỉ — Không bố trí bác sĩ trực thay</strong><br />
+                        <small style="font-weight:400;color:#74521a;">
+                            Dùng khi phòng khám không có bác sĩ cùng chuyên khoa thay thế. Hệ thống sẽ duyệt nghỉ cho bác sĩ
+                            và báo Lễ tân chủ động dời lịch bệnh nhân.
+                        </small>
+                    </span>
+                </label>
 
-                    <label>
-                        Phòng khám phân công *
-                        <select class="admin-input" @bind="DispatchForm.ConsultationRoomId">
-                            <option value="0">-- Chọn phòng khám --</option>
-                            @foreach (var room in RoomCatalog
-                                .Where(room => room.IsActive)
-                                .OrderBy(room => room.DisplayName))
-                            {
-                                <option value="@room.Id">
-                                    @room.DisplayName
-                                </option>
-                            }
-                        </select>
-                    </label>
-
-                    <label>
-                        Thứ làm việc *
-                        <input class="admin-input" value="@ClinicRoomUi.DayLabel(
-                                   dispatchSchedule.DayOfWeek)" readonly />
-                    </label>
-
-                    <div class="ds-dispatch-time-field">
-                        <span>Khung giờ trực *</span>
-                        <div>
-                            <input type="time" class="admin-input" value="@DispatchForm.StartTime"
-                                   @onchange="OnDispatchStartTimeChanged" />
-                            <span>đến</span>
-                            <input type="time" class="admin-input" value="@DispatchForm.EndTime"
-                                   @onchange="OnDispatchEndTimeChanged" />
-                        </div>
-                    </div>
-
-                </div>
-
-                @if (DispatchForm.SubstituteDoctorId > 0)
+                @if (!DispatchForm.NoSubstitute)
                 {
-                    <div
-                        class="ds-dispatch-availability @(DispatchDoctorHasConflict || DispatchRoomHasConflict ? "unavailable" : "")">
-                        @if (DispatchDoctorHasConflict ||
-                             DispatchRoomHasConflict)
-                        {
-                            <span>
-                                Không thể điều phối:
-                                @(DispatchDoctorHasConflict
-                                    ? "bác sĩ có ca trùng giờ."
-                                    : "phòng khám đã được phân ca.")
-                            </span>
-                        }
-                        else
-                        {
-                            <span>
-                                ✓ BS. @DoctorName(DispatchForm.SubstituteDoctorId)
-                                trống lịch trong khung giờ này.
-                            </span>
-                        }
+                    <div class="ds-dispatch-grid">
+
+                        <label>
+                            Bác sĩ phụ trách mới *
+                            <select class="admin-input" @bind="DispatchForm.SubstituteDoctorId">
+                                <option value="0">-- Chọn bác sĩ --</option>
+                                @foreach (var doctor in SubstituteDoctors)
+                                {
+                                    <option value="@doctor.Id">
+                                        BS. @doctor.FullName — @doctor.Specialty
+                                    </option>
+                                }
+                            </select>
+                        </label>
+
+                        <label>
+                            Phòng khám phân công *
+                            <select class="admin-input" @bind="DispatchForm.ConsultationRoomId">
+                                <option value="0">-- Chọn phòng khám --</option>
+                                @foreach (var room in RoomCatalog
+                                    .Where(room => room.IsActive)
+                                    .OrderBy(room => room.DisplayName))
+                                {
+                                    <option value="@room.Id">
+                                        @room.DisplayName
+                                    </option>
+                                }
+                            </select>
+                        </label>
+
+                        <label>
+                            Thứ làm việc *
+                            <input class="admin-input" value="@ClinicRoomUi.DayLabel(
+                                       dispatchSchedule.DayOfWeek)" readonly />
+                        </label>
+
+                        <div class="ds-dispatch-time-field">
+                            <span>Khung giờ trực *</span>
+                            <div>
+                                <input type="time" class="admin-input" value="@DispatchForm.StartTime"
+                                       @onchange="OnDispatchStartTimeChanged" />
+                                <span>đến</span>
+                                <input type="time" class="admin-input" value="@DispatchForm.EndTime"
+                                       @onchange="OnDispatchEndTimeChanged" />
+                            </div>
+                        </div>
+
                     </div>
+
+                    @if (DispatchForm.SubstituteDoctorId > 0)
+                    {
+                        <div
+                            class="ds-dispatch-availability @(DispatchDoctorHasConflict || DispatchRoomHasConflict ? "unavailable" : "")">
+                            @if (DispatchDoctorHasConflict || DispatchRoomHasConflict)
+                            {
+                                <span>
+                                    Không thể điều phối:
+                                    @(DispatchDoctorHasConflict
+                                        ? "bác sĩ có ca trùng giờ."
+                                        : "phòng khám đã được phân ca.")
+                                </span>
+                            }
+                            else
+                            {
+                                <span>
+                                    ✓ BS. @DoctorName(DispatchForm.SubstituteDoctorId)
+                                    trống lịch trong khung giờ này.
+                                </span>
+                            }
+                        </div>
+                    }
+
+                    <fieldset class="ds-dispatch-scope">
+                        <legend>Tùy chọn áp dụng</legend>
+
+                        <label>
+                            <input type="radio" name="dispatch-scope" checked="@(!DispatchForm.UpdateRecurringSchedule)"
+                                   @onchange="() => DispatchForm.UpdateRecurringSchedule = false" />
+                            Chỉ đổi bác sĩ trực thay cho ngày báo bận
+                            (@dispatchDate.ToString("dd/MM/yyyy")) — giữ nguyên
+                            lịch cố định cho các tuần sau.
+                        </label>
+
+                        <label>
+                            <input type="radio" name="dispatch-scope" checked="@DispatchForm.UpdateRecurringSchedule"
+                                   @onchange="() => DispatchForm.UpdateRecurringSchedule = true" />
+                            Cập nhật cố định hằng tuần cho bác sĩ mới.
+                        </label>
+                    </fieldset>
                 }
-
-                <fieldset class="ds-dispatch-scope">
-                    <legend>Tùy chọn áp dụng</legend>
-
-                    <label>
-                        <input type="radio" name="dispatch-scope" checked="@(!DispatchForm.UpdateRecurringSchedule)"
-                               @onchange="() => DispatchForm.UpdateRecurringSchedule = false" />
-                        Chỉ đổi bác sĩ trực thay cho ngày báo bận
-                        (@dispatchDate.ToString("dd/MM/yyyy")) — giữ nguyên
-                        lịch cố định cho các tuần sau.
-                    </label>
-
-                    <label>
-                        <input type="radio" name="dispatch-scope" checked="@DispatchForm.UpdateRecurringSchedule"
-                               @onchange="() => DispatchForm.UpdateRecurringSchedule = true" />
-                        Cập nhật cố định hằng tuần cho bác sĩ mới.
-                    </label>
-                </fieldset>
 
                 <label class="ds-dispatch-notify">
                     <input type="checkbox" @bind="DispatchForm.NotifyAffectedUsers" />
-                    Tự động gửi thông báo tới bác sĩ trực thay và
-                    bệnh nhân đã đặt lịch.
+                    Tự động gửi thông báo tới các bên liên quan.
                 </label>
 
             </fieldset>
+
 
             <div class="doctor-actions ds-room-actions">
 
@@ -447,6 +469,12 @@ else if (ScheduleAbsenceNotices.Count > 0)
                 else if (RoomError is not null)
                 {
                     <div class="error-banner">@RoomError</div>
+                }
+                else if (!ValidTime)
+                {
+                    <p class="small-muted">
+                        Vui lòng chọn giờ bắt đầu và giờ kết thúc để xem danh sách phòng trống.
+                    </p>
                 }
                 else if (Rooms.Count == 0)
                 {
@@ -774,10 +802,20 @@ else if (ScheduleAbsenceNotices.Count > 0)
                     @foreach (var item in PagedSchedules)
                     {
                         var absenceNotice = FindAbsenceNotice(item.Id);
+                        var isNew = NewlyCreatedId.HasValue && item.Id == NewlyCreatedId.Value;
 
                         <tr id="@ScheduleRowId(item.Id)" @key="item.Id" class="@ScheduleRowClass(item.Id)">
 
-                            <td>#@item.Id</td>
+                            <td>
+                                #@item.Id
+
+                                @if (isNew)
+                                {
+                                    <span class="clinic-badge-new">Mới</span>
+                                }
+                            </td>
+
+                            
 
                             <td>
                                 <strong>@DoctorName(item.DoctorId)</strong>
@@ -833,9 +871,9 @@ else if (ScheduleAbsenceNotices.Count > 0)
                                                     item,
                                                     absenceNotice)">
 
-                                                                                                                                    @(item.ConsultationRoomId.HasValue
-                                                                                                                                        ? "Sửa / Đổi Phòng"
-                                                                                                                                        : "Phân phòng")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    @(item.ConsultationRoomId.HasValue
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        ? "Sửa / Đổi Phòng"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        : "Phân phòng")
 
                                         </button>
 
@@ -1326,6 +1364,8 @@ else if (ScheduleAbsenceNotices.Count > 0)
 
     private int CurrentPage = 1;
     private int PageSize = 10;
+    private int? NewlyCreatedId;
+
 
     private ClinicRoomAvailabilityRow? SelectedRoom =>
         Rooms.FirstOrDefault(x =>
@@ -1411,23 +1451,46 @@ else if (ScheduleAbsenceNotices.Count > 0)
             start < schedule.EndTime);
 
     private bool CanSaveDispatch =>
-        ShowDispatchForm &&
-        !Saving &&
-        !LoadingDispatchContext &&
-        DispatchContextLoaded &&
-        DispatchSchedule is not null &&
-        DispatchDate.HasValue &&
-        DispatchForm.SubstituteDoctorId > 0 &&
-        SubstituteDoctors.Any(
-            doctor => doctor.Id == DispatchForm.SubstituteDoctorId) &&
-        RoomCatalog.Any(room =>
-            room.Id == DispatchForm.ConsultationRoomId &&
-            room.IsActive) &&
-        TimeOnly.TryParse(DispatchForm.StartTime, out var start) &&
-        TimeOnly.TryParse(DispatchForm.EndTime, out var end) &&
-        start < end &&
-        !DispatchDoctorHasConflict &&
-        !DispatchRoomHasConflict;
+    ShowDispatchForm &&
+    !Saving &&
+    !LoadingDispatchContext &&
+    DispatchContextLoaded &&
+    DispatchSchedule is not null &&
+    DispatchDate.HasValue &&
+    (
+        DispatchForm.NoSubstitute ||
+        (
+            DispatchForm.SubstituteDoctorId > 0 &&
+            SubstituteDoctors.Any(doctor => doctor.Id == DispatchForm.SubstituteDoctorId) &&
+            RoomCatalog.Any(room => room.Id == DispatchForm.ConsultationRoomId && room.IsActive) &&
+            TimeOnly.TryParse(DispatchForm.StartTime, out var start) &&
+            TimeOnly.TryParse(DispatchForm.EndTime, out var end) &&
+            start < end &&
+            !DispatchDoctorHasConflict &&
+            !DispatchRoomHasConflict
+        )
+    );
+
+    private async Task DismissAbsenceNoticeAsync(ScheduleAbsenceNotice notice)
+    {
+        if (!string.IsNullOrWhiteSpace(notice.Id))
+        {
+            HandledAbsenceNoticeIds.Add(notice.Id);
+
+            await SaveHandledAbsenceNoticesToStorageAsync();
+
+            try
+            {
+                var token = await TokenAsync();
+                await Api.PatchAsync<bool>($"api/notifications/{notice.Id}/read", null, token);
+            }
+            catch { }
+        }
+
+        ScheduleAbsenceNotices.RemoveAll(n => n.Id == notice.Id);
+    }
+
+
 
     private List<ClinicScheduleRow> FilteredSchedules
     {
@@ -1492,9 +1555,11 @@ else if (ScheduleAbsenceNotices.Count > 0)
             FilteredSchedules.Count / (double)PageSize));
 
     private IEnumerable<ClinicScheduleRow> PagedSchedules =>
-        FilteredSchedules
-            .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
-            .Take(PageSize);
+    NewItemHighlightHelper
+        .PinNewFirst(FilteredSchedules, x => x.Id, NewlyCreatedId)
+        .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+        .Take(PageSize);
+
 
     private void ResetPage() => CurrentPage = 1;
 
@@ -1562,28 +1627,23 @@ else if (ScheduleAbsenceNotices.Count > 0)
     }
 
     private static DateOnly? ReportedDate(
-        ScheduleAbsenceNotice notice)
+    ScheduleAbsenceNotice notice)
     {
-        var openingParenthesis = notice.Message.IndexOf('(');
-        var comma = openingParenthesis >= 0
-            ? notice.Message.IndexOf(',', openingParenthesis + 1)
-            : -1;
+        var match = Regex.Match(notice.Message, @"\b(\d{2}/\d{2}/\d{4})\b");
+        if (match.Success &&
+            DateOnly.TryParseExact(
+                match.Groups[1].Value,
+                "dd/MM/yyyy",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var date))
+        {
+            return date;
+        }
 
-        if (openingParenthesis < 0 || comma <= openingParenthesis)
-            return null;
-
-        var dateText = notice.Message[
-            (openingParenthesis + 1)..comma].Trim();
-
-        return DateOnly.TryParseExact(
-            dateText,
-            "dd/MM/yyyy",
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.None,
-            out var date)
-                ? date
-                : null;
+        return null;
     }
+
 
     private string ScheduleRowId(int scheduleId) =>
         $"doctor-schedule-{scheduleId}";
@@ -1591,6 +1651,9 @@ else if (ScheduleAbsenceNotices.Count > 0)
     private string ScheduleRowClass(int scheduleId)
     {
         var classes = new List<string>();
+        if (NewlyCreatedId.HasValue && NewlyCreatedId.Value == scheduleId)
+            classes.Add("clinic-row-new");
+
         if (FindAbsenceNotice(scheduleId) is not null)
             classes.Add("ds-schedule-row has-absence");
 
@@ -1599,6 +1662,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
 
         return string.Join(' ', classes);
     }
+
 
     private int? FocusedScheduleId;
     private bool ScrollToScheduleList;
@@ -1654,7 +1718,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
                 "Phiên đăng nhập không hợp lệ.");
     }
 
-        private async Task LoadAsync()
+    private async Task LoadAsync()
     {
         await LoadGate.WaitAsync();
 
@@ -1719,6 +1783,8 @@ else if (ScheduleAbsenceNotices.Count > 0)
     {
         try
         {
+            await LoadHandledAbsenceNoticesFromStorageAsync();
+
             var inbox =
                 await Api.GetAsync<ScheduleAbsenceInbox>(
                     "api/notifications/me",
@@ -1730,17 +1796,30 @@ else if (ScheduleAbsenceNotices.Count > 0)
                     "API không trả danh sách thông báo.");
             }
 
+            var vietnamToday = DateOnly.FromDateTime(
+                DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date);
+
             ScheduleAbsenceNotices = inbox.Information
                 .Where(notice =>
-                    notice.Kind == "admin-doctor-schedule-absence")
-                    .OrderByDescending(notice => notice.TimeUtc)
-                    .DistinctBy(notice => new
+                {
+                    if (notice.Kind != "admin-doctor-schedule-absence" ||
+                        HandledAbsenceNoticeIds.Contains(notice.Id))
                     {
-                        notice.TargetId,
-                        Date = ReportedDate(notice)
-                    })
-                    .Take(10)
-                    .ToList();
+                        return false;
+                    }
+
+                    // Tự động ẩn các thông báo báo bận có ngày đã trôi qua
+                    var reportedDate = ReportedDate(notice);
+                    return !reportedDate.HasValue || reportedDate.Value >= vietnamToday;
+                })
+                .OrderByDescending(notice => notice.TimeUtc)
+                .DistinctBy(notice => new
+                {
+                    notice.TargetId,
+                    Date = ReportedDate(notice)
+                })
+                .Take(10)
+                .ToList();
 
             AbsenceNoticeError = null;
         }
@@ -1750,6 +1829,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
             AbsenceNoticeError = ex.Message;
         }
     }
+
 
     private async Task OnRealtimeAsync()
     {
@@ -1791,6 +1871,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
         DispatchNotice = notice;
         DispatchDate = date.Value;
         DispatchError = null;
+        Success = null;
         DispatchContextLoaded = false;
         DispatchBookedAppointmentCount = 0;
         DispatchForm = new DispatchFormState
@@ -1882,6 +1963,55 @@ else if (ScheduleAbsenceNotices.Count > 0)
         DispatchForm = new();
     }
 
+    private void ClearDispatchFeedback()
+    {
+        Success = null;
+        DispatchError = null;
+    }
+
+    private readonly HashSet<string> HandledAbsenceNoticeIds = new(StringComparer.OrdinalIgnoreCase);
+    
+    private const string HandledAbsenceStorageKey = "annhien_admin_handled_absence_notices";
+
+    private async Task LoadHandledAbsenceNoticesFromStorageAsync()
+    {
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", HandledAbsenceStorageKey);
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                var ids = JsonSerializer.Deserialize<List<string>>(json);
+                if (ids is not null)
+                {
+                    HandledAbsenceNoticeIds.Clear();
+                    foreach (var id in ids)
+                    {
+                        if (!string.IsNullOrWhiteSpace(id))
+                            HandledAbsenceNoticeIds.Add(id);
+                    }
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private async Task SaveHandledAbsenceNoticesToStorageAsync()
+    {
+        try
+        {
+            var json = JsonSerializer.Serialize(HandledAbsenceNoticeIds.TakeLast(100).ToList());
+            await JS.InvokeVoidAsync("localStorage.setItem", HandledAbsenceStorageKey, json);
+        }
+        catch
+        {
+        }
+    }
+
+
+
+
     private async Task SaveDispatchAsync()
     {
         if (!CanSaveDispatch ||
@@ -1904,24 +2034,21 @@ else if (ScheduleAbsenceNotices.Count > 0)
         try
         {
             var token = await TokenAsync();
-            var result =
-                await Api.PostAsync<ScheduleDispatchResult>(
-                    $"{Url}/{DispatchSchedule.Id}/dispatch",
-                    new
-                    {
-                        substituteDoctorId =
-                            DispatchForm.SubstituteDoctorId,
-                        consultationRoomId =
-                            DispatchForm.ConsultationRoomId,
-                        date = DispatchDate.Value,
-                        startTime,
-                        endTime,
-                        updateRecurringSchedule =
-                            DispatchForm.UpdateRecurringSchedule,
-                        notifyAffectedUsers =
-                            DispatchForm.NotifyAffectedUsers
-                    },
-                    token);
+            var result = await Api.PostAsync<ScheduleDispatchResult>(
+    $"{Url}/{DispatchSchedule.Id}/dispatch",
+    new
+    {
+        noSubstitute = DispatchForm.NoSubstitute,
+        substituteDoctorId = DispatchForm.SubstituteDoctorId,
+        consultationRoomId = DispatchForm.ConsultationRoomId,
+        date = DispatchDate.Value,
+        startTime,
+        endTime,
+        updateRecurringSchedule = !DispatchForm.NoSubstitute && DispatchForm.UpdateRecurringSchedule,
+        notifyAffectedUsers = DispatchForm.NotifyAffectedUsers
+    },
+    token);
+
 
             if (result is null)
             {
@@ -1929,12 +2056,34 @@ else if (ScheduleAbsenceNotices.Count > 0)
                     "API không trả kết quả điều phối.");
             }
 
-            Success = result.UpdatedRecurringSchedule
-                ? $"Đã cập nhật ca cố định và điều phối " +
-                  $"{result.UpdatedAppointmentCount} lịch hẹn."
-                : $"Đã điều phối ca ngày " +
-                  $"{result.Date:dd/MM/yyyy} và cập nhật " +
-                  $"{result.UpdatedAppointmentCount} lịch hẹn.";
+            // Đánh dấu đã đọc và ẩn thông báo báo bận vừa duyệt
+            if (DispatchNotice is { } notice && !string.IsNullOrWhiteSpace(notice.Id))
+            {
+                HandledAbsenceNoticeIds.Add(notice.Id);
+
+                await SaveHandledAbsenceNoticesToStorageAsync();
+
+                try
+                {
+                    await Api.PatchAsync<bool>(
+                        $"api/notifications/{notice.Id}/read",
+                        null,
+                        token);
+                }
+                catch
+                {
+                    // Bỏ qua nếu endpoint đánh dấu đã đọc lỗi
+                }
+
+                ScheduleAbsenceNotices.RemoveAll(n => n.Id == notice.Id);
+            }
+
+            Success = DispatchForm.NoSubstitute
+    ? $"Đã duyệt cho nghỉ ca ngày {result.Date:dd/MM/yyyy} (không có bác sĩ trực thay) và gửi thông báo để Lễ tân liên hệ dời {result.UpdatedAppointmentCount} lịch hẹn."
+    : result.UpdatedRecurringSchedule
+        ? $"Đã cập nhật ca cố định cho bác sĩ mới và điều phối {result.UpdatedAppointmentCount} lịch hẹn."
+        : $"Đã điều phối bác sĩ trực thay ngày {result.Date:dd/MM/yyyy} và cập nhật {result.UpdatedAppointmentCount} lịch hẹn.";
+
 
             await LoadAsync();
         }
@@ -1948,6 +2097,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
         }
     }
 
+
     private async Task OpenCreate()
     {
         if (Saving)
@@ -1957,6 +2107,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
         DeactivateTarget = null;
         ModalError = null;
         Success = null;
+        NewlyCreatedId = null;
 
         Form = new ScheduleForm
         {
@@ -2044,12 +2195,19 @@ else if (ScheduleAbsenceNotices.Count > 0)
         RoomError = null;
         LoadingRooms = false;
 
+        // Nếu chưa chọn đủ cả giờ bắt đầu và giờ kết thúc thì không hiện lỗi đỏ
+        if (string.IsNullOrWhiteSpace(Form.StartTime) ||
+            string.IsNullOrWhiteSpace(Form.EndTime))
+        {
+            return;
+        }
+
         if (Form.DayOfWeek is < 0 or > 6 ||
             !TimeOnly.TryParse(Form.StartTime, out var start) ||
             !TimeOnly.TryParse(Form.EndTime, out var end) ||
             start >= end)
         {
-            RoomError = "Vui lòng chọn khung giờ hợp lệ.";
+            RoomError = "Giờ kết thúc phải sau giờ bắt đầu.";
             return;
         }
 
@@ -2079,8 +2237,6 @@ else if (ScheduleAbsenceNotices.Count > 0)
 
             Rooms = result;
 
-            // Giữ phòng đã chọn nếu phòng vẫn còn trống.
-
             if (Rooms.Any(x =>
                 x.Id == previousRoomId &&
                 x.IsAvailable))
@@ -2102,6 +2258,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
                 LoadingRooms = false;
         }
     }
+
 
     // ==================== SAVE SCHEDULE ====================
 
@@ -2136,9 +2293,19 @@ else if (ScheduleAbsenceNotices.Count > 0)
             }
             else
             {
-                await Api.PostAsync<JsonElement>(
-                    Url, payload, token);
+                var created = await Api.PostAsync<JsonElement>(Url, payload, token);
+                NewlyCreatedId = NewItemHighlightHelper.ExtractCreatedId(created);
+
             }
+
+            // Mở khóa trạng thái Saving và đóng hẳn modal trước khi tải lại dữ liệu
+            Saving = false;
+            ShowForm = false;
+            EditingId = null;
+            Form = new();
+            Rooms = [];
+            RoomError = null;
+            ModalError = null;
 
             ResetPage();
 
@@ -2166,6 +2333,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
             await LoadAvailableRoomsAsync();
         }
     }
+
 
     // ==================== DEACTIVATE ====================
 
@@ -2237,6 +2405,8 @@ else if (ScheduleAbsenceNotices.Count > 0)
     private sealed class DispatchFormState
     {
         public int SubstituteDoctorId { get; set; }
+
+        public bool NoSubstitute { get; set; }
 
         public int ConsultationRoomId { get; set; }
 

@@ -22,6 +22,8 @@ public sealed class DoctorScheduleDto
     public int? ConsultationRoomId { get; set; }
 
     public string? ClinicRoom { get; set; }
+    public bool IsSubstitute { get; set; }
+    public DateOnly? SubstituteDate { get; set; }
 }
 
 public sealed class SaveDoctorScheduleDto
@@ -58,6 +60,9 @@ public sealed class DispatchDoctorScheduleRequest
     public bool UpdateRecurringSchedule { get; set; }
 
     public bool NotifyAffectedUsers { get; set; } = true;
+
+    public bool NoSubstitute { get; set; }
+
 }
 
 /// <summary>Request data for moving one booked appointment to another open slot.</summary>

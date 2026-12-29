@@ -959,6 +959,8 @@
                 token);
 
             LastCreatedUserId = created?.Id;
+            ShowCreate = false;
+            CreateForm = new();
 
             ClearFilters();
             RoleFilter = role;

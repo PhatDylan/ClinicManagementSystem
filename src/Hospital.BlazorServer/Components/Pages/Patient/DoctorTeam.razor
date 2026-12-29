@@ -913,6 +913,15 @@
                 "Trưởng khoa Chấn thương chỉnh hình.",
 
                 ExperienceYears = 27
+            },
+            [4002] = new DoctorIntroduction
+            {
+                Position = "BS CKI Nội tổng quát",
+
+                Description =
+                "Trưởng khoa Nội tổng quát.",
+
+                ExperienceYears = 28
             }
         };
 
@@ -1194,6 +1203,8 @@
                 })
 
                 .Where(x =>
+
+                    DoctorIntroductions.ContainsKey(x.Id) &&
 
                     x.Id > 0 &&
 

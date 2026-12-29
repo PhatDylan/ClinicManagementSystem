@@ -123,12 +123,12 @@ public sealed class NotificationRepository(HospitalDbContext db, IBillingReposit
     }
 
     public async Task<DoctorScheduleAbsenceSubmissionResult?>
-        AddDoctorScheduleAbsenceNotificationsAsync(
-            int doctorUserId,
-            int scheduleId,
-            DateOnly requestedDate,
-            string reason,
-            CancellationToken ct = default)
+    AddDoctorScheduleAbsenceNotificationsAsync(
+        int doctorUserId,
+        int scheduleId,
+        DateOnly requestedDate,
+        string reason,
+        CancellationToken ct = default)
     {
         var schedule = await db.DoctorSchedules
             .AsNoTracking()
@@ -137,13 +137,44 @@ public sealed class NotificationRepository(HospitalDbContext db, IBillingReposit
             .FirstOrDefaultAsync(
                 item =>
                     item.Id == scheduleId &&
-                    item.Doctor.UserId == doctorUserId &&
-                    item.Doctor.IsActive &&
                     item.IsActive,
                 ct);
 
         if (schedule is null)
             return null;
+
+        var activeOverride = await db.DoctorScheduleOverrides
+            .AsNoTracking()
+            .Include(o => o.Doctor)
+            .Include(o => o.ConsultationRoom)
+            .FirstOrDefaultAsync(o =>
+                o.DoctorScheduleId == scheduleId &&
+                o.Date == requestedDate &&
+                o.StartTime < o.EndTime,
+                ct);
+
+        Doctor? reportingDoctor = null;
+
+        if (activeOverride is not null)
+        {
+            if (activeOverride.Doctor.UserId == doctorUserId &&
+                activeOverride.Doctor.IsActive)
+            {
+                reportingDoctor = activeOverride.Doctor;
+            }
+        }
+        else if (schedule.Doctor.UserId == doctorUserId &&
+                 schedule.Doctor.IsActive)
+        {
+            reportingDoctor = schedule.Doctor;
+        }
+
+        if (reportingDoctor is null)
+            return null;
+
+        var effectiveStartTime = activeOverride?.StartTime ?? schedule.StartTime;
+        var effectiveEndTime = activeOverride?.EndTime ?? schedule.EndTime;
+        var effectiveRoom = activeOverride?.ConsultationRoom ?? schedule.ConsultationRoom;
 
         if (schedule.DayOfWeek != requestedDate.DayOfWeek)
         {
@@ -177,15 +208,15 @@ public sealed class NotificationRepository(HospitalDbContext db, IBillingReposit
                 RecipientCount: 0);
         }
 
-        var room = schedule.ConsultationRoom is null
+        var room = effectiveRoom is null
             ? "Chưa phân phòng"
             : string.IsNullOrWhiteSpace(
-                schedule.ConsultationRoom.Location)
-                ? $"{schedule.ConsultationRoom.Code} - " +
-                  schedule.ConsultationRoom.Name
-                : $"{schedule.ConsultationRoom.Code} - " +
-                  $"{schedule.ConsultationRoom.Name} - " +
-                  schedule.ConsultationRoom.Location;
+                effectiveRoom.Location)
+                ? $"{effectiveRoom.Code} - " +
+                  effectiveRoom.Name
+                : $"{effectiveRoom.Code} - " +
+                  $"{effectiveRoom.Name} - " +
+                  $"{effectiveRoom.Location}";
 
         var now = DateTime.UtcNow;
         var dayLabel = schedule.DayOfWeek switch
@@ -199,10 +230,11 @@ public sealed class NotificationRepository(HospitalDbContext db, IBillingReposit
             DayOfWeek.Sunday => "Chủ Nhật",
             _ => "Không xác định"
         };
+        var substituteTag = activeOverride is not null ? " (ca trực thay)" : "";
         var message =
-            $"BS. {schedule.Doctor.FullName} báo bận ca {dayLabel} " +
+            $"BS. {reportingDoctor.FullName} báo bận ca {dayLabel}{substituteTag} " +
             $"({requestedDate:dd/MM/yyyy}, " +
-            $"{schedule.StartTime:HH:mm} - {schedule.EndTime:HH:mm}) " +
+            $"{effectiveStartTime:HH:mm} - {effectiveEndTime:HH:mm}) " +
             $"tại {room}. Lý do: {reason}";
 
         var notifications = recipients
@@ -226,27 +258,28 @@ public sealed class NotificationRepository(HospitalDbContext db, IBillingReposit
         await db.UserNotifications.AddRangeAsync(
             notifications,
             ct);
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync();
 
         return new DoctorScheduleAbsenceSubmissionResult(
             DateMatchesSchedule: true,
             RecipientCount: recipients.Count);
     }
 
-        public async Task AddScheduleDispatchNotificationsAsync(
-        int? substituteDoctorUserId,
-        int? originalDoctorUserId,
-        int scheduleId,
-        string substituteDoctorName,
-        string originalDoctorName,
-        string roomName,
-        DateOnly date,
-        TimeOnly startTime,
-        TimeOnly endTime,
-        bool recurring,
-        IReadOnlyCollection<DoctorScheduleDispatchPatientRecipient>
-            patientRecipients,
-        CancellationToken ct = default)
+
+    public async Task AddScheduleDispatchNotificationsAsync(
+    int? substituteDoctorUserId,
+    int? originalDoctorUserId,
+    int scheduleId,
+    string substituteDoctorName,
+    string originalDoctorName,
+    string roomName,
+    DateOnly date,
+    TimeOnly startTime,
+    TimeOnly endTime,
+    bool recurring,
+    IReadOnlyCollection<DoctorScheduleDispatchPatientRecipient>
+        patientRecipients,
+    CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
         var dayLabel = date.DayOfWeek switch
@@ -334,6 +367,86 @@ public sealed class NotificationRepository(HospitalDbContext db, IBillingReposit
             await db.UserNotifications.AddRangeAsync(
                 notifications,
                 ct);
+        }
+    }
+
+    public async Task AddScheduleNoSubstituteApprovedNotificationsAsync(
+    int? originalDoctorUserId,
+    int scheduleId,
+    string originalDoctorName,
+    string roomName,
+    DateOnly date,
+    TimeOnly startTime,
+    TimeOnly endTime,
+    int affectedAppointmentCount,
+    CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        var dayLabel = date.DayOfWeek switch
+        {
+            DayOfWeek.Monday => "Thứ Hai",
+            DayOfWeek.Tuesday => "Thứ Ba",
+            DayOfWeek.Wednesday => "Thứ Tư",
+            DayOfWeek.Thursday => "Thứ Năm",
+            DayOfWeek.Friday => "Thứ Sáu",
+            DayOfWeek.Saturday => "Thứ Bảy",
+            DayOfWeek.Sunday => "Chủ Nhật",
+            _ => "Không xác định"
+        };
+
+        var notifications = new List<UserNotification>();
+
+        // 1. Báo cho Bác sĩ xin nghỉ (khớp từ khóa để bật banner Đã duyệt trên /staff/profile)
+        if (originalDoctorUserId is > 0)
+        {
+            notifications.Add(new UserNotification
+            {
+                UserId = originalDoctorUserId.Value,
+                SnapshotKey = Guid.NewGuid().ToString("N"),
+                Kind = "doctor-schedule-dispatch",
+                TargetId = scheduleId,
+                Title = "Yêu cầu báo bận đã được duyệt điều phối",
+                Message =
+                    $"Admin đã duyệt cho bạn nghỉ ca {dayLabel} ngày {date:dd/MM/yyyy} " +
+                    $"({startTime:HH:mm} - {endTime:HH:mm}) tại {roomName} " +
+                    $"(không bố trí bác sĩ trực thay, Lễ tân sẽ hỗ trợ dời lịch hẹn nếu có).",
+                TimeUtc = now,
+                TimeLabel = "Duyệt báo bận",
+                IsTask = false,
+                CreatedAtUtc = now
+            });
+        }
+
+        // 2. Báo cho tất cả Lễ tân để dời lịch / đổi bác sĩ cho bệnh nhân
+        var receptionistIds = await db.Users
+            .AsNoTracking()
+            .Where(u => u.IsActive && u.UserRoles.Any(r => r.Role.RoleName == "Receptionist"))
+            .Select(u => u.Id)
+            .ToListAsync(ct);
+
+        foreach (var recUserId in receptionistIds)
+        {
+            notifications.Add(new UserNotification
+            {
+                UserId = recUserId,
+                SnapshotKey = Guid.NewGuid().ToString("N"),
+                Kind = "receptionist-doctor-schedule-absence",
+                TargetId = scheduleId,
+                Title = "Admin đã duyệt nghỉ ca (Không có BS trực thay)",
+                Message =
+                    $"BS. {originalDoctorName} báo bận ca {dayLabel} ({date:dd/MM/yyyy}, " +
+                    $"{startTime:HH:mm} - {endTime:HH:mm}) tại {roomName} đã được duyệt nghỉ " +
+                    $"và chưa có bác sĩ thay thế ({affectedAppointmentCount} lịch hẹn cần liên hệ dời lịch).",
+                TimeUtc = now,
+                TimeLabel = "Cần xử lý lịch hẹn",
+                IsTask = true,
+                CreatedAtUtc = now
+            });
+        }
+
+        if (notifications.Count > 0)
+        {
+            await db.UserNotifications.AddRangeAsync(notifications, ct);
         }
     }
 

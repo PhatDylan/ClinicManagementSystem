@@ -116,6 +116,9 @@ public interface IAppointmentRepository
 
     Task<List<Service>> GetBookableServicesAsync();
 
+    Task<List<DoctorScheduleOverride>> GetDoctorSubstituteOverridesAsync(int doctorId, DateOnly fromDate);
+
+
     // ==================== SAVE ====================
 
     Task SaveChangesAsync();

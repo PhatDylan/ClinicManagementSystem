@@ -44,15 +44,19 @@
         @if (IsPatientLocked)
         {
             <div class="cb-chat-notice">
-
-                <strong>Đặt lịch từ cuộc trò chuyện</strong>
-
-                <small>
-                    Bệnh nhân đã được điền sẵn từ Chatbox.
-                </small>
-
+                @if (IsRescheduling)
+                {
+                    <strong>Đổi lịch hẹn cho bệnh nhân</strong>
+                    <small>Bệnh nhân được cố định theo lịch hẹn đang xử lý.</small>
+                }
+                else
+                {
+                    <strong>Đặt lịch từ cuộc trò chuyện</strong>
+                    <small>Bệnh nhân đã được điền sẵn từ Chatbox.</small>
+                }
             </div>
         }
+
 
         <fieldset disabled="@(Saving || Saved)" style="border:0;padding:0;min-width:0">
 
@@ -85,11 +89,12 @@
                         @if (IsPatientLocked)
                         {
                             <small class="small-muted">
-
-                                Đã khóa theo bệnh nhân đang chat.
-
+                                @(IsRescheduling
+                                    ? "Đã khóa theo bệnh nhân của lịch hẹn."
+                                    : "Đã khóa theo bệnh nhân đang chat.")
                             </small>
                         }
+
                     }
                     else
                     {
@@ -485,9 +490,22 @@
                 transition: all 0.15s ease;
             }
 
-            .cb-day-chip:hover:not(:disabled) {
+            .cb-day-chip:hover:not(:disabled):not(.active) {
                 background: #edf5fd;
                 border-color: #1769aa;
+                color: #1769aa;
+            }
+
+            .cb-day-chip.active,
+            .cb-day-chip.active:hover,
+            .cb-day-chip.active:focus,
+            .cb-day-chip.active:focus-visible,
+            .cb-day-chip.active:active {
+                background: #1769aa !important;
+                border-color: #1769aa !important;
+                color: #ffffff !important;
+                box-shadow: 0 2px 6px rgba(23, 105, 170, 0.22);
+                outline: none;
             }
 
             .cb-day-chip.active {

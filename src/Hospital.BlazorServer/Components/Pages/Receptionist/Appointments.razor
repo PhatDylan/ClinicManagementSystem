@@ -40,7 +40,7 @@
         <button type="button" class="button-outline" disabled="@(Loading || ClosingDay || BusyIds.Count > 0)"
                 @onclick="OpenCloseDayConfirm">
 
-            Chốt vắng mặt cuối ngày
+            Chốt vắng mặt
 
         </button>
 
@@ -63,8 +63,8 @@
 
 @if (ShowCloseDayConfirm)
 {
-    <ClinicDetailModal Title="Chốt vắng mặt cuối ngày" ShowCloseButton="true" CanClose="@(!ClosingDay)"
-                       OnClose="CloseCloseDayConfirm" ErrorMessage="@Error" SuccessMessage="@Success">
+    <ClinicDetailModal Title="Chốt vắng mặt" ShowCloseButton="true" CanClose="@(!ClosingDay)" OnClose="CloseCloseDayConfirm"
+                       ErrorMessage="@Error" SuccessMessage="@Success">
 
         <section class="panel">
             <div class="panel-head">
@@ -75,6 +75,10 @@
                         Đã đặt và chưa check-in sẽ chuyển sang Bỏ hẹn.
                         Lịch có giờ khám trong tương lai không bị ảnh hưởng.
                     </p>
+
+                    <p class="small-muted" style="margin-top:8px;">
+                        Hiện có <strong>@MissedCandidateCount</strong> lịch hẹn hôm nay đã qua giờ khám và chưa check-in.
+                    </p>
                 </div>
             </div>
 
@@ -82,11 +86,14 @@
                 <button type="button" class="button-outline" disabled="@ClosingDay" @onclick="CloseCloseDayConfirm">
                     Quay lại
                 </button>
-                <button type="button" class="button-primary" disabled="@(ClosingDay || Success is not null)"
+                <button type="button" class="button-primary"
+                        disabled="@(ClosingDay || Success is not null || MissedCandidateCount == 0)"
                         @onclick="ConfirmCloseDayAsync">
                     @(ClosingDay
-                        ? "Đang chốt..."
-                        : "Xác nhận chốt vắng mặt")
+                       ? "Đang chốt..."
+                       : MissedCandidateCount == 0
+                           ? "Không có lịch cần chốt"
+                           : $"Xác nhận chốt {MissedCandidateCount} lịch vắng mặt")
                 </button>
             </div>
         </section>
@@ -915,11 +922,15 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
 
                         @foreach (var item in PagedAppointments)
                         {
-                            <tr @key="item.Id" class="@(IsAbsenceAffected(item)
-                                    ? "ra-absence-affected"
-                                    : DetailId == item.Id
-                                        ? "ra-selected-row"
-                                        : "")">
+                            var isNew = NewlyCreatedAppointmentId.HasValue && item.Id == NewlyCreatedAppointmentId.Value;
+
+                            <tr @key="item.Id" class="@(isNew
+                                    ? "clinic-row-new"
+                                    : IsAbsenceAffected(item)
+                                        ? "ra-absence-affected"
+                                        : DetailId == item.Id
+                                            ? "ra-selected-row"
+                                            : "")">
 
                                 <td>
 
@@ -929,7 +940,13 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
 
                                     </button>
 
+                                    @if (isNew)
+                                    {
+                                        <span class="clinic-badge-new">Mới</span>
+                                    }
+
                                 </td>
+
 
                                 <td>
 
@@ -1748,12 +1765,10 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
 
             var doctors = Doctors.Where(doctor =>
                 doctor.IsActive &&
-                (ScheduleChangeTarget.IsFollowUp
-                    ? doctor.Id == ScheduleChangeTarget.DoctorId
-                    : string.Equals(
-                        doctor.Specialty,
-                        ScheduleChangeTarget.DoctorSpecialty,
-                        StringComparison.OrdinalIgnoreCase)));
+                string.Equals(
+                    doctor.Specialty,
+                    ScheduleChangeTarget.DoctorSpecialty,
+                    StringComparison.OrdinalIgnoreCase));
 
             var selectedDate = ParseScheduleChangeDate();
             if (selectedDate.HasValue &&
@@ -1768,6 +1783,7 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
             return doctors.OrderBy(doctor => doctor.Name);
         }
     }
+
 
     private string MinimumScheduleChangeDate =>
         DateOnly.FromDateTime(VietnamToday)
@@ -2146,7 +2162,8 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
                 && (!ShowAffectedOnly || IsAbsenceAffected(x))
 
                 && (
-                    string.IsNullOrWhiteSpace(StatusFilter)
+
+                   string.IsNullOrWhiteSpace(StatusFilter)
 
                     || IsStatus(x, StatusFilter)
                 )
@@ -2186,12 +2203,15 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
         AppointmentRow item) =>
         CanReceptionistManageAppointment(item);
 
+
     private bool CanReceptionistManageAppointment(
         AppointmentRow item) =>
-        (!item.IsFollowUp || IsAbsenceAffected(item)) &&
-        IsStatus(item, "Booked") ||
-        IsStatus(item, "Waiting") ||
-        IsStatus(item, "InProgress");
+        (IsStatus(item, "Booked") ||
+         IsStatus(item, "Waiting") ||
+         IsStatus(item, "InProgress")) &&
+        (LocalDate(item) >= VietnamToday || IsAbsenceAffected(item));
+
+
 
     private bool CanReceptionistRescheduleAppointment(
         AppointmentRow item) =>
@@ -2354,6 +2374,9 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
 
     private const int PageSize = 8;
 
+    private int? NewlyCreatedAppointmentId;
+
+
     private int TotalPages =>
         Math.Max(
             1,
@@ -2362,13 +2385,13 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
                 (double)PageSize));
 
     private IEnumerable<AppointmentRow> PagedAppointments =>
-        FilteredAppointments
+    NewItemHighlightHelper
+        .PinNewFirst(FilteredAppointments, x => x.Id, NewlyCreatedAppointmentId)
+        .Skip(
+            (Math.Min(CurrentPage, TotalPages) - 1)
+            * PageSize)
+        .Take(PageSize);
 
-            .Skip(
-                (Math.Min(CurrentPage, TotalPages) - 1)
-                * PageSize)
-
-            .Take(PageSize);
 
     private void PreviousPage()
     {
@@ -3071,6 +3094,12 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
             : digits;
     }
 
+    private int MissedCandidateCount => Appointment.Count(x =>
+        LocalDate(x) == VietnamToday &&
+        IsStatus(x, "Booked") &&
+        x.AppointmentDate < DateTimeOffset.UtcNow);
+
+
     // ==================== OPEN BOOKING ====================
 
     private void OpenCloseDayConfirm()
@@ -3112,15 +3141,27 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
         try
         {
             var token = await GetTokenAsync();
-            await Api.PatchAsync<JsonElement>(
-                "api/appointments/close-day/missed",
-                null,
-                token,
-                sessionKey: Realtime.SessionKey);
+            var response = await Api.PatchAsync<JsonElement>(
+    "api/appointments/close-day/missed",
+    null,
+            token,
+            sessionKey: Realtime.SessionKey);
 
             await LoadAsync();
-            Success =
-                "Đã chốt các lịch hôm nay đã qua giờ và chưa check-in.";
+
+            var closedCount = response.ValueKind == JsonValueKind.Object &&
+                              response.TryGetProperty("data", out var dataProp) &&
+                              dataProp.TryGetInt32(out var count)
+                ? count
+                : -1;
+
+            Success = closedCount switch
+            {
+                0 => "Hiện không có lịch hẹn nào hôm nay đã qua giờ và chưa check-in.",
+                > 0 => $"Đã chốt {closedCount} lịch hẹn vắng mặt (chuyển sang Bỏ hẹn).",
+                _ => "Đã chốt các lịch hôm nay đã qua giờ và chưa check-in."
+            };
+
         }
         catch (Exception ex)
         {
@@ -3135,6 +3176,8 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
 
     private async Task OpenCreate()
     {
+        NewlyCreatedAppointmentId = null;
+
         if (ShowForm ||
             OpeningForm ||
             BusyIds.Count > 0)
@@ -3214,7 +3257,13 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
 
         await LoadAsync();
 
+        NewlyCreatedAppointmentId = Appointment
+            .Where(x => IsStatus(x, "Booked") && NormalizeSource(x) == "atcounter")
+            .OrderByDescending(x => x.Id)
+            .Select(x => (int?)x.Id)
+            .FirstOrDefault();
     }
+
 
     // ==================== CHECK-IN ====================
 

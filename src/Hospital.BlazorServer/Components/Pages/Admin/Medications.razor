@@ -293,8 +293,8 @@
 
 @if (ShowForm)
 {
-    <ClinicDetailModal Title="Thêm thuốc vào danh mục" OnClose="ToggleForm" CanClose="@(!Saving)"
-                       ErrorMessage="@Error" SuccessMessage="@Success">
+    <ClinicDetailModal Title="Thêm thuốc vào danh mục" OnClose="ToggleForm" CanClose="@(!Saving)" ErrorMessage="@Error"
+                       SuccessMessage="@Success">
 
         <section class="panel">
 
@@ -718,7 +718,15 @@
                     {
                         <tr @key="med.Id" class="@RowClass(med)">
 
-                            <td>#@med.Id</td>
+                            <td>
+                                #@med.Id
+
+                                @if (NewlyCreatedId.HasValue && med.Id == NewlyCreatedId.Value)
+                                {
+                                    <span class="clinic-badge-new">Mới</span>
+                                }
+                            </td>
+                            
 
                             @* ==================== MEDICATION NAME ==================== *@
 
@@ -888,10 +896,10 @@
 
 <button
                                         class="@(CanSaveThreshold(med)
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    ? "button-primary"
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    : "button-outline")"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        ? "button-primary"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        : "button-outline")"
                                         disabled="@(Saving ||
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            !CanSaveThreshold(med))"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                !CanSaveThreshold(med))"
                                         @onclick="() => SaveThresholdAsync(med)">
 
                                         @(SavingMedicationId == med.Id
@@ -2188,6 +2196,8 @@
     private MedicationRow? SelectedMedication;
 
     private List<MedicationBatchRow> BatchDetails = [];
+    private int? NewlyCreatedId;
+
 
     private static DateOnly Today =>
         DateOnly.FromDateTime(
@@ -2513,13 +2523,11 @@
                 (double)PageSize));
 
     private IEnumerable<MedicationRow> PagedMedications =>
-        FilteredMedications
+    NewItemHighlightHelper
+        .PinNewFirst(FilteredMedications, x => x.Id, NewlyCreatedId)
+        .Skip((Math.Min(CurrentPage, TotalPages) - 1) * PageSize)
+        .Take(PageSize);
 
-            .Skip(
-                (Math.Min(CurrentPage, TotalPages) - 1)
-                * PageSize)
-
-            .Take(PageSize);
 
     private void ResetPage()
     {
@@ -2917,6 +2925,8 @@
 
         ShowForm = !ShowForm;
 
+        if (ShowForm) NewlyCreatedId = null;
+
         Form = new CreateMedicationForm();
 
         Error = null;
@@ -2987,6 +2997,10 @@
                 throw new InvalidOperationException(
                     "Chưa xác minh được thuốc vừa tạo.");
             }
+
+            NewlyCreatedId = created.Id;
+            ShowForm = false;
+            Form = new CreateMedicationForm();
 
             ClearFilters();
 
@@ -3552,9 +3566,14 @@
         return "medication-blue";
     }
 
-    private static string RowClass(
+    private string RowClass(
         MedicationRow med)
     {
+
+        if (NewlyCreatedId.HasValue && med.Id == NewlyCreatedId.Value)
+            return "clinic-row-new";
+        
+        
         if (!med.IsActive ||
             !med.StockDataLoaded)
         {
