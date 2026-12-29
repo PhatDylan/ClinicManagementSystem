@@ -3,3 +3,5 @@
 .vs/
 *.user
 **/appsettings.Development.json
+.env
+hospital.bak

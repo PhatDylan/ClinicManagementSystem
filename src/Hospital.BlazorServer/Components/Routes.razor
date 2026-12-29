@@ -1,5 +1,7 @@
 @inject NavigationManager Navigation
 
+@using Hospital.BlazorServer.Components.Shared
+
 
 <Router AppAssembly="typeof(Program).Assembly">
     <Found Context="routeData">
@@ -27,20 +29,7 @@
                 }
                 else
                 {
-                    <LayoutView Layout="typeof(AuthLayout)">
-                        <section class="empty-state">
-                            <h2>Bạn chưa đăng nhập</h2>
-
-                            <p>
-                                Vui lòng đăng nhập để sử dụng hệ thống.
-                            </p>
-
-                            <a class="button-primary"
-                               href="/signin">
-                                Đăng nhập
-                            </a>
-                        </section>
-                    </LayoutView>
+                    <RedirectToSignIn />
                 }
             </NotAuthorized>
 
