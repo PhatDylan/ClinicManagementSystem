@@ -1830,7 +1830,14 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
     private void CloseDetail()
     {
         DetailId = null;
+        _handledAppointmentQueryId = null;
+
+        if (FollowUpQueryAppointmentId.HasValue)
+        {
+            Navigation.NavigateTo("/receptionist/appointments", replace: true);
+        }
     }
+
 
     // ==================== ROOM HISTORY ====================
 
@@ -2432,6 +2439,40 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
 
     // ==================== INITIALIZATION ====================
 
+    private bool _initialized;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_initialized)
+            return;
+
+        if (FollowUpQueryAppointmentId is int targetApptId &&
+            targetApptId > 0 &&
+            FollowUpQueryTab != "follow-up" &&
+            _handledAppointmentQueryId != targetApptId)
+        {
+            _handledAppointmentQueryId = targetApptId;
+            var matched = Appointment.FirstOrDefault(x => x.Id == targetApptId);
+            if (matched is not null)
+            {
+                SelectedDate = null;
+                StatusFilter = "";
+                DetailId = matched.Id;
+            }
+            else
+            {
+                await LoadAsync();
+            }
+        }
+
+        if (AbsenceScheduleIdQuery is > 0 &&
+            ActiveAbsenceScheduleId != AbsenceScheduleIdQuery)
+        {
+            await LoadAbsenceNoticeAsync();
+        }
+    }
+
+
     protected override async Task OnAfterRenderAsync(
         bool firstRender)
     {
@@ -2440,6 +2481,8 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
 
         Realtime.AppointmentsChanged +=
             OnAppointmentsChangedAsync;
+
+        _initialized = true;
 
         await LoadLookupsAsync();
 

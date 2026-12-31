@@ -841,11 +841,33 @@
 
     // ==================== INITIALIZATION ====================
 
+    private bool _initialized;
+    private int? _lastHandledAppointmentQueryId;
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_initialized ||
+
+        FollowUpQueryAppointmentId is not > 0 ||
+
+        FollowUpQueryTab == "follow-up" ||
+
+        _lastHandledAppointmentQueryId == FollowUpQueryAppointmentId)
+        {
+            return;
+        }
+
+        _lastHandledAppointmentQueryId = FollowUpQueryAppointmentId;
+
+        await LoadAsync();
+    }
+
     protected override async Task OnAfterRenderAsync(
         bool firstRender)
     {
         if (!firstRender)
             return;
+
+        _initialized = true;
 
         await LoadPatientAsync();
 
@@ -1035,11 +1057,13 @@
                 targetApptId > 0 &&
                 FollowUpQueryTab != "follow-up")
             {
+                _lastHandledAppointmentQueryId = targetApptId;
                 StatusFilter = "";
                 var index = FilteredAppointments.FindIndex(x => x.Id == targetApptId);
                 if (index >= 0)
                 {
-                    CurrentPage = (index / PageSize) + 1;
+                    @* CurrentPage = (index / PageSize) + 1; *@
+                    CurrentPage = 1;
                     NewlyCreatedAppointmentId = targetApptId;
                 }
             }

@@ -14,6 +14,8 @@
 
 @inject HospitalApiClient Api
 @inject AuthenticationStateProvider Authentication
+
+@inject NavigationManager Navigation
 @inject IJSRuntime JS
 
 <PageTitle>Điều phối bác sĩ – An Nhiên</PageTitle>
@@ -175,7 +177,7 @@ else if (ScheduleAbsenceNotices.Count > 0)
                     (@dispatchSchedule.StartTime.ToString("HH:mm") -
                     @dispatchSchedule.EndTime.ToString("HH:mm"))
                     · @ClinicRoomUi.DisplayScheduleRoom(
-                                                                                                                                                                                                                                                                                                                                                                                                                    dispatchSchedule.ClinicRoom)
+                                                                                                                                                                                                                                                                                                                                                                                                                                                            dispatchSchedule.ClinicRoom)
                 </strong>
                 <p>
                     Trạng thái báo bận:
@@ -871,9 +873,9 @@ else if (ScheduleAbsenceNotices.Count > 0)
                                                     item,
                                                     absenceNotice)">
 
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @(item.ConsultationRoomId.HasValue
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    ? "Sửa / Đổi Phòng"
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    : "Phân phòng")
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        @(item.ConsultationRoomId.HasValue
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            ? "Sửa / Đổi Phòng"
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            : "Phân phòng")
 
                                         </button>
 
@@ -1670,12 +1672,31 @@ else if (ScheduleAbsenceNotices.Count > 0)
     private int NewAbsenceNoticeCount =>
         ScheduleAbsenceNotices.Count(notice => !notice.IsRead);
 
-    protected override void OnParametersSet()
+    private bool _initialized;
+
+    protected override async Task OnParametersSetAsync()
     {
         if (DoctorQueryId is > 0)
         {
             DoctorFilter = DoctorQueryId.Value;
             ResetPage();
+        }
+        if (_initialized && QueryScheduleId is int targetSchId && targetSchId > 0 &&
+        _handledScheduleQueryId != targetSchId)
+        {
+            _handledScheduleQueryId = targetSchId;
+            var targetSchedule = Schedules.FirstOrDefault(s =>
+            s.Id == targetSchId && s.IsActive);
+            var matchedNotice = ScheduleAbsenceNotices.FirstOrDefault(n =>
+            n.TargetId == targetSchId);
+            if (targetSchedule is not null && matchedNotice is not null)
+            {
+                await OpenDispatchFormAsync(targetSchedule, matchedNotice);
+            }
+            else
+            {
+                await LoadAsync();
+            }
         }
     }
 
@@ -1704,6 +1725,8 @@ else if (ScheduleAbsenceNotices.Count > 0)
 
         if (!firstRender)
             return;
+
+        _initialized = true;
 
         await LoadAsync();
         await InvokeAsync(StateHasChanged);
@@ -1802,15 +1825,15 @@ else if (ScheduleAbsenceNotices.Count > 0)
             ScheduleAbsenceNotices = inbox.Information
                 .Where(notice =>
             {
-            if (notice.Kind != "admin-doctor-schedule-absence" || notice.IsRead || HandledAbsenceNoticeIds.Contains(notice.Id))
-            {
-                return false;
-            }
+                if (notice.Kind != "admin-doctor-schedule-absence" || notice.IsRead || HandledAbsenceNoticeIds.Contains(notice.Id))
+                {
+                    return false;
+                }
 
-            // Tự động ẩn các thông báo báo bận có ngày đã trôi qua
-            var reportedDate = ReportedDate(notice);
-            return !reportedDate.HasValue || reportedDate.Value >= vietnamToday;
-        })
+                // Tự động ẩn các thông báo báo bận có ngày đã trôi qua
+                var reportedDate = ReportedDate(notice);
+                return !reportedDate.HasValue || reportedDate.Value >= vietnamToday;
+            })
         .OrderByDescending(notice => notice.TimeUtc)
         .DistinctBy(notice => new
         {
@@ -1939,7 +1962,14 @@ else if (ScheduleAbsenceNotices.Count > 0)
             return;
 
         ResetDispatchForm();
+        _handledScheduleQueryId = null;
+
+        if (QueryScheduleId.HasValue)
+        {
+            Navigation.NavigateTo("/admin/doctor-schedules", replace: true);
+        }
     }
+
 
     private void OnDispatchStartTimeChanged(ChangeEventArgs e)
     {

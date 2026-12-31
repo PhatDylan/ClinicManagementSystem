@@ -10,6 +10,8 @@
 @inject HospitalApiClient Api
 @inject AuthenticationStateProvider Authentication
 
+@inject NavigationManager Navigation
+
 <PageTitle>Kê đơn thuốc – An Nhiên</PageTitle>
 
 <RealtimeRefresh Events="AppointmentsChanged,PrescriptionsChanged" OnChanged="LoadAsync" />
@@ -768,6 +770,7 @@
 
 
 @code {
+
     private async Task ResetPrescriptionHistoryAsync()
     {
         if (Busy)
@@ -775,6 +778,12 @@
 
         HistoryRecordId = 0;
         LookupPrescriptionId = 0;
+        _lastHandledRecordQueryId = null;
+
+        if (RequestedMedicalRecordId.HasValue || RequestedAppointmentId.HasValue)
+        {
+            Navigation.NavigateTo("/doctor/prescriptions", replace: true);
+        }
 
         await LoadAsync();
     }
@@ -845,6 +854,23 @@
     private JsonElement FindMedication(int id)
         => Medications.FirstOrDefault(x =>
             Int(x, "id") == id);
+
+    private int? _lastHandledRecordQueryId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (InitialLoadStarted &&
+            RequestedMedicalRecordId is > 0 &&
+            _lastHandledRecordQueryId != RequestedMedicalRecordId)
+        {
+            AppliedQuery = false;
+
+            if (Busy)
+                RefreshPending = true;
+            else
+                await LoadAsync();
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -934,8 +960,12 @@
 
     private void ApplyQuery()
     {
+
+
         if (RequestedMedicalRecordId is not > 0)
             return;
+
+        _lastHandledRecordQueryId = RequestedMedicalRecordId;
 
         var record = FindRecord(RequestedMedicalRecordId.Value);
 

@@ -16,12 +16,10 @@
 
 <PageTitle>Lịch khám bác sĩ – An Nhiên</PageTitle>
 
-<RealTimeRefresh Events="AppointmentsChanged"
-                 OnChanged="LoadAsync" />
+<RealTimeRefresh Events="AppointmentsChanged" OnChanged="LoadAsync" />
 
-<SectionHeader
-    Title="Lịch khám của tôi"
-    Subtitle="Tiếp nhận bệnh nhân và quản lý lịch khám theo phòng được phân công" />
+<SectionHeader Title="Lịch khám của tôi"
+               Subtitle="Tiếp nhận bệnh nhân và quản lý lịch khám theo phòng được phân công" />
 
 @* ==================== METRICS ==================== *@
 
@@ -51,20 +49,14 @@
 
 @if (HistoryId > 0)
 {
-    <ClinicDetailModal Title="@($"Lịch sử phân phòng – Lịch khám #{HistoryId}")"
-                       OnClose="CloseHistory"
+    <ClinicDetailModal Title="@($"Lịch sử phân phòng – Lịch khám #{HistoryId}")" OnClose="CloseHistory"
                        ShowCloseButton="true">
-        <AppointmentRoomHistory
-            @key="HistoryId"
-            AppointmentId="@HistoryId"
-            AutoOpen="true"
-            OnClose="CloseHistory" />
+        <AppointmentRoomHistory @key="HistoryId" AppointmentId="@HistoryId" AutoOpen="true" OnClose="CloseHistory" />
     </ClinicDetailModal>
 }
 
 
-<section id="doctor-appointment-page"
-         class="panel">
+<section id="doctor-appointment-page" class="panel">
 
     @if (!string.IsNullOrWhiteSpace(ListError))
     {
@@ -99,9 +91,7 @@
 
             </div>
 
-            <button type="button"
-                    class="button-outline"
-                    @onclick="ClearFilters">
+            <button type="button" class="button-outline" @onclick="ClearFilters">
 
                 Đặt lại bộ lọc
 
@@ -119,8 +109,7 @@
 
             @foreach (var tab in FilterTabs)
             {
-                <button type="button"
-                        class="clinic-ui-filter-option @(StatusFilter == tab.Key ? "active" : "")"
+                <button type="button" class="clinic-ui-filter-option @(StatusFilter == tab.Key ? "active" : "")"
                         @onclick="() => SetFilter(tab.Key)">
 
                     @tab.Label
@@ -138,11 +127,8 @@
 
                 Tìm kiếm
 
-                <input class="admin-input"
-                       placeholder="Mã lịch, tên bệnh nhân, phòng..."
-                       @bind="Search"
-                       @bind:event="oninput"
-                       @bind:after="ResetPage" />
+                <input class="admin-input" placeholder="Mã lịch, tên bệnh nhân, phòng..." @bind="Search"
+                       @bind:event="oninput" @bind:after="ResetPage" />
 
             </label>
 
@@ -150,9 +136,7 @@
 
                 Thời gian
 
-                <select class="admin-input"
-                        @bind="DateFilter"
-                        @bind:after="ResetPage">
+                <select class="admin-input" @bind="DateFilter" @bind:after="ResetPage">
 
                     <option value="all">Tất cả ngày</option>
 
@@ -170,9 +154,7 @@
 
                 Phòng khám đã ghi nhận
 
-                <select class="admin-input"
-                        @bind="RoomFilter"
-                        @bind:after="ResetPage">
+                <select class="admin-input" @bind="RoomFilter" @bind:after="ResetPage">
 
                     <option value="">Tất cả phòng</option>
 
@@ -193,10 +175,7 @@
 
             <div class="clinic-ui-filter-action">
 
-                <button type="button"
-                        class="button-outline"
-                        disabled="@(Loading || Saving)"
-                        @onclick="LoadAsync">
+                <button type="button" class="button-outline" disabled="@(Loading || Saving)" @onclick="LoadAsync">
 
                     Làm mới
 
@@ -264,8 +243,7 @@
 
                     @foreach (var item in PagedAppointments)
                     {
-                        <tr @key="item.Id"
-                            class="@(RequestedAppointmentId == item.Id ? "da-selected-row" : "")">
+                        <tr @key="item.Id" class="@(RequestedAppointmentId == item.Id ? "da-selected-row" : "")">
 
                             <td>
 
@@ -329,19 +307,12 @@
                                 {
                                     <div class="da-room-cell">
 
-                                        <svg width="17" height="17"
-                                             viewBox="0 0 24 24"
-                                             fill="none"
-                                             stroke="currentColor"
-                                             stroke-width="1.7"
-                                             stroke-linecap="round"
-                                             stroke-linejoin="round">
+                                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
 
                                             <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
 
-                                            <circle cx="12"
-                                                    cy="10"
-                                                    r="2.5" />
+                                            <circle cx="12" cy="10" r="2.5" />
 
                                         </svg>
 
@@ -389,10 +360,8 @@
 
                                     @if (item.Status == "waiting")
                                     {
-                                        <button type="button"
-                                                class="button-primary"
-                                                disabled="@(Saving || Loading || !item.CanStart)"
-                                                @onclick="() => StartAsync(item.Id)">
+                                        <button type="button" class="button-primary"
+                                                disabled="@(Saving || Loading || !item.CanStart)" @onclick="() => StartAsync(item.Id)">
 
                                             @(SavingId == item.Id
                                                 ? "Đang xử lý..."
@@ -407,8 +376,7 @@
                                     }
                                     else if (item.Status is "inprogress" or "completed")
                                     {
-                                        <a class="button-outline"
-                                           href="@RecordUrl(item.Id)">
+                                        <a class="button-outline" href="@RecordUrl(item.Id)">
 
                                             @(item.Status == "completed"
 
@@ -423,9 +391,7 @@
 
                                     @if (!item.IsPendingFollowUp)
                                     {
-                                        <button type="button"
-                                                class="button-outline"
-                                                disabled="@Saving"
+                                        <button type="button" class="button-outline" disabled="@Saving"
                                                 @onclick="() => OpenHistory(item.Id)">
 
                                             Lịch sử phòng
@@ -478,19 +444,13 @@
 
             <div class="doctor-actions">
 
-                <button type="button"
-                        class="button-outline"
-                        disabled="@(CurrentPage <= 1)"
-                        @onclick="PreviousPage">
+                <button type="button" class="button-outline" disabled="@(CurrentPage <= 1)" @onclick="PreviousPage">
 
                     Trước
 
                 </button>
 
-                <button type="button"
-                        class="button-outline"
-                        disabled="@(CurrentPage >= TotalPages)"
-                        @onclick="NextPage">
+                <button type="button" class="button-outline" disabled="@(CurrentPage >= TotalPages)" @onclick="NextPage">
 
                     Sau
 
@@ -504,7 +464,6 @@
 </section>
 
 <style>
-
     .da-metrics {
         grid-template-columns: repeat(6, minmax(0, 1fr));
     }
@@ -627,7 +586,6 @@
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
-
 </style>
 
 @code {
@@ -891,6 +849,29 @@
     }
 
     // ==================== INITIALIZATION ====================
+
+    private int? _lastHandledAppointmentId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (RequestedAppointmentId is int id && id > 0 && _lastHandledAppointmentId != id)
+        {
+            _lastHandledAppointmentId = id;
+            CurrentPage = 1; // Đưa về trang 1 để thấy ngay dòng được ghim lên đầu
+
+            await LoadAsync();
+
+            var item = Appointment.FirstOrDefault(x =>
+                x.Id == id &&
+                x.Status is "inprogress" or "completed");
+
+            if (item is not null)
+            {
+                Navigation.NavigateTo(RecordUrl(id));
+            }
+        }
+    }
+
 
     protected override async Task OnAfterRenderAsync(
         bool firstRender)

@@ -4527,6 +4527,13 @@
 
             SelectedSlot = "";
 
+            LastQueryId = null;
+
+            if (InvoiceIdFromQuery.HasValue)
+            {
+                Navigation.NavigateTo("/receptionist/payments", replace: true);
+            }
+
             ResetPaymentForm();
         }
         catch (Exception ex)

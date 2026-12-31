@@ -12,6 +12,7 @@
 
 @inject HospitalApiClient Api
 @inject AuthenticationStateProvider Authentication
+@inject NavigationManager Navigation
 
 <PageTitle>Phiếu kết quả xét nghiệm – An Nhiên</PageTitle>
 
@@ -332,18 +333,18 @@
                                         </td>
 
                                         <td>
-                                            <input class="admin-input" maxlength="150" placeholder="Tên chỉ tiêu" @bind="item.TestName" @bind:event="oninput"
-                                                   disabled="@Busy" />
+                                            <input class="admin-input" maxlength="150" placeholder="Tên chỉ tiêu" @bind="item.TestName"
+                                                   @bind:event="oninput" disabled="@Busy" />
                                         </td>
 
                                         <td>
-                                            <input class="admin-input" maxlength="100" placeholder="Kết quả đo" @bind="item.Value" @bind:event="oninput"
-                                                   disabled="@Busy" />
+                                            <input class="admin-input" maxlength="100" placeholder="Kết quả đo" @bind="item.Value"
+                                                   @bind:event="oninput" disabled="@Busy" />
                                         </td>
 
                                         <td>
-                                            <input class="admin-input" maxlength="50" placeholder="Đơn vị" @bind="item.Unit" @bind:event="oninput"
-                                                   disabled="@Busy" />
+                                            <input class="admin-input" maxlength="50" placeholder="Đơn vị" @bind="item.Unit"
+                                                   @bind:event="oninput" disabled="@Busy" />
                                         </td>
 
                                         <td>
@@ -376,8 +377,8 @@
                     </div>
 
                     <textarea class="admin-input lab-notes-input" rows="4" maxlength="1000"
-                              placeholder="Thông tin bổ sung từ quá trình thực hiện xét nghiệm..." @bind="TechnicianNotes" @bind:event="oninput"
-                              disabled="@Busy"></textarea>
+                              placeholder="Thông tin bổ sung từ quá trình thực hiện xét nghiệm..." @bind="TechnicianNotes"
+                              @bind:event="oninput" disabled="@Busy"></textarea>
 
                     @* ==================== PREVIEW ==================== *@
 
@@ -473,16 +474,16 @@
                                         <tr @key="item.Key">
                                             <td>@(TestItems.IndexOf(item) + 1)</td>
                                             <td>
-                                                <input class="admin-input" maxlength="150" placeholder="Tên chỉ tiêu"
-                                                       @bind="item.TestName" @bind:event="oninput" disabled="@Busy" />
+                                                <input class="admin-input" maxlength="150" placeholder="Tên chỉ tiêu" @bind="item.TestName"
+                                                       @bind:event="oninput" disabled="@Busy" />
                                             </td>
                                             <td>
-                                                <input class="admin-input" maxlength="100" placeholder="Kết quả đo"
-                                                       @bind="item.Value" @bind:event="oninput" disabled="@Busy" />
+                                                <input class="admin-input" maxlength="100" placeholder="Kết quả đo" @bind="item.Value"
+                                                       @bind:event="oninput" disabled="@Busy" />
                                             </td>
                                             <td>
-                                                <input class="admin-input" maxlength="50" placeholder="Đơn vị"
-                                                       @bind="item.Unit" @bind:event="oninput" disabled="@Busy" />
+                                                <input class="admin-input" maxlength="50" placeholder="Đơn vị" @bind="item.Unit"
+                                                       @bind:event="oninput" disabled="@Busy" />
                                             </td>
                                             <td>
                                                 <input class="admin-input" maxlength="100" placeholder="Theo phòng xét nghiệm"
@@ -511,8 +512,8 @@
                         </div>
 
                         <textarea class="admin-input lab-notes-input" rows="3" maxlength="1000"
-                                  placeholder="Thông tin bổ sung từ quá trình thực hiện xét nghiệm..."
-                                  @bind="TechnicianNotes" @bind:event="oninput" disabled="@Busy"></textarea>
+                                  placeholder="Thông tin bổ sung từ quá trình thực hiện xét nghiệm..." @bind="TechnicianNotes"
+                                  @bind:event="oninput" disabled="@Busy"></textarea>
 
                         <div class="lab-form-heading">
                             <h3>Bản xem trước phiếu kết quả</h3>
@@ -526,7 +527,8 @@
 
                         <div class="doctor-actions" style="margin-top:18px">
 
-                            <button type="button" class="button-primary" disabled="@(Busy || !HasUnsavedChanges)" @onclick="UpdateAsync">
+                            <button type="button" class="button-primary" disabled="@(Busy || !HasUnsavedChanges)"
+                                    @onclick="UpdateAsync">
                                 Cập nhật phiếu
                             </button>
 
@@ -997,7 +999,6 @@
             border-color: #176db5;
             outline: none;
         }
-
     </style>
 
 @code {
@@ -1159,8 +1160,6 @@
         }
     }
 
-
-
     private void CloseConfirmedResult()
     {
         if (Busy)
@@ -1169,13 +1168,18 @@
         SelectedOrderId = 0;
         SelectedOrder = null;
         CurrentResult = null;
+        LastQueryId = null;
 
         ShowConfirm = false;
-
         ClearTestForm();
-
         Error = null;
+
+        if (ServiceOrderIdFromQuery.HasValue)
+        {
+            Navigation.NavigateTo("/technician/lab-results", replace: true);
+        }
     }
+
     // ==================== QUERY STRING ====================
 
     [Parameter]
@@ -1297,6 +1301,11 @@
 
         if (LastQueryId == ServiceOrderIdFromQuery)
             return;
+
+        if (!PendingOrders.Any(x => x.Id == ServiceOrderIdFromQuery.Value))
+        {
+            await LoadPendingOrdersAsync();
+        }
 
         await SelectOrderAsync(ServiceOrderIdFromQuery.Value);
     }

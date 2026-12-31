@@ -1025,10 +1025,18 @@
     {
         if (InitialLoadStarted &&
             RequestedMedicalRecordId is > 0 &&
-            _lastHandledRecordQueryId != RequestedMedicalRecordId)
+            (_lastHandledRecordQueryId != RequestedMedicalRecordId || SelectedResultId <= 0))
         {
             AppliedQuery = false;
-            await LoadAsync();
+        
+            if (Busy)
+            {
+                RefreshPending = true;
+            }
+            else
+            {
+                await LoadAsync();
+            }
         }
     }
 
@@ -1210,7 +1218,7 @@
         }
     }
 
-        private void ApplyQuery()
+    private void ApplyQuery()
     {
         if (RequestedMedicalRecordId is not > 0)
             return;
@@ -1436,6 +1444,13 @@
         SelectedResultId = 0;
         ResultRecord = default;
         Confirming = false;
+        _lastHandledRecordQueryId = null;
+
+        // Trả URL về sạch để lần sau bấm thông báo cùng hồ sơ này vẫn mở lại được
+        if (RequestedMedicalRecordId.HasValue || RequestedAppointmentId.HasValue)
+        {
+            Navigation.NavigateTo("/doctor/lab-results", replace: true);
+        }
     }
 
     private static string RecordUrl(JsonElement record)
