@@ -1647,7 +1647,7 @@
     private List<AppointmentWorkflowRow> TodayAppointments =>
         Appointments
 
-            .Where(x => x.IsToday)
+            .Where(x => x.IsToday && x.Status is not ("cancelled" or "missed"))
 
             .ToList();
 

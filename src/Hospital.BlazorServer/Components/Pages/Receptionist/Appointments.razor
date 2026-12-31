@@ -779,6 +779,11 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
 
                 </button>
 
+                <button type="button" class="clinic-ui-filter-option @(DateMode == "past" ? "active" : "")"
+                        @onclick="FilterPast">
+                    Đã qua
+                </button>
+
             </div>
 
             <div class="clinic-ui-filter-grid">
@@ -1882,11 +1887,12 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
     // ==================== METRICS ====================
 
     private List<AppointmentRow> MetricAppointments =>
-        Appointment
+    Appointment
+        .Where(x => MatchesDateFilter(x)
+                 && !IsStatus(x, "Cancelled")
+                 && !IsStatus(x, "Missed"))
+        .ToList();
 
-            .Where(MatchesDateFilter)
-
-            .ToList();
 
     private int CountMetricStatus(string status) =>
         MetricAppointments.Count(x =>
@@ -2092,6 +2098,16 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
         CurrentPage = 1;
     }
 
+    private void FilterPast()
+    {
+        DateMode = "past";
+
+        _selectedDate = null;
+
+        CurrentPage = 1;
+    }
+
+
     private void FilterUpcoming()
     {
         DateMode = "upcoming";
@@ -2117,6 +2133,9 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
             "upcoming" =>
                 date >= VietnamToday.AddDays(1),
 
+            "past" =>
+                date < VietnamToday,
+
             "custom" =>
                 SelectedDate.HasValue &&
                 date == SelectedDate.Value.Date,
@@ -2139,6 +2158,10 @@ else if (!string.IsNullOrWhiteSpace(AbsenceNoticeError))
             "upcoming" =>
                 $"Đang xem lịch từ ngày " +
                 $"{VietnamToday.AddDays(1):dd/MM/yyyy} trở đi.",
+
+            "past" =>
+                $"Đang xem lịch sử các lịch hẹn trước ngày " +
+                $"{VietnamToday:dd/MM/yyyy}.",
 
             "custom" when SelectedDate.HasValue =>
                 $"Đang xem lịch ngày " +
