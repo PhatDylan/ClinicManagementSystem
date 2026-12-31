@@ -468,6 +468,9 @@ app.MapHub<ClinicRealtimeHub>(
         options.CloseOnAuthenticationExpiration = false;
     });
 
+app.MapGet("/", () => Results.Ok("API is running"));
+
+
 app.Run();
 
 // ==================== RATE LIMIT HELPERS ====================
